@@ -140,8 +140,8 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | gflag-csv | --csv | global-flag | left-out | - | CSV export is outside the JSON engine contract. |
 | env-ollama-host | OLLAMA_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the Ollama endpoint for provider detection. |
 | env-ollama-context-length | OLLAMA_CONTEXT_LENGTH | env | app | Plan | via `fit --json --no-dashboard`. Uses the child environment's context cap when `--max-context` is absent. |
-| env-hf-token | HF_TOKEN | env | app | Updates | via `update --json --no-dashboard`. Uses the child environment's token when `--token` is absent. |
-| env-hugging-face-hub-token | HUGGING_FACE_HUB_TOKEN | env | app | Updates | via `update --json --no-dashboard`. Uses this token when both `--token` and `HF_TOKEN` are absent. |
+| env-hf-token | HF_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
+| env-hugging-face-hub-token | HUGGING_FACE_HUB_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
 | env-llama-cpp-path | LLAMA_CPP_PATH | env | app | Settings | via `system --json --no-dashboard`. Uses the child environment's llama.cpp directory. A valid `--llama-cpp-path` takes priority. |
 | env-llama-server-host | LLAMA_SERVER_HOST | env | app | Settings | via `bench <model> --provider llamacpp --json --no-dashboard`. Sets the full benchmark endpoint unless `--url` is supplied. |
 | env-llama-server-port | LLAMA_SERVER_PORT | env | app | Settings | via `bench <model> --provider llamacpp --json --no-dashboard`. Sets the local port when no full benchmark URL is configured. Also affects the local probe in `system`. |

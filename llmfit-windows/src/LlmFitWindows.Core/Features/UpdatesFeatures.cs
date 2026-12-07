@@ -12,7 +12,5 @@ public sealed class UpdatesFeatures : IPageFeatureSet
         "flag-update-token",
         "flag-update-status",
         "flag-update-clear",
-        "env-hf-token",
-        "env-hugging-face-hub-token",
     ];
 }
