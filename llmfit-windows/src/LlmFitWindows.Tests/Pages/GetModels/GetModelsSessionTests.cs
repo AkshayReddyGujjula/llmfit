@@ -28,6 +28,13 @@ internal sealed class RecordingTerminal : ITerminalLauncher
 
 internal static class Wait
 {
+    /// <summary>Awaits a start and checks it started.</summary>
+    public static async Task Started(Task<LongStart> start)
+    {
+        var s = await start;
+        Assert.True(s.Started, s.Reason);
+    }
+
     public static async Task UntilAsync(Func<bool> condition, int timeoutMs = 15000)
     {
         var sw = Stopwatch.StartNew();
@@ -44,6 +51,8 @@ internal static class Wait
 [Collection(ProcessCollection.Name)]
 public sealed class GetModelsSessionTests
 {
+    private static Task Started(Task<LongStart> start) => Wait.Started(start);
+
     private const string Repo = "bartowski/Qwen2.5-0.5B-Instruct-GGUF";
     private const string ModelFile = "Qwen2.5-0.5B-Instruct-Q4_K_M";
 
@@ -192,7 +201,7 @@ public sealed class GetModelsSessionTests
         {
             var percents = new List<string>();
             session.Changed += () => { if (session.State.Download.PercentText is { } p) lock (percents) percents.Add(p); };
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             var d = session.State.Download;
             Assert.Equal(TaskPhase.Done, d.Phase);
@@ -213,7 +222,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => session.State.Download is { Phase: TaskPhase.Running, Percent: > 0 and < 100 });
             var mid = session.State;
             Assert.True(mid.DownloadRunning);
@@ -238,7 +247,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             var d = session.State.Download;
             Assert.Equal(TaskPhase.Failed, d.Phase);
@@ -254,7 +263,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo, Quant = "Q9" }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo, Quant = "Q9" }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             var expected = File.ReadAllLines(Path.Combine(TestPaths.ModelledFixtures, "download", "quant-not-found.stderr.txt"))
                 .Where(l => l.Trim().Length > 0).ToList();
@@ -269,7 +278,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = "x/y" }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = "x/y" }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Failed, session.State.Download.Phase);
             Assert.Contains("could not be read", session.State.Download.Message);
@@ -283,7 +292,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Failed, session.State.Download.Phase);
             Assert.Contains("crashed", session.State.Download.Message);
@@ -299,7 +308,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => fake.LoggedPids("CHILD").Count > 0 && session.State.Download.Percent is not null);
             await Task.Delay(300);
             Assert.Equal(TaskPhase.Running, session.State.Download.Phase);
@@ -329,7 +338,7 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             session.ModelsDir = @"D:\m";
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo, Quant = "Q4_K_M", Budget = 6.5, OutputDir = @"D:\out" }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo, Quant = "Q4_K_M", Budget = 6.5, OutputDir = @"D:\out" }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             var text = File.ReadAllText(log);
             Assert.Contains("ARGS --no-dashboard|download|--quant=Q4_K_M|--budget=6.5|--output-dir=D:\\out|--json|--|" + Repo, text);
@@ -339,15 +348,16 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public void Download_WithNoNetwork_IsRefused()
+    public async Task Download_WithNoNetwork_IsRefused()
     {
         using var fake = new FakeEngine().Fixtures().Case("download/success").Log();
         var (session, host, net, _) = Make(fake);
         using (host)
         {
             net.IsAvailable = false;
-            Assert.False(session.StartDownload(new DownloadRequest { Model = Repo }, out var why));
-            Assert.Contains("no network", why);
+            var refused = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.False(refused.Started);
+            Assert.Contains("no network", refused.Reason);
             Assert.Equal(TaskPhase.Idle, session.State.Download.Phase);
             Assert.Empty(fake.LogLines());
         }
@@ -361,7 +371,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out var why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             if (endsWith == "cancelled")
             {
                 await Task.Delay(300);
@@ -411,7 +421,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.ListFiles(Repo, out var why), why);
+            await Started(session.ListFilesAsync(Repo));
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Done, session.State.Files.Phase);
             Assert.Equal(2, session.State.Files.Rows.Count);
@@ -426,7 +436,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.ListFiles(Repo, out var why), why);
+            await Started(session.ListFilesAsync(Repo));
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Failed, session.State.Files.Phase);
             Assert.Contains("Make sure this is a valid GGUF repository on HuggingFace.", session.State.Files.ErrorLines);
@@ -442,7 +452,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartServer(new RunRequest { Model = ModelFile, Port = 8080 }, out var why), why);
+            await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 8080 }));
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running && fake.LoggedPids("CHILD").Count > 0);
             var s = session.State.Server;
             Assert.Equal("8080", s.Port);
@@ -451,8 +461,9 @@ public sealed class GetModelsSessionTests
             Assert.NotNull(session.State.Busy);
 
             // While the server runs, every other long task is refused with a reason.
-            Assert.False(session.StartDownload(new DownloadRequest { Model = Repo }, out var busy));
-            Assert.Contains("Another long task", busy);
+            var busy = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.False(busy.Started);
+            Assert.Contains("Another long task", busy.Reason);
 
             session.StopServer();
             await Wait.UntilAsync(() => session.State.Server.Phase != ServerPhase.Running);
@@ -479,7 +490,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartServer(new RunRequest { Model = "a", Port = 8081 }, out var why), why);
+            await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
             await Wait.UntilAsync(() => session.State.Server.ListeningLine is not null);
             Assert.Equal("main: server is listening on http://127.0.0.1:8081 - starting the main loop", session.State.Server.ListeningLine);
             Assert.Equal("8081", session.State.Server.Port);
@@ -498,7 +509,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartServer(new RunRequest { Model = "llama-3.2-3b-instruct" }, out var why), why);
+            await Started(session.StartServerAsync(new RunRequest { Model = "llama-3.2-3b-instruct" }));
             await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
             var s = session.State.Server;
             Assert.Equal(ServerPhase.Failed, s.Phase);
@@ -515,7 +526,7 @@ public sealed class GetModelsSessionTests
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            Assert.True(session.StartServer(new RunRequest { Model = ModelFile }, out var why), why);
+            await Started(session.StartServerAsync(new RunRequest { Model = ModelFile }));
             await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
             Assert.Equal(ServerPhase.Ended, session.State.Server.Phase);
         }
@@ -531,7 +542,7 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             session.ModelsDir = @"D:\models";
-            Assert.True(session.StartServer(new RunRequest { Model = ModelFile, Port = 9000, Ngl = 20, CtxSize = 8192 }, out var why), why);
+            await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 9000, Ngl = 20, CtxSize = 8192 }));
             await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
             var text = File.ReadAllText(log);
             Assert.Contains($"ARGS --no-dashboard|run|--server|--port=9000|--ngl=20|--ctx-size=8192|--json|--|{ModelFile}", text);
@@ -593,7 +604,7 @@ public sealed class GetModelsSessionTests
             Assert.Single(term.Opened);
             Assert.True(session.State.Chat.Opened);
             Assert.False(host.Long.IsRunning);
-            Assert.True(session.StartDownload(new DownloadRequest { Model = Repo }, out why), why);
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
         }
     }

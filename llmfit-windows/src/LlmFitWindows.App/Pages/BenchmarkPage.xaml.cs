@@ -423,11 +423,16 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     // ---------------- actions ----------------
 
-    private void StartButton_Click(object sender, RoutedEventArgs e)
+    private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun || _session is not { } s) return;
         StartBar.Hide();
-        if (!s.Start(Request(), out var why)) StartBar.Show(NoticeKind.Warning, "The benchmark did not start", why);
+        try
+        {
+            var start = await s.StartAsync(Request());
+            if (!start.Started && _loaded) StartBar.Show(NoticeKind.Warning, "The benchmark did not start", start.Reason);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Benchmark: start"); }
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

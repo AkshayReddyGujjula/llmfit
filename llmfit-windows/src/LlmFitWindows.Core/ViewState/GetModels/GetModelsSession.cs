@@ -78,6 +78,7 @@ public sealed class GetModelsSession
     /// <summary>Why a new long task cannot start now, or null.</summary>
     public string? BusyReason()
     {
+        if (Volatile.Read(ref _starting) == 1) return StartingMessage;
         if (_host.Long.Current is not { IsRunning: true } c) return null;
         return $"llmfit is busy with a {Word(c.Kind)}. Wait for it to finish, or stop it, before starting another.";
     }
@@ -123,23 +124,24 @@ public sealed class GetModelsSession
 
     // ---------------- download --list ----------------
 
-    /// <summary>Starts <c>download &lt;repo&gt; --list</c> (a long command: it takes the one long-task slot briefly).</summary>
-    public bool ListFiles(string repo, out string? reason)
+    /// <summary>Starts <c>download &lt;repo&gt; --list</c> (a long command: it takes the one long-task slot briefly).
+    /// Waits, without blocking, for the engine's version check.</summary>
+    public async Task<LongStart> ListFilesAsync(string repo, CancellationToken ct = default)
     {
         repo = repo.Trim();
-        if (repo.Length == 0) { reason = "Type a repository first."; return false; }
-        if (!_network.IsAvailable) { reason = NoNetwork; return false; }
-        var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = repo, List = true }), ModelsDir);
-        Update(s => s with { Files = new FileListState { Phase = TaskPhase.Running, Repo = repo } });
-        if (!_host.Long.TryStart(inv, e => OnFilesEvent(e), out var cmd, out reason))
+        if (repo.Length == 0) return Refused("Type a repository first.");
+        if (!_network.IsAvailable) return Refused(NoNetwork);
+        if (!BeginStart()) return Refused(BusyReason());
+        try
         {
-            var why = reason;
-            Update(s => s with { Files = new FileListState { Phase = TaskPhase.Idle, Repo = repo } });
-            reason = why;
-            return false;
+            var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = repo, List = true }), ModelsDir);
+            Update(s => s with { Files = new FileListState { Phase = TaskPhase.Running, Repo = repo } });
+            var start = await _host.Long.TryStartAsync(inv, OnFilesEvent, ct).ConfigureAwait(false);
+            if (start.Started) lock (_gate) _files = start.Command;
+            else Update(s => s with { Files = new FileListState { Phase = TaskPhase.Idle, Repo = repo } });
+            return start;
         }
-        lock (_gate) _files = cmd;
-        return true;
+        finally { EndStart(); }
     }
 
     private void OnFilesEvent(LongCommandEvent e)
@@ -173,34 +175,34 @@ public sealed class GetModelsSession
 
     // ---------------- download ----------------
 
-    /// <summary>Starts <c>download</c>. False with a reason when another long task runs, there is no network or the
-    /// engine is missing.</summary>
-    public bool StartDownload(DownloadRequest r, out string? reason)
+    /// <summary>Starts <c>download</c>, waiting (without blocking) for the engine's version check. Refused with a
+    /// reason when another long task runs, there is no network or the engine is missing.</summary>
+    public async Task<LongStart> StartDownloadAsync(DownloadRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) { reason = "Type a model or repository first."; return false; }
-        if (!_network.IsAvailable) { reason = NoNetwork; return false; }
-        var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
-        var dir = string.IsNullOrWhiteSpace(r.OutputDir) ? null : r.OutputDir.Trim();
-        var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = model, Quant = quant, Budget = r.Budget, OutputDir = dir }), ModelsDir);
-        var start = new DownloadState
+        if (model.Length == 0) return Refused("Type a model or repository first.");
+        if (!_network.IsAvailable) return Refused(NoNetwork);
+        if (!BeginStart()) return Refused(BusyReason());
+        try
         {
-            Phase = TaskPhase.Running,
-            Model = model,
-            Quant = quant,
-            Budget = r.Budget?.ToString(CultureInfo.InvariantCulture),
-            OutputDir = dir,
-        };
-        Update(s => s with { Download = start });
-        if (!_host.Long.TryStart(inv, OnDownloadEvent, out var cmd, out reason))
-        {
-            var why = reason;
-            Update(s => s with { Download = new DownloadState { Model = model, Quant = quant, Budget = start.Budget, OutputDir = dir } });
-            reason = why;
-            return false;
+            var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
+            var dir = string.IsNullOrWhiteSpace(r.OutputDir) ? null : r.OutputDir.Trim();
+            var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = model, Quant = quant, Budget = r.Budget, OutputDir = dir }), ModelsDir);
+            var running = new DownloadState
+            {
+                Phase = TaskPhase.Running,
+                Model = model,
+                Quant = quant,
+                Budget = r.Budget?.ToString(CultureInfo.InvariantCulture),
+                OutputDir = dir,
+            };
+            Update(s => s with { Download = running });
+            var start = await _host.Long.TryStartAsync(inv, OnDownloadEvent, ct).ConfigureAwait(false);
+            if (start.Started) lock (_gate) _download = start.Command;
+            else Update(s => s with { Download = running with { Phase = TaskPhase.Idle } });
+            return start;
         }
-        lock (_gate) _download = cmd;
-        return true;
+        finally { EndStart(); }
     }
 
     /// <summary>Cancels the download or the file list: kills llmfit's process tree.</summary>
@@ -261,26 +263,26 @@ public sealed class GetModelsSession
 
     // ---------------- run --server ----------------
 
-    /// <summary>Starts <c>run &lt;model&gt; --server [--port N]</c> in the background. Stop kills the whole tree
-    /// (llmfit and llama-server).</summary>
-    public bool StartServer(RunRequest r, out string? reason)
+    /// <summary>Starts <c>run &lt;model&gt; --server [--port N]</c> in the background, waiting (without blocking) for
+    /// the engine's version check. Stop kills the whole tree (llmfit and llama-server).</summary>
+    public async Task<LongStart> StartServerAsync(RunRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) { reason = "Type a model file name or path first."; return false; }
-        var inv = WithModelsDir(LlmFitCommands.Run(new RunOptions
+        if (model.Length == 0) return Refused("Type a model file name or path first.");
+        if (!BeginStart()) return Refused(BusyReason());
+        try
         {
-            Model = model, Server = true, Port = r.Port, Ngl = r.Ngl, CtxSize = r.CtxSize,
-        }), ModelsDir);
-        Update(s => s with { Server = new ServerState { Phase = ServerPhase.Starting, Model = model } });
-        if (!_host.Long.TryStart(inv, OnServerEvent, out var cmd, out reason))
-        {
-            var why = reason;
-            Update(s => s with { Server = new ServerState { Model = model } });
-            reason = why;
-            return false;
+            var inv = WithModelsDir(LlmFitCommands.Run(new RunOptions
+            {
+                Model = model, Server = true, Port = r.Port, Ngl = r.Ngl, CtxSize = r.CtxSize,
+            }), ModelsDir);
+            Update(s => s with { Server = new ServerState { Phase = ServerPhase.Starting, Model = model } });
+            var start = await _host.Long.TryStartAsync(inv, OnServerEvent, ct).ConfigureAwait(false);
+            if (start.Started) lock (_gate) _server = start.Command;
+            else Update(s => s with { Server = new ServerState { Model = model } });
+            return start;
         }
-        lock (_gate) _server = cmd;
-        return true;
+        finally { EndStart(); }
     }
 
     /// <summary>Stops the server: kills llmfit and llama-server.</summary>
@@ -349,6 +351,27 @@ public sealed class GetModelsSession
     }
 
     // ---------------- helpers ----------------
+
+    /// <summary>Shown while this page waits for llmfit to start (the engine check can take a moment).</summary>
+    public const string StartingMessage = "Starting llmfit...";
+
+    private int _starting;
+
+    /// <summary>One start at a time on this page: a second click while the first waits is refused.</summary>
+    private bool BeginStart()
+    {
+        if (Interlocked.CompareExchange(ref _starting, 1, 0) != 0) return false;
+        RaiseChanged();
+        return true;
+    }
+
+    private void EndStart()
+    {
+        Volatile.Write(ref _starting, 0);
+        RaiseChanged();
+    }
+
+    private static LongStart Refused(string? reason) => new(false, null, reason ?? "llmfit did not start.");
 
     /// <summary>The invocation with <c>LLMFIT_MODELS_DIR</c> set for this call only, when a folder is given.</summary>
     public static LlmFitInvocation WithModelsDir(LlmFitInvocation inv, string? modelsDir) =>

@@ -143,34 +143,39 @@ public sealed class BenchmarkSession
         return $"llmfit is busy with a {GetModelsSession.Word(c.Kind)}. Wait for it to finish, or stop it, before starting another.";
     }
 
-    /// <summary>Starts <c>bench --json</c>. False with a reason when another long task runs or the engine is missing.</summary>
-    public bool Start(BenchmarkRequest r, out string? reason)
+    /// <summary>Starts <c>bench --json</c>, waiting (without blocking) for the engine's version check. Refused with
+    /// a reason when another long task runs or the engine is missing.</summary>
+    public async Task<LongStart> StartAsync(BenchmarkRequest r, CancellationToken ct = default)
     {
         if (r.Mode == BenchMode.ToolCalls && string.IsNullOrWhiteSpace(r.Model))
+            return new LongStart(false, null, "The tool-call probe needs one model name.");
+        if (Interlocked.CompareExchange(ref _starting, 1, 0) != 0) return new LongStart(false, null, GetModelsSession.StartingMessage);
+        try
         {
-            reason = "The tool-call probe needs one model name.";
-            return false;
-        }
-        var inv = r.ToInvocation();
-        var running = new BenchmarkViewState
-        {
-            Phase = BenchPhase.Running,
-            Request = r,
-            CommandText = "llmfit " + string.Join(' ', inv.ToArgumentList().Select(Quote)),
-            StartedAt = DateTimeOffset.Now,
-        };
-        BenchmarkViewState before;
-        lock (_gate) { before = _state; _state = running; }
-        RaiseChanged();
-        if (!_host.Long.TryStart(inv, OnEvent, out var cmd, out reason))
-        {
-            lock (_gate) _state = before;
+            var inv = r.ToInvocation();
+            var running = new BenchmarkViewState
+            {
+                Phase = BenchPhase.Running,
+                Request = r,
+                CommandText = "llmfit " + string.Join(' ', inv.ToArgumentList().Select(Quote)),
+                StartedAt = DateTimeOffset.Now,
+            };
+            BenchmarkViewState before;
+            lock (_gate) { before = _state; _state = running; }
             RaiseChanged();
-            return false;
+            var start = await _host.Long.TryStartAsync(inv, OnEvent, ct).ConfigureAwait(false);
+            if (start.Started) lock (_gate) _cmd = start.Command;
+            else
+            {
+                lock (_gate) if (ReferenceEquals(_state, running)) _state = before;
+                RaiseChanged();
+            }
+            return start;
         }
-        lock (_gate) _cmd = cmd;
-        return true;
+        finally { Volatile.Write(ref _starting, 0); }
     }
+
+    private int _starting;
 
     /// <summary>Cancels the running benchmark (kills llmfit's process tree). llmfit prints nothing when killed.</summary>
     public void Cancel()

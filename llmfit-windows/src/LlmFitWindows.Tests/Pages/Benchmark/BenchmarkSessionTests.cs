@@ -14,7 +14,7 @@ public sealed class BenchmarkSessionTests
 {
     private static async Task<BenchmarkViewState> RunToEnd(BenchmarkSession s, BenchmarkRequest r)
     {
-        Assert.True(s.Start(r, out var why), why);
+        await Wait.Started(s.StartAsync(r));
         await Wait.UntilAsync(() => s.State.Phase != BenchPhase.Running, 20000);
         return s.State;
     }
@@ -106,7 +106,7 @@ public sealed class BenchmarkSessionTests
         using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { sleep_ms = 1200 }, new { out_file = doc } }, exit = 0 });
         using var host = fake.Host();
         var session = new BenchmarkSession(host);
-        Assert.True(session.Start(new BenchmarkRequest { Model = "m" }, out var why), why);
+        await Wait.Started(session.StartAsync(new BenchmarkRequest { Model = "m" }));
         await Task.Delay(300);
         Assert.Equal(BenchPhase.Running, session.State.Phase);
         Assert.NotNull(session.State.StartedAt);
@@ -121,7 +121,7 @@ public sealed class BenchmarkSessionTests
         using var fake = new FakeEngine().Fixtures().Case("bench/cancel").HangAfter().SpawnChild().Log();
         using var host = fake.Host();
         var session = new BenchmarkSession(host);
-        Assert.True(session.Start(new BenchmarkRequest { Model = "m" }, out var why), why);
+        await Wait.Started(session.StartAsync(new BenchmarkRequest { Model = "m" }));
         await Wait.UntilAsync(() => fake.LoggedPids("CHILD").Count > 0);
         session.Cancel();
         await Wait.UntilAsync(() => session.State.Phase != BenchPhase.Running);
@@ -137,13 +137,14 @@ public sealed class BenchmarkSessionTests
         using var host = fake.Host();
         var bench = new BenchmarkSession(host);
         var models = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
-        Assert.True(bench.Start(new BenchmarkRequest { Model = "m" }, out var why), why);
+        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Model = "m" }));
         Assert.NotNull(models.State.Busy);
         Assert.Contains("benchmark", models.State.Busy);
-        Assert.False(models.StartServer(new RunRequest { Model = "a" }, out var reason));
-        Assert.Contains("Another long task", reason);
+        var refused = await models.StartServerAsync(new RunRequest { Model = "a" });
+        Assert.False(refused.Started);
+        Assert.Contains("Another long task", refused.Reason);
         Assert.Equal(ServerPhase.Idle, models.State.Server.Phase);
-        Assert.False(bench.Start(new BenchmarkRequest { Model = "m" }, out _));
+        Assert.False((await bench.StartAsync(new BenchmarkRequest { Model = "m" })).Started);
         Assert.Equal(BenchPhase.Running, bench.State.Phase); // the refused second start left the first one shown
         bench.Cancel();
         await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
@@ -187,12 +188,13 @@ public sealed class BenchmarkSessionTests
     }
 
     [Fact]
-    public void ToolCalls_NeedAModel()
+    public async Task ToolCalls_NeedAModel()
     {
         using var fake = new FakeEngine();
         using var host = fake.Host();
-        Assert.False(new BenchmarkSession(host).Start(new BenchmarkRequest { Mode = BenchMode.ToolCalls }, out var why));
-        Assert.Contains("one model", why);
+        var start = await new BenchmarkSession(host).StartAsync(new BenchmarkRequest { Mode = BenchMode.ToolCalls });
+        Assert.False(start.Started);
+        Assert.Contains("one model", start.Reason);
     }
 
     [Fact]

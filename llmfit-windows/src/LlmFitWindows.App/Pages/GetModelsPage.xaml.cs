@@ -413,18 +413,28 @@ public sealed partial class GetModelsPage : AppPageBase
         OutputDir = OutputDirBox.Text,
     };
 
-    private void DownloadButton_Click(object sender, RoutedEventArgs e)
+    private async void DownloadButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
         s.ModelsDir = ModelsDirBox.Text;
-        if (!s.StartDownload(Request(), out var why)) DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", why);
+        try
+        {
+            var start = await s.StartDownloadAsync(Request());
+            if (!start.Started && _loaded) DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", start.Reason);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: download"); }
     }
 
-    private void ListFilesButton_Click(object sender, RoutedEventArgs e)
+    private async void ListFilesButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
         s.ModelsDir = ModelsDirBox.Text;
-        if (!s.ListFiles(DownloadModelBox.Text, out var why)) DownloadResultBar.Show(NoticeKind.Warning, "llmfit did not start", why);
+        try
+        {
+            var start = await s.ListFilesAsync(DownloadModelBox.Text);
+            if (!start.Started && _loaded) DownloadResultBar.Show(NoticeKind.Warning, "llmfit did not start", start.Reason);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: list files"); }
     }
 
     private void RowDownload_Click(object sender, RoutedEventArgs e)
@@ -453,11 +463,16 @@ public sealed partial class GetModelsPage : AppPageBase
         CtxSize = IntOf(CtxBox),
     };
 
-    private void StartServerButton_Click(object sender, RoutedEventArgs e)
+    private async void StartServerButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
         s.ModelsDir = ModelsDirBox.Text;
-        if (!s.StartServer(RunRequest(), out var why)) ServerResultBar.Show(NoticeKind.Warning, "The server did not start", why);
+        try
+        {
+            var start = await s.StartServerAsync(RunRequest());
+            if (!start.Started && _loaded) ServerResultBar.Show(NoticeKind.Warning, "The server did not start", start.Reason);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
     private void StopServerButton_Click(object sender, RoutedEventArgs e) => Live?.StopServer();
