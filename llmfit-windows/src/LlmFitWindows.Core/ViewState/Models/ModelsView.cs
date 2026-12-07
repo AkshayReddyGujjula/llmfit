@@ -137,14 +137,15 @@ public sealed class ModelsView
     /// them. tok/s and Mem % are printed rounded (serve_shared.rs:67, 77), and Params too unless
     /// <paramref name="raw"/> is given; for those the returned sequence is flipped in blocks: a run of rows with the
     /// same printed value and names in A to Z order (llmfit's tiebreak) keeps its order, the blocks are reversed.</para>
-    /// <para>Catalogue (<c>list --sort</c>, display.rs:53-84): a stable sort with no name tiebreak, so the key flips
-    /// and rows that tie keep llmfit's order; rows with no date stay last.</para>
+    /// <para>Catalogue: <c>list --json</c> and <c>search --json</c> print the catalogue unsorted (main.rs:4401), so
+    /// the rows get the text table's stable sort (display.rs:53-84) on the key <c>list</c> was given, date when it
+    /// had none. Reversed flips only the key: rows that tie keep llmfit's order and rows with no date stay last.</para>
     /// </summary>
     public static IReadOnlyList<ModelRowView> Order(IReadOnlyList<ModelRowView> rows, ModelsQuery q, RawParams? raw = null)
     {
         IReadOnlyList<ModelRowView> r = rows;
-        if (q.Reversed)
-            r = q.Source == ModelsSource.Catalogue ? CatalogueAscending(rows, q.Sort) : FitAscending(rows, q.Sort, raw);
+        if (q.Source == ModelsSource.Catalogue) r = CatalogueOrder(rows, q.ToListSort() ?? "date", q.Reversed);
+        else if (q.Reversed) r = FitAscending(rows, q.Sort, raw);
         if (q.InstalledFirst) r = r.Where(x => x.Installed).Concat(r.Where(x => !x.Installed)).ToList();
         return r is List<ModelRowView> list ? list : r.ToList();
     }
@@ -259,27 +260,28 @@ public sealed class ModelsView
         }
     }
 
-    /// <summary><c>list --sort</c> flipped: display.rs:53-84 keys, ascending, stable, rows with no date last.</summary>
-    private static List<ModelRowView> CatalogueAscending(IReadOnlyList<ModelRowView> rows, string sort)
+    /// <summary>display.rs:53-84: a stable sort, largest first (newest date first), on llmfit's raw catalogue
+    /// values. A missing date, parameter count or context counts as the smallest value, as in display.rs. Ascending
+    /// flips the key only, and rows with no date stay last in both directions.</summary>
+    internal static List<ModelRowView> CatalogueOrder(IReadOnlyList<ModelRowView> rows, string key, bool ascending)
     {
-        var key = SortKey.Find(sort).Value;
         var indexed = rows.Select((r, i) => (Row: r, I: i)).ToList();
-        switch (key)
+        int Direction(int c) => ascending ? c : -c;
+        Comparison<(ModelRowView Row, int I)> byKey = key switch
         {
-            case "date":
-                var dated = indexed.Where(x => !string.IsNullOrEmpty(x.Row.CatalogSource?.ReleaseDate)).ToList();
-                var undated = indexed.Where(x => string.IsNullOrEmpty(x.Row.CatalogSource?.ReleaseDate));
-                return dated.OrderBy(x => x.Row.CatalogSource!.ReleaseDate, StringComparer.Ordinal).ThenBy(x => x.I)
-                    .Concat(undated).Select(x => x.Row).ToList();
-            case "params":
-                return indexed.OrderBy(x => x.Row.CatalogSource?.ParametersRaw?.AsLong ?? 0).ThenBy(x => x.I).Select(x => x.Row).ToList();
-            case "ctx":
-                return indexed.OrderBy(x => x.Row.CatalogSource?.ContextLength?.AsLong ?? 0).ThenBy(x => x.I).Select(x => x.Row).ToList();
-            case "mem":
-                return indexed.OrderBy(x => CatalogueMem(x.Row)).ThenBy(x => x.I).Select(x => x.Row).ToList();
-            default:
-                return rows.Reverse().ToList();
-        }
+            "params" => (a, b) => Direction((a.Row.CatalogSource?.ParametersRaw?.AsLong ?? 0).CompareTo(b.Row.CatalogSource?.ParametersRaw?.AsLong ?? 0)),
+            "ctx" => (a, b) => Direction((a.Row.CatalogSource?.ContextLength?.AsLong ?? 0).CompareTo(b.Row.CatalogSource?.ContextLength?.AsLong ?? 0)),
+            "mem" => (a, b) => Direction(CatalogueMem(a.Row).CompareTo(CatalogueMem(b.Row))),
+            _ => (a, b) =>
+            {
+                var ad = a.Row.CatalogSource?.ReleaseDate ?? "";
+                var bd = b.Row.CatalogSource?.ReleaseDate ?? "";
+                if (ad.Length == 0 || bd.Length == 0) return (ad.Length == 0).CompareTo(bd.Length == 0);
+                return Direction(string.CompareOrdinal(ad, bd));
+            },
+        };
+        indexed.Sort((a, b) => byKey(a, b) is var c && c != 0 ? c : a.I.CompareTo(b.I));
+        return indexed.Select(x => x.Row).ToList();
     }
 
     /// <summary>display.rs:76-77: <c>min_vram_gb</c>, else <c>min_ram_gb</c>.</summary>

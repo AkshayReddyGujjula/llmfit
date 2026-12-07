@@ -86,6 +86,11 @@ public sealed record ModelsQuery
     /// <summary>True when a llmfit flag narrows <c>fit</c>'s rows (perfect, tool use, providers, limit).</summary>
     public bool HasFitFlags => Filters.Fit == FitFilter.Perfect || ToolUse || Providers is { Count: > 0 } || Limit is not null;
 
+    /// <summary>True for a <c>fit</c> call with no flag that narrows its rows. The terminal UI builds its provider and
+    /// quantisation lists from all of fit's rows (tui_app.rs:1437-1450), so the pickers take their options only from
+    /// such a call.</summary>
+    public bool IsUnrestrictedFit => Source == ModelsSource.Fit && !HasFitFlags;
+
     /// <summary>The <c>fit</c> flags for this query. No provider selected passes no <c>--providers</c> (that would
     /// mean every provider); the page shows no rows instead.</summary>
     public FitOptions ToFitOptions() => new()
@@ -106,6 +111,13 @@ public sealed record ModelsQuery
     /// <summary>The <c>list --sort</c> value, or null for llmfit's default (date).</summary>
     public string? ToListSort() =>
         SortKey.CatalogueKeys.Contains(Sort, StringComparer.OrdinalIgnoreCase) ? Sort : null;
+
+    /// <summary>True when the table must run llmfit for this query. <paramref name="behindRows"/> is the query of
+    /// the call behind the rows on screen, or of the call still running. No provider selected never runs llmfit (no
+    /// row can match, and no <c>--providers</c> would mean every provider), and a later real query is compared with
+    /// the call that produced the rows, not with the none state.</summary>
+    public bool NeedsNewCall(ModelsQuery? behindRows) =>
+        !(Source == ModelsSource.Fit && NoProviders) && (behindRows is null || !SameCall(behindRows));
 
     /// <summary>True when the llmfit call behind <paramref name="other"/> is the same as this one, so only the
     /// in-app filters, order or search changed.</summary>

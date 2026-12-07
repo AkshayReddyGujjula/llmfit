@@ -119,6 +119,10 @@ public sealed record PicksLoad
 
     public static PicksLoad Loading { get; } = new() { Load = ModelsLoad.Loading };
 
+    /// <summary>True when the page shows the top picks section for <paramref name="picks"/>: there are picks data, and
+    /// they are not an engine problem (the table already says that).</summary>
+    public static bool ShowsSection(PicksLoad? picks) => picks is not null && !ModelsLoad.IsEngineProblem(picks.Load.Outcome);
+
     public static PicksLoad From(LlmFitResult<FitDocument> r) => new()
     {
         Load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System),

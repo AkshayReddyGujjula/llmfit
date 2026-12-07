@@ -380,15 +380,22 @@ public sealed class ModelsViewStateTests
     [Fact]
     public void Ascending_params_uses_the_raw_count_when_given()
     {
+        // Both print 3.0 B. The larger raw count is first alphabetically, so the name tiebreak alone would give the
+        // opposite order: only the raw counts put "beta" first.
         var desc = new[]
         {
-            Row("""{"name":"b","params_b":3.0}"""),
-            Row("""{"name":"EvanOLeary/laguna-xs2-dense-k8-cuda-sft","params_b":3.0}"""),
+            Row("""{"name":"Alpha","params_b":3.0}"""),
+            Row("""{"name":"beta","params_b":3.0}"""),
         };
         var q = ModelsQuery.Default with { Sort = "params", Reversed = true };
         Assert.True(q.NeedsRawParams);
-        var raw = RawParams.From(RawList);
-        Assert.Equal("EvanOLeary/laguna-xs2-dense-k8-cuda-sft,b", Names(ModelsView.Build(q, desc, null, raw)));
+        var raw = RawParams.From(new CatalogModel[]
+        {
+            new() { Name = "Alpha", ParametersRaw = new LlmNumber("3004000000") },
+            new() { Name = "beta", ParametersRaw = new LlmNumber("2996000000") },
+        });
+        Assert.Equal("beta,Alpha", Names(ModelsView.Build(q, desc, null, raw)));
+        Assert.Equal("Alpha,beta", Names(ModelsView.Build(q, desc, null, null)));
     }
 
     [Fact]

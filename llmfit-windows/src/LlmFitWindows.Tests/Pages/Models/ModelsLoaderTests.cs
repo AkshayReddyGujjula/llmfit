@@ -153,8 +153,13 @@ public sealed class ModelsLoaderTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
         var hits = await ModelsLoader.SearchAsync(new LlmFitClient(runner), "mlx", GlobalOptions.None, cts.Token);
         Assert.Equal(ModelsOutcome.Cancelled, hits.Outcome);
-        // The page keeps a search, table or picks load for its next visit only when it is Ready.
-        Assert.False(hits.IsReady);
+        // The page keeps a search, table or picks load for its next visit only when it is Ready: Back runs it again.
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("engine");
+        Assert.False(cache.StoreHits(visit, "mlx", hits));
+        cache.End(visit);
+        cache.Begin("engine");
+        Assert.Null(cache.HitsMatching("mlx"));
     }
 
     [Fact]
