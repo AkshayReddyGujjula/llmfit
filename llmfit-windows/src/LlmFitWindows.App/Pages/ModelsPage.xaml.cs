@@ -107,7 +107,12 @@ public sealed partial class ModelsPage : AppPageBase
 
         // A different engine or llama.cpp folder (Settings) gives different answers: the cache starts again.
         var stamp = CurrentEngineStamp();
-        if (Session.EngineStamp != stamp) Session.RawParamsProblem = null;
+        if (Session.EngineStamp != stamp)
+        {
+            Session.RawParamsProblem = null;
+            Session.ProviderOptions = [];
+            Session.QuantOptions = [];
+        }
         Session.EngineStamp = stamp;
         _visit = Session.Cache.Begin(stamp);
 
@@ -359,8 +364,8 @@ public sealed partial class ModelsPage : AppPageBase
     /// already returned.</summary>
     private void SetQuery(ModelsQuery next, bool searchNow = false)
     {
-        // Compared with the call behind the rows on screen, or the one running (ModelsQuery.NeedsNewCall).
-        var callChanged = next.NeedsNewCall(_tableRunning ? _tableRequested : _tableFor);
+        var callChanged = ModelsCallRules.NeedsTableCall(next, _query, _tableRunning ? _tableRequested : null,
+            _table.IsReady ? _tableFor : null);
         var searchChanged = !string.Equals(next.Search.Trim(), _query.Search.Trim(), StringComparison.Ordinal);
         _query = next;
         Session.Query = next;
@@ -373,8 +378,6 @@ public sealed partial class ModelsPage : AppPageBase
         EnsureRawParams();
         Render();
     }
-
-    private static bool SkipsCall(ModelsQuery q) => q.Source == ModelsSource.Fit && q.NoProviders;
 
     private void SetPicksQuery(PicksQuery next)
     {
@@ -443,14 +446,11 @@ public sealed partial class ModelsPage : AppPageBase
         var loading = load.Outcome == ModelsOutcome.Loading || (_picksRunning && !load.IsReady);
         PicksLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
         // While recommend runs with new options, or after it was stopped, the cards on screen are for the old ones.
-        var stale = load.IsReady && !_picksQuery.SameCall(_picksFor);
+        var stale = ModelsCallRules.PicksStale(picks, _picksQuery, _picksFor);
 
         string? message = null;
         if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
-        else if (stale)
-            message = _picksRunning
-                ? "These picks are for the previous options. llmfit recommend is running with the new ones."
-                : "Stopped. These picks are for the previous options. Refresh (F5) runs llmfit recommend with the new ones.";
+        else if (stale) message = ModelsCallRules.PicksNote(_picksRunning);
         else if (load.IsReady && load.Rows.Count == 0) message = "llmfit recommend returned no models for these options.";
         PicksMessage.Text = message ?? "";
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
@@ -506,6 +506,7 @@ public sealed partial class ModelsPage : AppPageBase
         FooterNotes.Visibility = Visibility.Collapsed;
         FiltersToggleText.Text = _query.Filters.IsActive || _query.ToolUse || _query.ShowIncompatible || _query.Providers is not null || _query.Limit is not null
             ? "More filters (on)" : "More filters";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FiltersToggle, FiltersToggleText.Text);
         ProvidersButton.Content = _query.Providers switch
         {
             null => "Providers: all",
@@ -560,23 +561,12 @@ public sealed partial class ModelsPage : AppPageBase
         var notes = new List<string>();
         // Rows for other options stay on screen, dimmed and labelled, until a matching result arrives: while the new
         // call runs, and after it was stopped (Stop or Esc).
-        var command = catalogue ? "list" : "fit";
-        var tableStale = !SkipsCall(_query) && _tableFor is { } tf && !tf.SameCall(_query);
-        var searchWaiting = _searchRunning || _searchTimer?.IsRunning == true;
-        var searchStale = _query.HasSearch && hits is not null && query.Search.Trim() != searchText;
-        var searchNotRun = _query.HasSearch && hits is null && _hits is null;
-        if (tableStale)
-            notes.Add(_tableRunning
-                ? $"These rows are from the previous llmfit {command} call. It is running again with the new options."
-                : $"Stopped. These rows are from the previous llmfit {command} call, not the options shown. Refresh (F5) runs it with them.");
-        if (searchStale)
-            notes.Add(searchWaiting
-                ? $"These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' has not finished."
-                : $"Stopped. These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' did not run. Press Enter or Refresh (F5) to run it.");
-        if (searchNotRun)
-            notes.Add(searchWaiting
-                ? $"llmfit search for '{searchText}' has not finished. Until then these rows are not narrowed by it."
-                : $"Stopped. llmfit search for '{searchText}' did not run, so these rows are not narrowed by it. Press Enter or Refresh (F5) to run it.");
+        var tableStale = ModelsCallRules.TableStale(_query, _tableFor);
+        var search = ModelsCallRules.Search(_query, hits is not null ? _hitsFor : null,
+            attempted: _hits is { IsReady: false, Outcome: not ModelsOutcome.Loading });
+        if (tableStale) notes.Add(ModelsCallRules.TableNote(_query.Source, _tableRunning));
+        if (ModelsCallRules.SearchNote(search, searchText, _hitsFor, _searchRunning || _searchTimer?.IsRunning == true) is { } searchNote)
+            notes.Add(searchNote);
         if (view.ParamsFromJson)
             notes.Add(_rawRunning
                 ? "Reading llmfit list for the exact parameter counts. Until then the size and Params order use fit's rounded params_b."
@@ -585,7 +575,7 @@ public sealed partial class ModelsPage : AppPageBase
                   + " A model within 0.005B of a bucket edge may land in the next bucket.");
         TableNote.Text = string.Join(" ", notes);
         TableNote.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RowsCard.Opacity = tableStale || searchStale || searchNotRun ? 0.5 : 1.0;
+        RowsCard.Opacity = tableStale || search != SearchStanding.Current ? 0.5 : 1.0;
 
         if (view.Empty != ModelsEmpty.None)
         {

@@ -60,7 +60,7 @@
                                    AutomationProperties.AutomationId="Models_PicksCaption" />
                     </StackPanel>
                     <ToggleButton x:Name="PickOptionsToggle" Grid.Column="1" VerticalAlignment="Top" Click="PickOptionsToggle_Click"
-                                  AutomationProperties.AutomationId="Models_PickOptions"
+                                  AutomationProperties.AutomationId="Models_PickOptions" AutomationProperties.Name="Pick options"
                                   ToolTipService.ToolTip="llmfit recommend's options: use case, fit, runtime, capability, licence and count">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE71C;" FontSize="16" AutomationProperties.AccessibilityView="Raw" />
@@ -192,7 +192,7 @@
                               AutomationProperties.AutomationId="Models_InstalledFirst"
                               ToolTipService.ToolTip="Show the models llmfit found installed at the top, as the terminal UI's i key does" />
                     <ToggleButton x:Name="FiltersToggle" VerticalAlignment="Center" Click="FiltersToggle_Click"
-                                  AutomationProperties.AutomationId="Models_MoreFilters"
+                                  AutomationProperties.AutomationId="Models_MoreFilters" AutomationProperties.Name="More filters"
                                   ToolTipService.ToolTip="llmfit fit's other options and the terminal UI's advanced filters">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE71C;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />

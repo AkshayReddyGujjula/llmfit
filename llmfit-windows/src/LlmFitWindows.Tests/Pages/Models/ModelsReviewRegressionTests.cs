@@ -148,20 +148,73 @@ public sealed partial class ModelsReviewRegressionTests
     }
 
     [Fact]
-    public void No_providers_never_runs_fit_and_the_next_query_is_compared_with_the_rows_on_screen()
+    public void No_providers_never_runs_fit_and_a_later_query_is_compared_with_the_rows_on_screen()
     {
         var one = ModelsQuery.Default with { Providers = ["Qwen"] };
         var none = ModelsQuery.Default with { Providers = [] };
-        // One provider applied, then none: no llmfit call (it would be an unrestricted fit).
-        Assert.False(none.NeedsNewCall(one));
-        Assert.False(none.NeedsNewCall(ModelsQuery.Default));
-        Assert.False(none.NeedsNewCall(null));
-        // Back to the provider behind the rows on screen: still no call. Another provider: a call.
-        Assert.False(one.NeedsNewCall(one));
-        Assert.True((ModelsQuery.Default with { Providers = ["meta-llama"] }).NeedsNewCall(one));
-        Assert.True(ModelsQuery.Default.NeedsNewCall(one));
+        // One provider applied and loaded, then none: no llmfit call (it would be an unrestricted fit).
+        Assert.False(ModelsCallRules.NeedsTableCall(none, one, running: null, rowsFor: one));
+        Assert.False(ModelsCallRules.TableStale(none, one));
+        // Back to the provider behind the rows on screen: still no call. Another provider, or all: a call.
+        Assert.False(ModelsCallRules.NeedsTableCall(one, none, running: null, rowsFor: one));
+        Assert.True(ModelsCallRules.NeedsTableCall(ModelsQuery.Default with { Providers = ["meta-llama"] }, none, null, one));
+        Assert.True(ModelsCallRules.NeedsTableCall(ModelsQuery.Default, none, null, one));
         // The catalogue has no providers flag, so an empty selection there still lists.
-        Assert.True((none with { Source = ModelsSource.Catalogue }).NeedsNewCall(one));
+        Assert.True(ModelsCallRules.NeedsTableCall(none with { Source = ModelsSource.Catalogue }, one, null, one));
+    }
+
+    // ----- Stop (H2): what is on screen stays labelled until a matching result arrives -----
+
+    [Fact]
+    public void Tool_use_then_stop_keeps_the_old_rows_labelled_and_stays_stopped()
+    {
+        var rowsFor = ModelsQuery.Default;
+        var toolUse = rowsFor with { ToolUse = true };
+        // Ticking Tool use runs fit --tool-use.
+        Assert.True(ModelsCallRules.NeedsTableCall(toolUse, rowsFor, running: null, rowsFor));
+        Assert.True(ModelsCallRules.TableStale(toolUse, rowsFor));
+        Assert.StartsWith("These rows are from the previous llmfit fit call", ModelsCallRules.TableNote(ModelsSource.Fit, running: true));
+        // Stop: the old rows stay, labelled as stopped, with Tool use still ticked.
+        Assert.True(ModelsCallRules.TableStale(toolUse, rowsFor));
+        Assert.StartsWith("Stopped. These rows are from the previous llmfit fit call", ModelsCallRules.TableNote(ModelsSource.Fit, running: false));
+        // Typing, reordering or filtering does not quietly restart the stopped call.
+        Assert.False(ModelsCallRules.NeedsTableCall(toolUse with { Search = "qwen" }, toolUse, running: null, rowsFor));
+        Assert.False(ModelsCallRules.NeedsTableCall(toolUse with { Reversed = true }, toolUse, running: null, rowsFor));
+        // Unticking Tool use matches the rows on screen again: no call, no label.
+        Assert.False(ModelsCallRules.NeedsTableCall(rowsFor, toolUse, running: null, rowsFor));
+        Assert.False(ModelsCallRules.TableStale(rowsFor, rowsFor));
+        // A matching result clears the label.
+        Assert.False(ModelsCallRules.TableStale(toolUse, toolUse));
+    }
+
+    [Fact]
+    public void A_stopped_picks_change_keeps_the_old_cards_labelled()
+    {
+        var shown = new PicksLoad { Load = new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = [] } };
+        var coding = new PicksQuery { UseCase = "coding" };
+        Assert.True(ModelsCallRules.PicksStale(shown, coding, PicksQuery.Default));
+        Assert.StartsWith("These picks are for the previous options", ModelsCallRules.PicksNote(running: true));
+        Assert.StartsWith("Stopped. These picks are for the previous options", ModelsCallRules.PicksNote(running: false));
+        Assert.False(ModelsCallRules.PicksStale(shown, coding, coding));
+        Assert.False(ModelsCallRules.PicksStale(PicksLoad.Loading, coding, PicksQuery.Default));
+    }
+
+    [Fact]
+    public void Stopping_the_first_search_before_it_starts_says_the_rows_are_not_narrowed()
+    {
+        var q = ModelsQuery.Default with { Search = "qwen" };
+        var standing = ModelsCallRules.Search(q, hitsFor: null, attempted: false);
+        Assert.Equal(SearchStanding.NotRun, standing);
+        Assert.StartsWith("llmfit search for 'qwen' has not finished", ModelsCallRules.SearchNote(standing, "qwen", null, waiting: true));
+        Assert.StartsWith("Stopped. llmfit search for 'qwen' did not run", ModelsCallRules.SearchNote(standing, "qwen", null, waiting: false));
+        // Older hits on screen while the new words were stopped.
+        var older = ModelsCallRules.Search(q, hitsFor: "llama", attempted: false);
+        Assert.Equal(SearchStanding.Older, older);
+        Assert.Contains("for the search 'llama'", ModelsCallRules.SearchNote(older, "qwen", "llama", waiting: false), StringComparison.Ordinal);
+        // Hits for these words, a failed search (the count line says so), or no search: nothing to add.
+        Assert.Equal(SearchStanding.Current, ModelsCallRules.Search(q, hitsFor: "qwen", attempted: false));
+        Assert.Equal(SearchStanding.Current, ModelsCallRules.Search(q, hitsFor: null, attempted: true));
+        Assert.Equal(SearchStanding.Current, ModelsCallRules.Search(ModelsQuery.Default, null, false));
     }
 
     // ----- Top picks section -----
