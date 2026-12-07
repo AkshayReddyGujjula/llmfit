@@ -122,6 +122,7 @@ One JSON file per state in `llmfit-windows/tests/ui-states/`. Adding a file adds
   parameter (ModelDetail: the model name). `data` is yours: read it with `AppPageBase.StateData`.
 - Name your files `<page>-<what>.json` (the shell's own are `shell-*.json`).
 - The walk draws every file at 960x540, 1366x768, 1920x1080 and 3840x2160, in light and dark.
+- Compare: `"comparePage": "last"` in `data` opens its tables on the last models (the metric names stay beside them).
 
 ## Snapshots and the walk
 
