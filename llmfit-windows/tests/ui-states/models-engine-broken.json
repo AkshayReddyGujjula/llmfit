@@ -1,0 +1,10 @@
+{
+ "name": "models-engine-broken",
+ "page": "Models",
+ "description": "The engine file is there but Windows could not start it (for example an empty llmfit.exe).",
+ "data": {
+  "outcome": "engine-broken",
+  "picksOutcome": "engine-broken",
+  "message": "Windows could not start the llmfit engine at C:\\Program Files\\LLMFit\\engine\\llmfit.exe: The specified executable is not a valid application for this OS platform."
+ }
+}

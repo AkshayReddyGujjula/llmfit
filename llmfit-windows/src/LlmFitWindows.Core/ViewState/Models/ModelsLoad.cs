@@ -12,8 +12,18 @@ public enum ModelsOutcome
     /// <summary>llmfit answered and its output was read (the row list may be empty).</summary>
     Ready,
 
-    /// <summary>There is no llmfit.exe, or Windows would not start it.</summary>
+    /// <summary>There is no llmfit.exe at the engine path.</summary>
     NoEngine,
+
+    /// <summary>The engine file is there but could not be started (not a valid program, or the version check
+    /// failed), or the app refused the arguments.</summary>
+    EngineBroken,
+
+    /// <summary>The engine started but is older than the version this app needs.</summary>
+    EngineTooOld,
+
+    /// <summary>llmfit did not finish within the time limit and was stopped.</summary>
+    TimedOut,
 
     /// <summary>llmfit stopped unexpectedly (exit code 101, a Rust panic).</summary>
     Crashed,
@@ -21,7 +31,7 @@ public enum ModelsOutcome
     /// <summary>llmfit exited 0 but its output could not be read.</summary>
     BadOutput,
 
-    /// <summary>llmfit reported an error (any other non-zero exit), or did not finish in time.</summary>
+    /// <summary>llmfit reported an error (any other non-zero exit).</summary>
     Failed,
 
     /// <summary>The user stopped the call.</summary>
@@ -49,6 +59,24 @@ public sealed record ModelsLoad
 
     public bool IsReady => Outcome == ModelsOutcome.Ready;
 
+    /// <summary>The heading for an outcome that is not Ready (the runner's sentence goes under it).</summary>
+    public static string Title(ModelsOutcome o) => o switch
+    {
+        ModelsOutcome.NoEngine => "The llmfit engine is missing.",
+        ModelsOutcome.EngineBroken => "The llmfit engine could not be started.",
+        ModelsOutcome.EngineTooOld => "The llmfit engine is too old.",
+        ModelsOutcome.TimedOut => "llmfit did not finish in time.",
+        ModelsOutcome.Crashed => "llmfit stopped unexpectedly.",
+        ModelsOutcome.BadOutput => "llmfit's output could not be read.",
+        ModelsOutcome.Cancelled => "Stopped.",
+        ModelsOutcome.Failed => "llmfit reported an error.",
+        _ => "",
+    };
+
+    /// <summary>True for the outcomes where llmfit cannot run at all, so every call on the page says the same.</summary>
+    public static bool IsEngineProblem(ModelsOutcome o) =>
+        o is ModelsOutcome.NoEngine or ModelsOutcome.EngineBroken or ModelsOutcome.EngineTooOld;
+
     /// <summary>Maps a runner result to the page's outcome. Never throws.</summary>
     public static ModelsLoad From<T>(LlmFitResult<T> r, Func<T, IReadOnlyList<ModelRowView>> rows, Func<T, SystemSpecs?>? system = null)
     {
@@ -57,7 +85,11 @@ public sealed record ModelsLoad
             return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows(v), System = system?.Invoke(v), Command = command };
         var outcome = r.Status switch
         {
-            LlmFitStatus.EngineMissing or LlmFitStatus.StartFailed => ModelsOutcome.NoEngine,
+            LlmFitStatus.EngineMissing => ModelsOutcome.NoEngine,
+            // The runner's version gate marks its refusals with these kinds (LlmFitRunner.cs:118-119).
+            LlmFitStatus.StartFailed when r.ErrorKind == "engine-too-old" => ModelsOutcome.EngineTooOld,
+            LlmFitStatus.StartFailed => ModelsOutcome.EngineBroken,
+            LlmFitStatus.Timeout => ModelsOutcome.TimedOut,
             LlmFitStatus.Failed when r.ExitCode == 101 => ModelsOutcome.Crashed,
             LlmFitStatus.BadOutput => ModelsOutcome.BadOutput,
             LlmFitStatus.Cancelled => ModelsOutcome.Cancelled,
@@ -118,6 +150,15 @@ public static class ModelsLoader
         {
             var r = await client.SearchAsync(query.Trim(), g, ct).ConfigureAwait(false);
             return ModelsLoad.From(r, ModelsLoad.CatalogRows);
+        }, CancellationToken.None);
+
+    /// <summary><c>list</c> read only for its <c>parameters_raw</c>: the name to count map is kept, the rows are not.</summary>
+    public static Task<(ModelsLoad Load, RawParams? Raw)> RawParamsAsync(LlmFitClient client, GlobalOptions? g, CancellationToken ct) =>
+        Task.Run(async () =>
+        {
+            var r = await client.ListAsync(null, g, ct).ConfigureAwait(false);
+            var load = ModelsLoad.From(r, _ => []);
+            return (load, r.IsOk && r.Value is { } rows ? RawParams.From(rows) : null);
         }, CancellationToken.None);
 
     public static Task<PicksLoad> PicksAsync(LlmFitClient client, PicksQuery q, GlobalOptions? g, CancellationToken ct) =>

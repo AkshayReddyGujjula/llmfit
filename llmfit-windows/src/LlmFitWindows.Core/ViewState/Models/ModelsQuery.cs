@@ -51,7 +51,9 @@ public sealed record ModelsQuery
     /// <summary><c>--sort</c>. The default key is not passed, so the call is plain <c>fit --json</c>.</summary>
     public string Sort { get; init; } = SortKey.Default.Value;
 
-    /// <summary>Shows llmfit's order the other way round. Too Tight rows stay last, as in llmfit (fit.rs:2071-2079).</summary>
+    /// <summary>llmfit's ascending direction (fit.rs:2042-2049, the terminal UI's sort direction key): only the
+    /// column key flips. Too Tight rows and rows with no date stay last and the name tiebreak stays A to Z
+    /// (<see cref="ModelsView.Order"/>).</summary>
     public bool Reversed { get; init; }
 
     /// <summary>The terminal UI's installed-first toggle (key i, fit.rs:2063-2068).</summary>
@@ -63,8 +65,12 @@ public sealed record ModelsQuery
     /// <summary><c>--show-incompatible</c>.</summary>
     public bool ShowIncompatible { get; init; }
 
-    /// <summary><c>--providers a,b</c>. Empty = every provider (the terminal UI's Ctrl-A).</summary>
-    public IReadOnlyList<string> Providers { get; init; } = [];
+    /// <summary><c>--providers a,b</c>. Null = every provider (no flag, the terminal UI's Ctrl-A). Empty = no provider
+    /// selected: llmfit is not asked again and no row matches, as in the terminal UI (tui_app.rs:968-974).</summary>
+    public IReadOnlyList<string>? Providers { get; init; }
+
+    /// <summary>True when the provider picker was applied with nothing selected.</summary>
+    public bool NoProviders => Providers is { Count: 0 };
 
     /// <summary><c>-n/--limit</c>. Null = every row.</summary>
     public int? Limit { get; init; }
@@ -78,18 +84,24 @@ public sealed record ModelsQuery
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
 
     /// <summary>True when a llmfit flag narrows <c>fit</c>'s rows (perfect, tool use, providers, limit).</summary>
-    public bool HasFitFlags => Filters.Fit == FitFilter.Perfect || ToolUse || Providers.Count > 0 || Limit is not null;
+    public bool HasFitFlags => Filters.Fit == FitFilter.Perfect || ToolUse || Providers is { Count: > 0 } || Limit is not null;
 
-    /// <summary>The <c>fit</c> flags for this query.</summary>
+    /// <summary>The <c>fit</c> flags for this query. No provider selected passes no <c>--providers</c> (that would
+    /// mean every provider); the page shows no rows instead.</summary>
     public FitOptions ToFitOptions() => new()
     {
         Perfect = Filters.Fit == FitFilter.Perfect,
         ToolUse = ToolUse,
         ShowIncompatible = ShowIncompatible,
-        Providers = Providers,
+        Providers = Providers ?? [],
         Limit = Limit,
         Sort = string.Equals(Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase) ? null : Sort,
     };
+
+    /// <summary>True when the view needs llmfit's unrounded parameter counts (<see cref="RawParams"/>): the size
+    /// buckets, or the Params order in the ascending direction.</summary>
+    public bool NeedsRawParams => Source == ModelsSource.Fit &&
+        (Filters.ParamsBuckets is not null || (Reversed && string.Equals(Sort, "params", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>The <c>list --sort</c> value, or null for llmfit's default (date).</summary>
     public string? ToListSort() =>

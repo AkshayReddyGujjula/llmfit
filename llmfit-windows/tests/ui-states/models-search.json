@@ -1,7 +1,7 @@
 {
  "name": "models-search",
  "page": "Models",
- "description": "A search: llmfit search picks the names, fit rows give the numbers, catalogue-only hits show -.",
+ "description": "A search: llmfit search picks the names and fit rows give the numbers. One real MLX-only hit has no fit row on this PC, so it is not in the table.",
  "data": {
   "fit": {
    "system": {
@@ -2138,6 +2138,240 @@
     },
     {
      "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "General",
+     "context_length": 4096,
+     "disk_size_gb": 7.99,
+     "effective_context_length": 4096,
+     "estimate_basis": {
+      "assumed_context": 4096,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 11.6,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 8.74,
+     "moe_offloaded_gb": null,
+     "name": "kswhitecross/RecaLLM-Qwen2.5-7B",
+     "notes": [
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 11.6 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "7.6B",
+     "params_b": 7.61,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "kswhitecross",
+     "quantization": "Q4_K_M",
+     "release_date": "2026-04-12",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 71.0,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 83.0,
+      "speed": 28.9
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 8.74,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 4096,
+     "use_case": "General purpose text generation",
+     "utilization_pct": 48.6,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "General",
+     "context_length": 32768,
+     "disk_size_gb": 7.99,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 11.6,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": null,
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 8.93,
+     "moe_offloaded_gb": null,
+     "name": "jacopo-minniti/Qwen2.5-7B-llm-as-judge",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 11.6 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "7.6B",
+     "params_b": 7.61,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "jacopo-minniti",
+     "quantization": "Q4_K_M",
+     "release_date": "2025-07-06",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 70.3,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 81.5,
+      "speed": 28.9
+     },
+     "supports_tp": [
+      1,
+      2,
+      4
+     ],
+     "total_memory_gb": 8.93,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 32768,
+     "use_case": "General purpose text generation",
+     "utilization_pct": 49.7,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Chat",
+     "context_length": 32768,
+     "disk_size_gb": 8.0,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 11.6,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [
+      {
+       "provider": "bartowski",
+       "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF"
+      },
+      {
+       "provider": "mradermacher",
+       "repo": "mradermacher/Qwen2.5-7B-Instruct-GGUF"
+      }
+     ],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 8.93,
+     "moe_offloaded_gb": null,
+     "name": "Qwen/Qwen2.5-7B-Instruct",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 11.6 tok/s"
+     ],
+     "ollama_name": "qwen2.5:7b",
+     "parameter_count": "7.6B",
+     "params_b": 7.62,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "Alibaba",
+     "quantization": "Q4_K_M",
+     "release_date": "2025-12-09",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 67.7,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 81.5,
+      "speed": 28.9
+     },
+     "supports_tp": [
+      1,
+      2,
+      4
+     ],
+     "total_memory_gb": 8.93,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 32768,
+     "use_case": "Instruction following, chat",
+     "utilization_pct": 49.7,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
      "capabilities": [],
      "capability_ids": [],
      "category": "General",
@@ -3386,6 +3620,40 @@
     "vocab_size": 152064,
     "shared_expert_intermediate_size": null,
     "architecture": "qwen2"
+   },
+   {
+    "name": "inferencerlabs/Qwen3.8-27B-MTP-MLX",
+    "provider": "inferencerlabs",
+    "parameter_count": "66M",
+    "parameters_raw": 66381312,
+    "min_ram_gb": 1.0,
+    "recommended_ram_gb": 2.0,
+    "min_vram_gb": 0.5,
+    "quantization": "Q4_K_M",
+    "context_length": 4096,
+    "use_case": "Multimodal, vision and text",
+    "is_moe": false,
+    "num_experts": null,
+    "active_experts": null,
+    "active_parameters": null,
+    "release_date": "2026-08-14",
+    "gguf_sources": [],
+    "capabilities": [
+     "vision",
+     "tool_use"
+    ],
+    "format": "mlx",
+    "num_attention_heads": null,
+    "num_key_value_heads": null,
+    "num_hidden_layers": null,
+    "head_dim": null,
+    "attention_layout": null,
+    "license": null,
+    "hidden_size": null,
+    "moe_intermediate_size": null,
+    "vocab_size": null,
+    "shared_expert_intermediate_size": null,
+    "architecture": "qwen3_5_mtp"
    }
   ]
  }

@@ -18,7 +18,9 @@ public enum TpFilter { All, Tp2, Tp3, Tp4 }
 /// <summary>
 /// The filters llmfit has no command-line flag for, applied to the rows llmfit returned with the terminal UI's own
 /// rule from <c>llmfit-tui/src/tui_app.rs</c> <c>apply_filters()</c> (lines 1936-2175): same fields, same thresholds,
-/// same bucket edges. An empty set means "all selected" (the terminal UI's default), so nothing is hidden.
+/// same bucket edges. A list filter (quantisation, run mode, size) is null when every value is selected (the
+/// terminal UI's default: no filter). A set with nothing in it means no value is selected, so no row matches, as in
+/// the terminal UI (its <c>any</c> over an all-false selection is false, tui_app.rs:2036-2088).
 /// </summary>
 public sealed record ModelsFilters
 {
@@ -28,14 +30,15 @@ public sealed record ModelsFilters
     public AvailabilityFilter Availability { get; init; } = AvailabilityFilter.All;
     public TpFilter Tp { get; init; } = TpFilter.All;
 
-    /// <summary>Quantisations to keep (compared with <c>best_quant</c>, tui_app.rs:2041-2051). Empty = all.</summary>
-    public IReadOnlySet<string> Quants { get; init; } = new HashSet<string>();
+    /// <summary>Quantisations to keep (compared with <c>best_quant</c>, tui_app.rs:2036-2047). Null = all; empty = none.</summary>
+    public IReadOnlySet<string>? Quants { get; init; }
 
-    /// <summary>Run modes to keep (compared with the run mode text, tui_app.rs:2053-2065). Empty = all.</summary>
-    public IReadOnlySet<string> RunModes { get; init; } = new HashSet<string>();
+    /// <summary>Run modes to keep (compared with the run mode text, tui_app.rs:2049-2061). Null = all; empty = none.</summary>
+    public IReadOnlySet<string>? RunModes { get; init; }
 
-    /// <summary>Parameter buckets to keep (indexes into <see cref="ParamsBuckets"/>, tui_app.rs:2067-2094). Empty = all.</summary>
-    public IReadOnlySet<int> ParamsBuckets { get; init; } = new HashSet<int>();
+    /// <summary>Parameter buckets to keep (indexes into <see cref="ParamsBucketLabels"/>, tui_app.rs:2063-2088).
+    /// Null = all; empty = none.</summary>
+    public IReadOnlySet<int>? ParamsBuckets { get; init; }
 
     /// <summary>The params range inputs, as typed (tui_app.rs:2147-2158). Blank = no bound.</summary>
     public string ParamsMin { get; init; } = "";
@@ -80,7 +83,7 @@ public sealed record ModelsFilters
     };
 
     /// <summary>True when an advanced (F popup) filter is set: quant, run mode, bucket, TP or a range.</summary>
-    public bool HasAdvanced => Quants.Count > 0 || RunModes.Count > 0 || ParamsBuckets.Count > 0 || Tp != TpFilter.All
+    public bool HasAdvanced => Quants is not null || RunModes is not null || ParamsBuckets is not null || Tp != TpFilter.All
                                || HasRange;
 
     /// <summary>True when a params or Mem % range is set.</summary>
@@ -91,13 +94,14 @@ public sealed record ModelsFilters
     public bool IsActive => Fit != FitFilter.All || Availability != AvailabilityFilter.All || HasAdvanced;
 
     /// <summary>True when <paramref name="row"/> passes every filter. Catalogue rows (no fit fields) pass only when no
-    /// filter that needs a fit field is set.</summary>
-    public bool Matches(ModelRowView row)
+    /// filter that needs a fit field is set. <paramref name="raw"/> gives the size buckets llmfit's unrounded
+    /// parameter count; without it they read the printed (rounded) <c>params_b</c>.</summary>
+    public bool Matches(ModelRowView row, RawParams? raw = null)
     {
         var m = row.Source;
         if (m is null) return !IsActive;
         return MatchesFit(m) && MatchesAvailability(m) && MatchesTp(m) && MatchesQuant(m) && MatchesRunMode(m)
-               && MatchesBucket(m) && MatchesRanges(m);
+               && MatchesBucket(m, raw) && MatchesRanges(m);
     }
 
     /// <summary>tui_app.rs:2006-2014. Perfect is also passed to llmfit as <c>--perfect</c>, so this only confirms it.</summary>
@@ -128,25 +132,26 @@ public sealed record ModelsFilters
         return m.SupportsTp is { } list && list.Any(x => x.AsLong == n);
     }
 
-    /// <summary>tui_app.rs:2041-2051: the row's <c>best_quant</c> equals a selected quantisation.</summary>
+    /// <summary>tui_app.rs:2036-2047: the row's <c>best_quant</c> equals a selected quantisation. llmfit's JSON clears
+    /// <c>best_quant</c> for a few native low-precision repos (serve_shared.rs:129-140), so those rows match no
+    /// quantisation here although the terminal UI compares its internal value.</summary>
     internal bool MatchesQuant(FitModel m) =>
-        Quants.Count == 0 || (m.BestQuant is { } q && Quants.Contains(q));
+        Quants is null || (m.BestQuant is { } q && Quants.Contains(q));
 
-    /// <summary>tui_app.rs:2053-2065 compares <c>run_mode_text()</c>, which llmfit prints as <c>run_mode_label</c>
+    /// <summary>tui_app.rs:2049-2061 compares <c>run_mode_text()</c>, which llmfit prints as <c>run_mode_label</c>
     /// (serve_shared.rs:59) and, without <c>--codes</c>, as <c>run_mode</c> too (display.rs:931-932).</summary>
     internal bool MatchesRunMode(FitModel m)
     {
-        if (RunModes.Count == 0) return true;
+        if (RunModes is null) return true;
         var text = m.RunModeLabel ?? m.RunMode;
         return text is not null && RunModes.Contains(text);
     }
 
-    /// <summary>tui_app.rs:2067-2094: the bucket of <c>params_b</c> with edges 3, 7, 14, 30 and 70.</summary>
-    internal bool MatchesBucket(FitModel m)
+    /// <summary>tui_app.rs:2063-2088: the bucket of llmfit's <c>params_b()</c> with edges 3, 7, 14, 30 and 70.</summary>
+    internal bool MatchesBucket(FitModel m, RawParams? raw)
     {
-        if (ParamsBuckets.Count == 0) return true;
-        if (m.ParamsB is not { } p) return true;
-        return ParamsBuckets.Contains(BucketOf(p.Value));
+        if (ParamsBuckets is null) return true;
+        return RawParams.Of(m, raw) is { } p && ParamsBuckets.Contains(BucketOf(p));
     }
 
     /// <summary>The bucket index for a parameter count in billions (tui_app.rs:2073-2085).</summary>
@@ -154,7 +159,9 @@ public sealed record ModelsFilters
         paramsB < 3.0 ? 0 : paramsB < 7.0 ? 1 : paramsB < 14.0 ? 2 : paramsB < 30.0 ? 3 : paramsB < 70.0 ? 4 : 5;
 
     /// <summary>tui_app.rs:2147-2171: a bound that is blank is ignored; a bound that does not parse falls back to
-    /// 0 (min) or the largest number (max), as the terminal UI does.</summary>
+    /// 0 (min) or the largest number (max), as the terminal UI does. The page compares llmfit's printed
+    /// <c>params_b</c> (2 dp) and <c>utilization_pct</c> (1 dp); the terminal UI compares the unrounded values, so a
+    /// row within that rounding of a bound can fall on the other side.</summary>
     internal bool MatchesRanges(FitModel m)
     {
         if (!HasRange) return true;

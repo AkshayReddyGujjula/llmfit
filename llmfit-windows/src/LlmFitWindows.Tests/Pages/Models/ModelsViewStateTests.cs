@@ -209,13 +209,200 @@ public sealed class ModelsViewStateTests
         Assert.Equal(["≤2B"], new ModelsFilters { ParamsMax = "2" }.RangeLabels());
     }
 
+    [Fact]
+    public void An_empty_selection_means_none_and_null_means_all()
+    {
+        // tui_app.rs:2036-2088: an all-false selection is an active filter that no row passes.
+        Assert.Equal("", Names(View(Mixed, new ModelsFilters { Quants = new HashSet<string>() })));
+        Assert.Equal("", Names(View(Mixed, new ModelsFilters { RunModes = new HashSet<string>() })));
+        Assert.Equal("", Names(View(Mixed, new ModelsFilters { ParamsBuckets = new HashSet<int>() })));
+        Assert.Equal("p,g,m,t", Names(View(Mixed, new ModelsFilters { Quants = null, RunModes = null, ParamsBuckets = null })));
+        foreach (var f in new[] { new ModelsFilters { Quants = new HashSet<string>() }, new ModelsFilters { RunModes = new HashSet<string>() },
+                     new ModelsFilters { ParamsBuckets = new HashSet<int>() } })
+        {
+            Assert.True(f.HasAdvanced);
+            var v = View(Mixed, f);
+            Assert.Equal(ModelsEmpty.NoFilterMatch, v.Empty);
+            Assert.Equal("No models match current filters.", v.EmptyTitle);
+        }
+        Assert.False(ModelsFilters.None.IsActive);
+    }
+
+    [Fact]
+    public void No_provider_selected_shows_no_rows_and_does_not_run_fit_without_the_flag()
+    {
+        var none = ModelsQuery.Default with { Providers = [] };
+        Assert.True(none.NoProviders);
+        var v = ModelsView.Build(none, Mixed, null);
+        Assert.Empty(v.Rows);
+        Assert.Equal(ModelsEmpty.NoFilterMatch, v.Empty);
+        Assert.Equal("No models match current filters.", v.EmptyTitle);
+        Assert.Equal("No provider is selected.", v.EmptyBody);
+        // The same llmfit call as "all": the rows already loaded are kept, nothing runs again.
+        Assert.True(ModelsQuery.Default.SameCall(none));
+        Assert.Equal("--no-dashboard fit --json", Args(none));
+        Assert.Equal(4, ModelsView.Build(ModelsQuery.Default with { Providers = null }, Mixed, null).Rows.Count);
+    }
+
+    [Fact]
+    public void The_provider_picker_lists_gguf_source_providers_too()
+    {
+        var rows = new[]
+        {
+            Row("""{"name":"a","provider":"Qwen","gguf_sources":[{"repo":"bartowski/a-GGUF","provider":"bartowski"}]}"""),
+            Row("""{"name":"b","provider":"Qwen","gguf_sources":[{"repo":"mradermacher/b-GGUF","provider":"mradermacher"}]}"""),
+        };
+        var options = ModelsView.Build(ModelsQuery.Default, rows, null).ProviderOptions;
+        Assert.Equal(["Qwen", "bartowski", "mradermacher"], options);
+    }
+
+    // ----- llmfit's unrounded parameter count -----
+
+    private static readonly CatalogModel[] RawList =
+    [
+        new() { Name = "EvanOLeary/laguna-xs2-dense-k8-cuda-sft", ParametersRaw = new LlmNumber("2996678656") },
+        new() { Name = "named/Repack-30B-NVFP4", ParametersRaw = new LlmNumber("11000000000") },
+    ];
+
+    [Fact]
+    public void Size_buckets_use_llmfits_raw_count_when_the_list_gives_it()
+    {
+        // fit --json prints params_b 3.0 (round2); llmfit's params_b() is 2.996678656, the <3B bucket.
+        var row = Row("""{"name":"EvanOLeary/laguna-xs2-dense-k8-cuda-sft","fit_level":"Perfect","params_b":3.0}""");
+        var under3 = new ModelsFilters { ParamsBuckets = new HashSet<int> { 0 } };
+        var from3 = new ModelsFilters { ParamsBuckets = new HashSet<int> { 1 } };
+        var raw = RawParams.From(RawList);
+        Assert.Equal(2.996678656, raw.ParamsB(row.Source!));
+        Assert.True(under3.Matches(row, raw));
+        Assert.False(from3.Matches(row, raw));
+
+        var withRaw = ModelsView.Build(ModelsQuery.Default with { Filters = under3 }, [row], null, raw);
+        Assert.Single(withRaw.Rows);
+        Assert.False(withRaw.ParamsFromJson);
+        // Without the list the page falls back to the printed value and says so.
+        var withoutRaw = ModelsView.Build(ModelsQuery.Default with { Filters = under3 }, [row], null);
+        Assert.Empty(withoutRaw.Rows);
+        Assert.True(withoutRaw.ParamsFromJson);
+    }
+
+    [Fact]
+    public void A_size_llmfit_took_from_the_name_keeps_the_printed_value()
+    {
+        // models.rs:1440-1458: a repack whose raw count is far below its name is sized from the name; the raw count
+        // does not round to the printed params_b, so the printed value is llmfit's.
+        var row = Row("""{"name":"named/Repack-30B-NVFP4","params_b":30.0}""");
+        Assert.Equal(30.0, RawParams.From(RawList).ParamsB(row.Source!));
+        Assert.Equal(3.0, RawParams.Round2(2.996678656));
+    }
+
     // ----- order -----
+
+    private static ModelsView Ordered(IReadOnlyList<ModelRowView> rows, string sort, bool reversed) =>
+        ModelsView.Build(ModelsQuery.Default with { Sort = sort, Reversed = reversed }, rows, null);
 
     [Fact]
     public void Reverse_keeps_too_tight_rows_last()
     {
-        var v = ModelsView.Build(ModelsQuery.Default with { Reversed = true }, Mixed, null);
-        Assert.Equal("m,g,p,t", Names(v));
+        var rows = new[]
+        {
+            Row("""{"name":"a","fit_level":"Perfect","score":90.0}"""),
+            Row("""{"name":"b","fit_level":"Good","score":80.0}"""),
+            Row("""{"name":"c","fit_level":"Too Tight","score":95.0}"""),
+            Row("""{"name":"d","fit_level":"Too Tight","score":10.0}"""),
+        };
+        Assert.Equal("a,b,c,d", Names(Ordered(rows, "score", false)));
+        Assert.Equal("b,a,d,c", Names(Ordered(rows, "score", true)));
+    }
+
+    [Fact]
+    public void A_score_tie_stays_a_to_z_in_both_directions()
+    {
+        // fit.rs:2173-2177: the name tiebreak does not depend on the direction.
+        var desc = new[]
+        {
+            Row("""{"name":"top","fit_level":"Perfect","score":70.0}"""),
+            Row("""{"name":"alpha","fit_level":"Perfect","score":67.7}"""),
+            Row("""{"name":"beta","fit_level":"Perfect","score":67.7}"""),
+            Row("""{"name":"gamma","fit_level":"Perfect","score":67.7}"""),
+            Row("""{"name":"low","fit_level":"Perfect","score":12.0}"""),
+        };
+        Assert.Equal("top,alpha,beta,gamma,low", Names(Ordered(desc, "score", false)));
+        Assert.Equal("low,alpha,beta,gamma,top", Names(Ordered(desc, "score", true)));
+    }
+
+    [Fact]
+    public void Rows_with_no_date_stay_last_in_both_directions()
+    {
+        // fit.rs:2120-2144: newest first; no date last; dateless rows by score, then name.
+        var desc = new[]
+        {
+            Row("""{"name":"new","fit_level":"Good","release_date":"2026-05-01","score":50.0}"""),
+            Row("""{"name":"mid","fit_level":"Good","release_date":"2025-01-01","score":60.0}"""),
+            Row("""{"name":"old","fit_level":"Good","release_date":"2024-01-01","score":70.0}"""),
+            Row("""{"name":"x-high","fit_level":"Good","score":80.0}"""),
+            Row("""{"name":"a-low","fit_level":"Good","release_date":null,"score":20.0}"""),
+            Row("""{"name":"tight","fit_level":"Too Tight","release_date":"2026-06-01","score":1.0}"""),
+        };
+        Assert.Equal("new,mid,old,x-high,a-low,tight", Names(Ordered(desc, "date", false)));
+        Assert.Equal("old,mid,new,a-low,x-high,tight", Names(Ordered(desc, "date", true)));
+    }
+
+    [Fact]
+    public void Provider_and_use_flip_only_the_column_key()
+    {
+        var desc = new[]
+        {
+            Row("""{"name":"a1","provider":"alpha","category":"Chat","score":90.0}"""),
+            Row("""{"name":"a2","provider":"Alpha","category":"Chat","score":80.0}"""),
+            Row("""{"name":"z1","provider":"zeta","category":"Coding","score":99.0}"""),
+        };
+        // Ascending: Z to A on the column, and a tie by score from the lowest (fit.rs:2145-2171).
+        Assert.Equal("z1,a2,a1", Names(Ordered(desc, "provider", true)));
+        Assert.Equal("z1,a2,a1", Names(Ordered(desc, "use", true)));
+    }
+
+    [Fact]
+    public void Rounded_keys_flip_in_blocks_that_keep_the_a_to_z_tiebreak()
+    {
+        // tok/s is printed rounded, so llmfit's sequence is flipped block by block: rows with the same printed tok/s
+        // and score in A to Z order are one tie and keep their order.
+        var desc = new[]
+        {
+            Row("""{"name":"fast","fit_level":"Good","estimated_tps":90.1,"score":50.0}"""),
+            Row("""{"name":"m-a","fit_level":"Good","estimated_tps":45.2,"score":40.0}"""),
+            Row("""{"name":"m-b","fit_level":"Good","estimated_tps":45.2,"score":40.0}"""),
+            Row("""{"name":"slow","fit_level":"Good","estimated_tps":3.0,"score":30.0}"""),
+        };
+        Assert.Equal("slow,m-a,m-b,fast", Names(Ordered(desc, "tps", true)));
+        Assert.Equal("fast,m-a,m-b,slow", Names(Ordered(desc, "tps", false)));
+    }
+
+    [Fact]
+    public void Ascending_params_uses_the_raw_count_when_given()
+    {
+        var desc = new[]
+        {
+            Row("""{"name":"b","params_b":3.0}"""),
+            Row("""{"name":"EvanOLeary/laguna-xs2-dense-k8-cuda-sft","params_b":3.0}"""),
+        };
+        var q = ModelsQuery.Default with { Sort = "params", Reversed = true };
+        Assert.True(q.NeedsRawParams);
+        var raw = RawParams.From(RawList);
+        Assert.Equal("EvanOLeary/laguna-xs2-dense-k8-cuda-sft,b", Names(ModelsView.Build(q, desc, null, raw)));
+    }
+
+    [Fact]
+    public void Catalogue_reverse_flips_the_list_key_and_keeps_undated_rows_last()
+    {
+        var rows = new[]
+        {
+            ModelRowView.FromCatalog(new CatalogModel { Name = "n", ReleaseDate = "2026-01-01" }),
+            ModelRowView.FromCatalog(new CatalogModel { Name = "o", ReleaseDate = "2024-01-01" }),
+            ModelRowView.FromCatalog(new CatalogModel { Name = "u1" }),
+            ModelRowView.FromCatalog(new CatalogModel { Name = "u2" }),
+        };
+        var q = ModelsQuery.Default with { Source = ModelsSource.Catalogue, Sort = "date", Reversed = true };
+        Assert.Equal("o,n,u1,u2", Names(ModelsView.Build(q, rows, null)));
     }
 
     [Fact]
@@ -231,12 +418,26 @@ public sealed class ModelsViewStateTests
     private static ModelRowView Hit(string name) => ModelRowView.FromCatalog(new CatalogModel { Name = name, Provider = "x" });
 
     [Fact]
-    public void Search_keeps_llmfits_order_and_adds_catalogue_only_hits_last()
+    public void Fit_search_keeps_llmfits_order_and_only_fit_rows()
     {
         var q = ModelsQuery.Default with { Search = "q" };
-        var v = ModelsView.Build(q, Mixed, [Hit("m"), Hit("zz"), Hit("p")]);
-        Assert.Equal("p,m,zz", Names(v));
-        Assert.False(v.Rows[2].HasFit);
+        var v = ModelsView.Build(q, Mixed, [Hit("m"), Hit("zz-mlx-only"), Hit("p")]);
+        Assert.Equal("p,m", Names(v));
+        Assert.All(v.Rows, r => Assert.True(r.HasFit));
+    }
+
+    [Fact]
+    public void Hits_that_are_not_in_the_fit_rows_use_the_tuis_words()
+    {
+        var v = ModelsView.Build(ModelsQuery.Default with { Search = "mlx" }, Mixed, [Hit("mlx-a"), Hit("mlx-b")]);
+        Assert.Empty(v.Rows);
+        Assert.Equal(ModelsEmpty.SearchNotInFit, v.Empty);
+        Assert.Equal("No models match current filters.", v.EmptyTitle);
+        Assert.Contains("found 2 model(s)", v.EmptyBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("No models found matching", v.EmptyTitle, StringComparison.Ordinal);
+        // In the Catalogue tab the hits are the rows.
+        var cat = ModelsView.Build(ModelsQuery.Default with { Search = "mlx", Source = ModelsSource.Catalogue }, [], [Hit("mlx-a")]);
+        Assert.Single(cat.Rows);
     }
 
     [Fact]
@@ -354,20 +555,25 @@ public sealed class ModelsViewStateTests
     // ----- runner outcomes -----
 
     [Theory]
-    [InlineData(LlmFitStatus.EngineMissing, null, ModelsOutcome.NoEngine)]
-    [InlineData(LlmFitStatus.StartFailed, null, ModelsOutcome.NoEngine)]
-    [InlineData(LlmFitStatus.Failed, 101, ModelsOutcome.Crashed)]
-    [InlineData(LlmFitStatus.Failed, 1, ModelsOutcome.Failed)]
-    [InlineData(LlmFitStatus.Timeout, null, ModelsOutcome.Failed)]
-    [InlineData(LlmFitStatus.BadOutput, null, ModelsOutcome.BadOutput)]
-    [InlineData(LlmFitStatus.Cancelled, null, ModelsOutcome.Cancelled)]
-    public void Runner_status_maps_to_the_page_outcome(LlmFitStatus status, int? exit, ModelsOutcome expected)
+    [InlineData(LlmFitStatus.EngineMissing, null, null, ModelsOutcome.NoEngine)]
+    [InlineData(LlmFitStatus.StartFailed, null, null, ModelsOutcome.EngineBroken)]
+    [InlineData(LlmFitStatus.StartFailed, null, "engine-broken", ModelsOutcome.EngineBroken)]
+    [InlineData(LlmFitStatus.StartFailed, null, "engine-too-old", ModelsOutcome.EngineTooOld)]
+    [InlineData(LlmFitStatus.Failed, 101, null, ModelsOutcome.Crashed)]
+    [InlineData(LlmFitStatus.Failed, 1, null, ModelsOutcome.Failed)]
+    [InlineData(LlmFitStatus.Timeout, null, null, ModelsOutcome.TimedOut)]
+    [InlineData(LlmFitStatus.BadOutput, null, null, ModelsOutcome.BadOutput)]
+    [InlineData(LlmFitStatus.Cancelled, null, null, ModelsOutcome.Cancelled)]
+    public void Runner_status_maps_to_the_page_outcome(LlmFitStatus status, int? exit, string? kind, ModelsOutcome expected)
     {
-        var r = new LlmFitResult<FitDocument> { Status = status, ExitCode = exit, Message = "msg" };
+        var r = new LlmFitResult<FitDocument> { Status = status, ExitCode = exit, ErrorKind = kind, Message = "msg" };
         var load = ModelsLoad.From(r, ModelsLoad.FitRows);
         Assert.Equal(expected, load.Outcome);
         Assert.Equal("msg", load.Message);
         Assert.Empty(load.Rows);
+        Assert.NotEqual("", ModelsLoad.Title(expected));
+        if (expected != ModelsOutcome.NoEngine) Assert.DoesNotContain("missing", ModelsLoad.Title(expected), StringComparison.Ordinal);
+        if (expected == ModelsOutcome.TimedOut) Assert.DoesNotContain("reported an error", ModelsLoad.Title(expected), StringComparison.Ordinal);
     }
 
     // ----- the UI walk states -----
@@ -392,6 +598,10 @@ public sealed class ModelsViewStateTests
         {
             "models-no-engine" => (ModelsOutcome.NoEngine, (ModelsEmpty?)null),
             "models-engine-crashed" => (ModelsOutcome.Crashed, null),
+            "models-engine-broken" => (ModelsOutcome.EngineBroken, null),
+            "models-timed-out" => (ModelsOutcome.TimedOut, null),
+            "models-search-not-in-fit" => (ModelsOutcome.Ready, ModelsEmpty.SearchNotInFit),
+            "models-provider-none" => (ModelsOutcome.Ready, ModelsEmpty.NoFilterMatch),
             "models-bad-json" => (ModelsOutcome.BadOutput, null),
             "models-loading" => (ModelsOutcome.Loading, null),
             "models-nothing-fits" => (ModelsOutcome.Ready, ModelsEmpty.NothingFits),
@@ -403,6 +613,60 @@ public sealed class ModelsViewStateTests
         if (expected.Item2 is { } empty) Assert.Equal(empty, view.Empty);
         if (data.Outcome == ModelsOutcome.Ready && expected.Item2 is null) Assert.NotEmpty(view.Rows);
         if (data.Outcome is not ModelsOutcome.Ready and not ModelsOutcome.Loading) Assert.NotEmpty(data.Message);
+        // The fit table never shows a row without llmfit fit's verdict.
+        if (data.Query.Source == ModelsSource.Fit) Assert.All(view.Rows, r => Assert.True(r.HasFit, r.Name));
+    }
+
+    [Fact]
+    public void The_search_state_shows_only_fit_rows_and_leaves_out_an_mlx_only_hit()
+    {
+        var data = State("models-search");
+        Assert.NotEmpty(data.View.Rows);
+        Assert.All(data.View.Rows, r => Assert.True(r.HasFit && r.FitText != "-", r.Name));
+        var hitNames = data.SearchHits!.Select(h => h.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(hitNames, n => !data.Returned.Any(r => r.Name == n));
+        Assert.All(data.View.Rows, r => Assert.Contains(r.Name, hitNames));
+    }
+
+    [Fact]
+    public void The_size_state_buckets_on_llmfits_raw_count()
+    {
+        var data = State("models-size-raw");
+        Assert.NotNull(data.RawParams);
+        Assert.False(data.View.ParamsFromJson);
+        // Rows printed as params_b 3.0 whose raw count is under 3e9 are in the <3B bucket, as in the terminal UI.
+        Assert.Contains(data.View.Rows, r => r.Source!.ParamsB!.Value.Text == "3.0");
+        Assert.All(data.View.Rows, r => Assert.Equal(0, ModelsFilters.BucketOf(data.RawParams!.ParamsB(r.Source!)!.Value)));
+    }
+
+    [Fact]
+    public void The_reversed_date_state_keeps_undated_rows_last()
+    {
+        var data = State("models-reversed-date");
+        Assert.True(data.Query.Reversed);
+        var rows = data.View.Rows.Where(r => r.Fit != FitLevel.TooTight).ToList();
+        var firstUndated = rows.FindIndex(r => r.Date == "-");
+        Assert.True(firstUndated > 0);
+        Assert.All(rows.Skip(firstUndated), r => Assert.Equal("-", r.Date));
+        var dates = rows.Take(firstUndated).Select(r => r.Date).ToList();
+        Assert.Equal(dates.Order(StringComparer.Ordinal), dates);
+    }
+
+    [Fact]
+    public void A_state_with_fit_and_no_picks_shows_no_picks_section()
+    {
+        using var doc = JsonDocument.Parse("""{"fit":{"models":[]}}""");
+        Assert.Null(ModelsStateData.Parse(doc.RootElement.Clone()).Picks);
+        using var ready = JsonDocument.Parse("""{"fit":{"models":[]},"picksOutcome":"ready"}""");
+        var picks = ModelsStateData.Parse(ready.RootElement.Clone()).Picks;
+        Assert.NotNull(picks);
+        Assert.Equal(ModelsOutcome.Ready, picks!.Load.Outcome);
+    }
+
+    private static ModelsStateData State(string name)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ui-states", name + ".json")));
+        return ModelsStateData.Parse(doc.RootElement.GetProperty("data").Clone());
     }
 
     [Fact]
@@ -430,6 +694,6 @@ public sealed class ModelsViewStateTests
     {
         var data = ModelsStateData.Parse(null);
         Assert.Equal(ModelsOutcome.Loading, data.Outcome);
-        Assert.Equal(ModelsOutcome.Loading, data.Picks.Load.Outcome);
+        Assert.Equal(ModelsOutcome.Loading, data.Picks!.Load.Outcome);
     }
 }

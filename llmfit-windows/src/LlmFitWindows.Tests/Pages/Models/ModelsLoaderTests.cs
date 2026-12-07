@@ -87,11 +87,46 @@ public sealed class ModelsLoaderTests
     }
 
     [Fact]
-    public async Task A_timeout_is_a_failure_with_the_runners_sentence()
+    public async Task A_timeout_is_its_own_state_with_the_runners_sentence()
     {
         var load = await Fit(new { steps = new object[] { new { hang = true } }, exit = 0 }, timeout: TimeSpan.FromSeconds(1));
-        Assert.Equal(ModelsOutcome.Failed, load.Outcome);
+        Assert.Equal(ModelsOutcome.TimedOut, load.Outcome);
         Assert.Contains("did not finish", load.Message, StringComparison.Ordinal);
+        Assert.Equal("llmfit did not finish in time.", ModelsLoad.Title(load.Outcome));
+    }
+
+    [Fact]
+    public async Task An_engine_file_that_will_not_start_is_not_called_missing()
+    {
+        var dir = Path.Combine(TestPaths.Scratch, "models-empty-engine-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var exe = Path.Combine(dir, "llmfit.exe");
+        File.WriteAllBytes(exe, []);
+        try
+        {
+            using var runner = new LlmFitRunner(exe);
+            var load = await ModelsLoader.FitAsync(new LlmFitClient(runner), ModelsQuery.Default, GlobalOptions.None, default);
+            Assert.Equal(ModelsOutcome.EngineBroken, load.Outcome);
+            Assert.Equal("The llmfit engine could not be started.", ModelsLoad.Title(load.Outcome));
+            Assert.DoesNotContain("missing", ModelsLoad.Title(load.Outcome), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public async Task List_gives_the_raw_parameter_counts_and_keeps_no_rows()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("list.json") } }, exit = 0 });
+        using var runner = fake.Runner();
+        var (load, raw) = await ModelsLoader.RawParamsAsync(new LlmFitClient(runner), GlobalOptions.None, default);
+        Assert.Equal(ModelsOutcome.Ready, load.Outcome);
+        Assert.Empty(load.Rows);
+        Assert.NotNull(raw);
+        Assert.True(raw!.Count > 0);
     }
 
     [Fact]
@@ -107,6 +142,19 @@ public sealed class ModelsLoaderTests
         var view = ModelsView.Build(ModelsQuery.Default with { Search = "zzzz" }, fit, hits.Rows);
         Assert.Equal(ModelsEmpty.NoSearchMatch, view.Empty);
         Assert.Equal("No models found matching 'zzzz'", view.EmptyTitle);
+    }
+
+    [Fact]
+    public async Task A_cancelled_search_is_not_a_result_to_keep()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { hang = true } }, exit = 0 });
+        using var runner = fake.Runner();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
+        var hits = await ModelsLoader.SearchAsync(new LlmFitClient(runner), "mlx", GlobalOptions.None, cts.Token);
+        Assert.Equal(ModelsOutcome.Cancelled, hits.Outcome);
+        // The page keeps a search, table or picks load for its next visit only when it is Ready.
+        Assert.False(hits.IsReady);
     }
 
     [Fact]
