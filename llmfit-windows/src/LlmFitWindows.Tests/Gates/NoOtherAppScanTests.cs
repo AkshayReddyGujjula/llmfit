@@ -2,31 +2,27 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using LlmFitWindows.Core;
+using Xunit.Abstractions;
+using static LlmFitWindows.Tests.Gates.NoOtherAppScanner;
 
 namespace LlmFitWindows.Tests.Gates;
 
-/// <summary>Gate 7: the app this one was copied from leaves no trace. Scans the whole llmfit-windows source tree
-/// (without bin, obj, publish, .vs and TestResults) and, when it exists, the whole published folder and its zip:
-/// every file's bytes (case-insensitive, as UTF-8 and as UTF-16LE, so exe version info, manifests, .pri resources and
-/// XAML are covered) and every file name. Expects zero hits. Also checks every file against the other app's icon and
-/// logo files by SHA-256, and committed sources and fixtures for the current user name and machine name.
-/// <para>The needles are built at run time from reversed text, so this file never matches itself.</para></summary>
-public sealed class NoOtherAppScanTests
+/// <summary>Gate 7: the app this one was copied from leaves no trace, and nothing holds personal data. Scans the whole
+/// llmfit-windows source tree (without bin, obj, publish, .vs and TestResults) and the published folder and its zip:
+/// every file name and every file's bytes (case-insensitive, as UTF-8 and as UTF-16LE, so exe version info, manifests,
+/// .pri resources and XAML are covered), text files once string joins and line breaks are removed, and every archive
+/// entry, nested archives too. Every file and entry, and every single image inside an .ico file or an exe's icon
+/// resources, is compared with the other app's image files and icon images by SHA-256 (a resized or re-encoded copy
+/// is not caught).
+/// <para>The published checks need tools\publish.ps1 to have run. With LLMFIT_WINDOWS_GATE7=strict (publish.ps1 sets
+/// it when it runs this gate) a missing published folder or zip is a failure; without it, it is reported and not
+/// checked.</para></summary>
+public sealed class NoOtherAppScanTests(ITestOutputHelper output)
 {
-    private static string Rev(string s) => new([.. s.Reverse()]);
+    internal const string StrictVariable = "LLMFIT_WINDOWS_GATE7";
 
-    /// <summary>The three names of spec section 6 item 7, lower case.</summary>
-    internal static readonly string[] Needles = [Rev("rnoocar"), Rev("nooccar"), Rev("moc.rnoocar")];
-
-    /// <summary>SHA-256 of the other app's icon and logo files (its app icon, its light and dark logos and its logo
-    /// source picture), taken once from that repository on 7 Dec 2026.</summary>
-    internal static readonly HashSet<string> OtherAppImageHashes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "3e83156e918e9044fc495dd1a5e18b4fb95e3c3a527f84f324cb0c8484f5b951",
-        "8554b8ac3a7877503a8c2f867a1476fad5be31ec3baf2248a9907cf017e5c22d",
-        "e4f75081c6cb6786165c82b0c305e27e1b65c82b7c909f225cce1fa413ee9fd9",
-        "0d5d46956671dee8858434da00538312d1666945f8a9653dfbbcd3d6540fcf8c",
-    };
+    private static bool Strict =>
+        string.Equals(Environment.GetEnvironmentVariable(StrictVariable), "strict", StringComparison.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
         { "bin", "obj", "publish", ".vs", "TestResults" };
@@ -35,92 +31,89 @@ public sealed class NoOtherAppScanTests
     public void Source_tree_has_no_trace_of_the_other_app()
     {
         var root = ProjectRoot();
-        var hits = new List<string>();
         var files = SourceFiles(root).ToList();
         Assert.True(files.Count > 20, $"Only {files.Count} files found under {root}; the scan is looking in the wrong place.");
-        foreach (var f in files) ScanFile(f, root, hits);
+        var hits = new List<string>();
+        foreach (var f in files)
+        {
+            var rel = Path.GetRelativePath(root, f);
+            Visit(new ScanItem(rel, rel, File.ReadAllBytes(f)), item => hits.AddRange(OtherAppHits(item)), hits.Add);
+        }
         Assert.True(hits.Count == 0, $"{hits.Count} hit(s) in the source tree:\n" + string.Join("\n", hits.Take(50)));
     }
 
     [Fact]
     public void Published_folder_and_zip_have_no_trace_of_the_other_app()
     {
-        var root = ProjectRoot();
-        var folder = Path.Combine(root, "publish", ProductInfo.ProductName);
-        var zip = folder + ".zip";
+        var (folder, zip) = PublishedApp();
         var hits = new List<string>();
-        if (Directory.Exists(folder))
-        {
-            var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).ToList();
-            Assert.NotEmpty(files);
-            foreach (var f in files) ScanFile(f, folder, hits);
-        }
-        if (File.Exists(zip))
-        {
-            using var archive = ZipFile.OpenRead(zip);
-            foreach (var entry in archive.Entries)
-            {
-                ScanName(entry.FullName, "zip:" + entry.FullName, hits);
-                if (entry.Length == 0) continue;
-                using var ms = new MemoryStream();
-                using (var s = entry.Open()) s.CopyTo(ms);
-                ScanBytes(ms.ToArray(), "zip:" + entry.FullName, hits);
-            }
-        }
-        // Nothing published yet is not a failure: the source tree test still runs. tools\publish.ps1 runs this test
-        // after it publishes.
+        var seen = 0;
+        foreach (var item in PublishedItems(folder, zip))
+            Visit(item, i => { seen++; hits.AddRange(OtherAppHits(i)); }, hits.Add);
+        if (folder is not null) Assert.True(seen > 50, $"Only {seen} published files and entries were scanned.");
         Assert.True(hits.Count == 0, $"{hits.Count} hit(s) in the published app:\n" + string.Join("\n", hits.Take(50)));
     }
 
     [Fact]
-    public void Committed_sources_and_fixtures_hold_no_user_or_machine_name()
+    public void Published_zip_matches_the_published_folder()
+    {
+        var (folder, zip) = PublishedApp();
+        if (folder is null || zip is null) return;
+        var inFolder = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(folder, f).Replace('\\', '/'), f => Hash(File.ReadAllBytes(f)), StringComparer.OrdinalIgnoreCase);
+        var inZip = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var prefix = ProductInfo.ProductName + "/";
+        using (var archive = ZipFile.OpenRead(zip))
+            foreach (var e in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+            {
+                Assert.True(e.FullName.StartsWith(prefix, StringComparison.Ordinal), $"zip entry {e.FullName} is not inside {prefix}");
+                using var ms = new MemoryStream();
+                using (var s = e.Open()) s.CopyTo(ms);
+                inZip[e.FullName[prefix.Length..]] = Hash(ms.ToArray());
+            }
+        var problems = inFolder.Keys.Except(inZip.Keys, StringComparer.OrdinalIgnoreCase).Select(k => $"only in the folder: {k}")
+            .Concat(inZip.Keys.Except(inFolder.Keys, StringComparer.OrdinalIgnoreCase).Select(k => $"only in the zip: {k}"))
+            .Concat(inFolder.Where(kv => inZip.TryGetValue(kv.Key, out var h) && h != kv.Value).Select(kv => $"different: {kv.Key}"))
+            .ToList();
+        Assert.True(problems.Count == 0,
+            $"The zip is stale ({problems.Count} difference(s)). Run tools\\publish.ps1 again.\n" + string.Join("\n", problems.Take(30)));
+    }
+
+    [Fact]
+    public void Committed_sources_and_fixtures_hold_no_personal_data()
     {
         var root = ProjectRoot();
-        // Matched as a whole word (not inside a longer word), so a model author whose name starts with the same letters
-        // is not a hit; a path such as C:\Users\<name>\ is.
-        var names = new[] { Environment.UserName, Environment.MachineName }
-            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length >= 3).Select(n => n.ToLowerInvariant()).Distinct().ToList();
+        // The login, machine and domain as whole words (a longer word that starts with the same letters, such as a
+        // model author, is not a hit), and anyone's home folder path.
+        var words = ThisUserAndMachine();
         var hits = new List<string>();
         foreach (var f in SourceFiles(root).Where(IsCommitted(root)))
         {
             var rel = Path.GetRelativePath(root, f);
-            var bytes = File.ReadAllBytes(f);
-            foreach (var n in names)
-            {
-                if (IndexOfWord(Encoding.UTF8.GetBytes(rel.ToLowerInvariant()), n, 1) >= 0) hits.Add($"{rel}: the name is in the file name");
-                if (IndexOfWord(bytes, n, 1) >= 0) hits.Add($"{rel}: a user or machine name (UTF-8)");
-                if (IndexOfWord(bytes, n, 2) >= 0) hits.Add($"{rel}: a user or machine name (UTF-16LE)");
-            }
+            Visit(new ScanItem(rel, rel, File.ReadAllBytes(f)), item => hits.AddRange(PersonalHits(item, words, words)), hits.Add);
         }
-        Assert.True(hits.Count == 0, $"{hits.Count} file(s) hold personal data:\n" + string.Join("\n", hits.Take(50)));
+        Assert.True(hits.Count == 0, $"{hits.Count} hit(s) of personal data:\n" + string.Join("\n", hits.Take(50)));
     }
 
-    /// <summary>The published app holds no user or machine name (a pdb or a dll's debug entry would carry the build
-    /// path). engine\llmfit.exe is left out here, by name: a Rust build embeds its cargo registry paths, which hold the
-    /// builder's user name, and only the engine build can remove them (a path remap). Remove this exception once the
-    /// engine is built that way.</summary>
+    /// <summary>The published folder and zip, the engine exe included, hold no build path (see
+    /// <see cref="HomePathRule.BuildPaths"/>), no home path with the login in it, and no machine or domain name; no
+    /// published file name holds the login. The login alone is not searched in file contents: short logins appear
+    /// inside Hugging Face model ids in llmfit's catalogue, and a build path always has the Users\&lt;login&gt; form
+    /// this test catches.</summary>
     [Fact]
-    public void Published_app_holds_no_user_or_machine_name()
+    public void Published_app_holds_no_personal_data()
     {
-        var folder = Path.Combine(ProjectRoot(), "publish", ProductInfo.ProductName);
-        if (!Directory.Exists(folder)) return;
-        var names = new[] { Environment.UserName, Environment.MachineName }
-            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length >= 3).Select(n => n.ToLowerInvariant()).Distinct().ToList();
-        var engineExe = Path.Combine("engine", "llmfit.exe");
+        var (folder, zip) = PublishedApp();
+        var inBytes = ThisUserAndMachine(includeUser: false);
+        var inNames = ThisUserAndMachine();
+        string[] login = [Environment.UserName.ToLowerInvariant()];
         var hits = new List<string>();
-        foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-        {
-            var rel = Path.GetRelativePath(folder, f);
-            if (string.Equals(rel, engineExe, StringComparison.OrdinalIgnoreCase)) continue;
-            var bytes = File.ReadAllBytes(f);
-            foreach (var n in names)
-            {
-                if (IndexOfWord(bytes, n, 1) >= 0) hits.Add($"{rel}: a user or machine name (UTF-8)");
-                if (IndexOfWord(bytes, n, 2) >= 0) hits.Add($"{rel}: a user or machine name (UTF-16LE)");
-            }
-        }
+        foreach (var item in PublishedItems(folder, zip))
+            Visit(item, i => hits.AddRange(PersonalHits(i, inBytes, inNames, IsEngine(i) ? HomePathRule.EngineData : HomePathRule.BuildPaths, login)), hits.Add);
         Assert.True(hits.Count == 0, $"{hits.Count} published file(s) hold personal data:\n" + string.Join("\n", hits.Take(50)));
     }
+
+    // ---- The checks find what they should ----
 
     [Fact]
     public void The_scanner_finds_planted_needles()
@@ -128,112 +121,223 @@ public sealed class NoOtherAppScanTests
         foreach (var needle in Needles)
         {
             var mixed = string.Concat(needle.Select((c, i) => i % 2 == 0 ? char.ToUpperInvariant(c) : c));
-            var hits = new List<string>();
-            ScanBytes(Encoding.UTF8.GetBytes("x " + mixed + " y"), "utf8", hits);
-            ScanBytes([0x4D, .. Encoding.Unicode.GetBytes("a" + mixed + "b")], "utf16-odd", hits);
-            ScanBytes(Encoding.Unicode.GetBytes(mixed), "utf16", hits);
-            ScanName("folder/" + mixed + ".png", "name", hits);
-            Assert.Contains(hits, h => h.StartsWith("utf8:"));
-            Assert.Contains(hits, h => h.StartsWith("utf16-odd:"));
-            Assert.Contains(hits, h => h.StartsWith("utf16:"));
-            Assert.Contains(hits, h => h.StartsWith("name:"));
+            Assert.NotEmpty(Hits(new ScanItem("utf8", "a.bin", Encoding.UTF8.GetBytes("x " + mixed + " y"))));
+            Assert.NotEmpty(Hits(new ScanItem("utf16-odd", "a.bin", [0x4D, .. Encoding.Unicode.GetBytes("a" + mixed + "b")])));
+            Assert.NotEmpty(Hits(new ScanItem("utf16", "a.bin", Encoding.Unicode.GetBytes(mixed))));
+            Assert.NotEmpty(Hits(new ScanItem("name", "folder/" + mixed + ".png", [1, 2, 3])));
+
+            // Split across a string join or a line break in a text file.
+            var a = mixed[..3];
+            var b = mixed[3..];
+            Assert.NotEmpty(Hits(Text("Split.cs", $"var s = \"{a}\" + \"{b}\";")));
+            Assert.NotEmpty(Hits(Text("Split.cs", $"var s = \"{a}\" +\r\n        $\"{b}\";")));
+            Assert.NotEmpty(Hits(Text("Split.ps1", $"$s = '{a}' + '{b}'")));
+            Assert.NotEmpty(Hits(Text("Split.xaml", $"<TextBlock Text=\"{a}\n            {b}\" />")));
+            Assert.NotEmpty(Hits(new ScanItem("utf16-text", "Split.json", [0xFF, 0xFE, .. Encoding.Unicode.GetBytes($"\"{a}\n{b}\"")])));
+
+            // Inside an archive inside an archive, by entry name and by entry bytes.
+            var inner = Zip(("notes.txt", Encoding.UTF8.GetBytes("about " + mixed)), (mixed + ".dat", [9]));
+            var outer = Zip(("readme.txt", "clean"u8.ToArray()), ("licenses/inner.nupkg", inner));
+            var nested = Hits(new ScanItem("outer.bin", "outer.bin", outer));
+            Assert.Contains(nested, h => h.StartsWith("outer.bin!licenses/inner.nupkg!notes.txt:", StringComparison.Ordinal));
+            Assert.Contains(nested, h => h.Contains("the name holds a needle", StringComparison.Ordinal) && h.Contains('!'));
         }
-        var clean = new List<string>();
-        ScanBytes(Encoding.UTF8.GetBytes("llmfit fits models to this PC"), "clean", clean);
-        Assert.Empty(clean);
-        // Whole-word matching for names: a longer word that starts with the name is not a hit, a path segment is.
-        Assert.Equal(-1, IndexOfWord("zednamex/model"u8.ToArray(), "zedname", 1));
-        Assert.True(IndexOfWord(Encoding.UTF8.GetBytes(@"c:\users\zedname\.cargo"), "zedname", 1) >= 0);
-        Assert.True(IndexOfWord(Encoding.Unicode.GetBytes(@"C:\Users\ZedName\x"), "zedname", 2) >= 0);
+        Assert.Empty(Hits(Text("Clean.cs", "var s = \"llmfit\" + \" fits models to this PC\";")));
+
+        // An image hash inside a nested archive is found (with a stand-in hash, since the real images are not here).
+        var picture = new byte[] { 1, 2, 3, 4, 5 };
+        var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Hash(picture) };
+        var deep = Zip(("x.zip", Zip(("logo.png", picture))));
+        var found = new List<string>();
+        Visit(new ScanItem("deep.zip", "deep.zip", deep), i => found.AddRange(OtherAppHits(i, hashes)), found.Add);
+        Assert.Contains(found, h => h.StartsWith("deep.zip!x.zip!logo.png:", StringComparison.Ordinal) && h.Contains("icon or logo", StringComparison.Ordinal));
+
+        // A file that looks like an archive but does not open is reported.
+        var broken = new List<string>();
+        Visit(new ScanItem("bad.zip", "bad.zip", [0x50, 0x4B, 0x03, 0x04, 0, 0, 0]), _ => { }, broken.Add);
+        Assert.Single(broken);
     }
 
-    // ---- The scanner ----
-
-    private static void ScanFile(string file, string root, List<string> hits)
+    [Fact]
+    public void The_personal_data_check_finds_planted_paths_and_names()
     {
-        var rel = Path.GetRelativePath(root, file);
-        ScanName(rel, rel, hits);
-        var bytes = File.ReadAllBytes(file);
-        ScanBytes(bytes, rel, hits);
-        var hash = Convert.ToHexString(SHA256.HashData(bytes));
-        if (OtherAppImageHashes.Contains(hash)) hits.Add($"{rel}: is a copy of the other app's icon or logo");
-    }
-
-    private static void ScanName(string name, string where, List<string> hits)
-    {
-        var bytes = Encoding.UTF8.GetBytes(name.ToLowerInvariant());
-        foreach (var n in Needles)
-            if (IndexOf(bytes, n, 1, 0) >= 0) hits.Add($"{where}: file name holds a needle");
-    }
-
-    private static void ScanBytes(byte[] bytes, string where, List<string> hits)
-    {
-        foreach (var n in Needles)
+        string[] words = ["zedname", "zedmachine"];
+        // Planted paths are built at run time (see Fill), so this file holds no home path itself.
+        string[] bad = Fill(
+        [
+            @"model at C:\U\otheruser\models\a.gguf",
+            @"{""path"": ""C:\\U\\someone-else\\.cache""}",
+            "c:/u/Other.User/AppData",
+            "cache in /H/otheruser/.cache/llmfit",
+            "git bash: /c/U/otheruser/src",
+            "mac: /U/otheruser/Library",
+            @"relative \U\otheruser\x",
+            "built on zedmachine today",
+        ]);
+        foreach (var text in bad)
         {
-            if (IndexOf(bytes, n, 1, 0) >= 0) hits.Add($"{where}: needle {n.Length} chars as UTF-8");
-            if (IndexOf(bytes, n, 2, 0) >= 0 || IndexOf(bytes, n, 2, 1) >= 0) hits.Add($"{where}: needle {n.Length} chars as UTF-16LE");
+            Assert.True(PersonalHits(Text("a.txt", text), words, words).Any(), $"not found as UTF-8: {text}");
+            Assert.True(PersonalHits(new ScanItem("b", "b.bin", [0x41, .. Encoding.Unicode.GetBytes(text)]), words, words).Any(), $"not found as UTF-16LE: {text}");
         }
+        string[] clean =
+        [
+            @"Copy it to C:\Users\<you>\Desktop or %USERPROFILE%\Desktop",
+            @"C:\Users\Public\Documents and C:\Users\Default",
+            "$env:USERPROFILE and {user} and C:\\Users\\%USERNAME%\\x",
+            "https://huggingface.co/api/users/someone-model and github.com/users/x",
+            "the model zednamex/Llama-3 by an author",
+            "/home/user/.ollama is llmfit's example path",
+            @"C:\Users\...\llmfit",
+        ];
+        foreach (var text in clean)
+        {
+            var hits = PersonalHits(Text("c.txt", text), words, []).ToList();
+            Assert.True(hits.Count == 0, $"false hit on: {text}\n{string.Join("\n", hits)}");
+        }
+        // The login in a file name, and a home path in a file name.
+        Assert.NotEmpty(PersonalHits(new ScanItem("n", "notes/zedname-notes.txt", []), [], words));
+        Assert.NotEmpty(PersonalHits(new ScanItem("n", Fill(["C:/U/otheruser/x.txt"])[0], []), [], []));
+        // Inside a zip.
+        var found = new List<string>();
+        Visit(new ScanItem("p.zip", "p.zip", Zip(("cfg.json", Encoding.UTF8.GetBytes(Fill([@"C:\\U\\otheruser\\x"])[0])))),
+            i => found.AddRange(PersonalHits(i, [], [])), found.Add);
+        Assert.Contains(found, h => h.StartsWith("p.zip!cfg.json:", StringComparison.Ordinal));
+
+        // The published rule: build paths and the login count, other people's Unix paths in llmfit's data do not.
+        string[] login = ["zedname"];
+        bool Build(string text) => PersonalHits(Text("e.bin", Fill([text])[0]), [], [], HomePathRule.BuildPaths, login).Any();
+        Assert.True(Build(@"C:\U\otheruser\.cargo\registry\src\x.rs"), "a Windows build path");
+        Assert.True(Build(@"D:\U\otheruser\src\app"), "any Windows drive path into a person's folder");
+        Assert.True(Build("/U/otheruser/.cargo/registry/src/x.rs"), "a mac build path into .cargo");
+        Assert.True(Build("/H/otheruser/.rustup/toolchains/x"), "a Linux build path into .rustup");
+        Assert.True(Build("/H/zedname/.cache/llmfit"), "a home path with the login");
+        Assert.False(Build(@"""model"":""/H/otheruser/.cache/llmfit/models/a.gguf"""), "llmfit's community benchmark row");
+        Assert.False(Build("mlx_lm.benchmark --model /U/c/.lmstudio/models/x"), "llmfit's community benchmark row");
+        Assert.False(Build(@"C:\U\ContainerAdministrator\.nuget\packages\x"), "Microsoft's container build account");
+        Assert.False(Build("PATH=.local/bin:/H/otheruser/.local/opt/rocm/bin"), "a Unix PATH list: 'bin:' is not a drive letter");
+        Assert.False(Build("StandardOutput=append:/H/otheruser/llama-server.log"), "'append:' is not a drive letter");
+
+        // In llmfit.exe a submitter's Windows path in a community benchmark row is upstream data; a build path and the
+        // login still count.
+        bool Engine(string text) => PersonalHits(Text("engine/llmfit.exe", Fill([text])[0]), [], [], HomePathRule.EngineData, login).Any();
+        Assert.False(Engine(@"""commandSnippet"": ""& 'C:\\U\\otheruser\\Documents\\run.ps1'"""), "a benchmark row's Windows path");
+        Assert.True(Engine(@"C:\U\otheruser\.cargo\registry\src\x.rs"), "a Windows build path in the engine");
+        Assert.True(Engine(@"C:\U\zedname\Documents\x"), "the login in the engine");
     }
 
-    /// <summary>Finds lower-case ASCII <paramref name="needle"/> in <paramref name="hay"/>, ignoring ASCII case.
-    /// <paramref name="stride"/> 1 = one byte per character (ASCII and UTF-8); 2 = UTF-16LE (each character followed by
-    /// a zero byte), starting at even or odd offsets by <paramref name="phase"/>.</summary>
-    internal static int IndexOf(byte[] hay, string needle, int stride, int phase)
+    [Fact]
+    public void Strict_mode_fails_when_nothing_is_published()
     {
-        var span = needle.Length * stride;
-        var first = (byte)needle[0];
-        for (var i = phase; i + span <= hay.Length; i += stride)
+        var missing = Path.Combine(Path.GetTempPath(), "llmfit-windows-gate7-missing-" + Guid.NewGuid().ToString("N"));
+        var ex = Record.Exception(() => CheckPublished(missing, strict: true));
+        Assert.NotNull(ex);
+        Assert.Contains("publish.ps1", ex!.Message, StringComparison.Ordinal);
+        Assert.Equal((null, null), CheckPublished(missing, strict: false));
+    }
+
+    [Fact]
+    public void The_icon_check_reads_the_images_inside_an_exe_and_an_ico()
+    {
+        var root = ProjectRoot();
+        var ico = File.ReadAllBytes(Path.Combine(root, "assets", "icon", "AppIcon.ico"));
+        var icoImages = IconImages(ico).Select(i => Hash(i.Image)).ToList();
+        Assert.NotEmpty(icoImages);
+
+        // A re-packed .ico holding one planted image is found by that image's hash.
+        var planted = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { icoImages[0] };
+        Assert.Contains(OtherAppHits(new ScanItem("x.ico", "x.ico", ico), planted), h => h.Contains("icon image", StringComparison.Ordinal));
+        Assert.Empty(IconImages(Encoding.UTF8.GetBytes("MZ not really a program, padded to the size of a DOS header....")));
+
+        // The app exe (the published one, else a build) carries the same images as RT_ICON resources.
+        var exe = new[] { Path.Combine(root, "publish", ProductInfo.ProductName, "LlmFitWindows.exe") }
+            .Concat(Directory.Exists(Path.Combine(root, "src", "LlmFitWindows.App", "bin"))
+                ? Directory.EnumerateFiles(Path.Combine(root, "src", "LlmFitWindows.App", "bin"), "LlmFitWindows.exe", SearchOption.AllDirectories)
+                : [])
+            .FirstOrDefault(File.Exists);
+        if (exe is null)
         {
-            if (Fold(hay[i]) != first) continue;
-            var ok = true;
-            for (var k = 0; k < needle.Length && ok; k++)
+            Assert.False(Strict, "Gate 7 (strict): no LlmFitWindows.exe to read the icon from. Build or publish the app first.");
+            output.WriteLine("Not checked: no LlmFitWindows.exe yet, so the exe half of the icon check did not run.");
+            return;
+        }
+        var exeBytes = File.ReadAllBytes(exe);
+        var exeImages = IconImages(exeBytes).Select(i => Hash(i.Image)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        output.WriteLine($"{exe}: {exeImages.Count} icon images, the .ico has {icoImages.Count}");
+        Assert.All(icoImages, h => Assert.Contains(h, exeImages));
+        Assert.Contains(OtherAppHits(new ScanItem("x.exe", "x.exe", exeBytes), planted), h => h.Contains("icon resource", StringComparison.Ordinal));
+        Assert.DoesNotContain(OtherAppHits(new ScanItem("x.exe", "x.exe", exeBytes)), h => h.Contains("icon", StringComparison.Ordinal));
+    }
+
+    // ---- Helpers ----
+
+    private static List<string> Hits(ScanItem item)
+    {
+        var hits = new List<string>();
+        Visit(item, i => hits.AddRange(OtherAppHits(i)), hits.Add);
+        return hits;
+    }
+
+    /// <summary>Puts the home folder names into planted paths: a "U" segment becomes Users, "u" users and "H" home.</summary>
+    private static string[] Fill(string[] texts)
+    {
+        var users = "Us" + "ers";
+        var home = "ho" + "me";
+        return [.. texts.Select(t => t
+            .Replace(@"\U\", @"\" + users + @"\").Replace("/U/", "/" + users + "/")
+            .Replace("/u/", "/" + users.ToLowerInvariant() + "/").Replace("/H/", "/" + home + "/"))];
+    }
+
+    /// <summary>The engine (llmfit.exe in the folder or in the zip).</summary>
+    private static bool IsEngine(ScanItem item) =>
+        item.Name.Replace('\\', '/').EndsWith("engine/llmfit.exe", StringComparison.OrdinalIgnoreCase);
+
+    private static ScanItem Text(string name, string text) => new(name, name, Encoding.UTF8.GetBytes(text));
+
+    private static byte[] Zip(params (string Name, byte[] Bytes)[] entries)
+    {
+        using var ms = new MemoryStream();
+        using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, bytes) in entries)
             {
-                ok = Fold(hay[i + k * stride]) == (byte)needle[k] && (stride == 1 || hay[i + k * stride + 1] == 0);
+                using var s = archive.CreateEntry(name).Open();
+                s.Write(bytes);
             }
-            if (ok) return i;
-        }
-        return -1;
+        return ms.ToArray();
     }
 
-    /// <summary>As <see cref="IndexOf"/>, but only where the match is a whole word: the characters just before and after
-    /// it are not ASCII letters or digits.</summary>
-    internal static int IndexOfWord(byte[] hay, string needle, int stride)
+    private static string Hash(byte[] b) => Convert.ToHexString(SHA256.HashData(b));
+
+    /// <summary>The published folder and zip, or nulls when they are missing and the run is not strict.</summary>
+    private (string? Folder, string? Zip) PublishedApp()
     {
-        for (var phase = 0; phase < stride; phase++)
-        {
-            var from = phase;
-            while (true)
+        var result = CheckPublished(Path.Combine(ProjectRoot(), "publish", ProductInfo.ProductName), Strict);
+        if (result.Folder is null || result.Zip is null)
+            output.WriteLine($"Not checked: the published folder or zip is missing. Run tools\\publish.ps1, which runs this gate with {StrictVariable}=strict.");
+        return result;
+    }
+
+    private static (string? Folder, string? Zip) CheckPublished(string folder, bool strict)
+    {
+        var zip = folder + ".zip";
+        var hasFolder = Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Any();
+        var hasZip = File.Exists(zip);
+        if (strict && (!hasFolder || !hasZip))
+            throw new Xunit.Sdk.XunitException(
+                $"Gate 7 ({StrictVariable}=strict): {(hasFolder ? "" : $"no published folder at {folder}. ")}{(hasZip ? "" : $"no zip at {zip}. ")}Run tools\\publish.ps1 first.");
+        return (hasFolder ? folder : null, hasZip ? zip : null);
+    }
+
+    /// <summary>Every published file (named by its path in the folder) and the zip itself (opened by <see cref="Visit"/>).</summary>
+    private static IEnumerable<ScanItem> PublishedItems(string? folder, string? zip)
+    {
+        if (folder is not null)
+            foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
             {
-                var i = IndexOfFrom(hay, needle, stride, from);
-                if (i < 0) break;
-                var before = i - stride >= 0 ? hay[i - stride] : (byte)' ';
-                var afterAt = i + needle.Length * stride;
-                var after = afterAt < hay.Length ? hay[afterAt] : (byte)' ';
-                if (!IsWordByte(before) && !IsWordByte(after)) return i;
-                from = i + stride;
+                var rel = Path.GetRelativePath(folder, f);
+                yield return new ScanItem(rel, rel, File.ReadAllBytes(f));
             }
-        }
-        return -1;
+        if (zip is not null) yield return new ScanItem("zip", Path.GetFileName(zip), File.ReadAllBytes(zip));
     }
-
-    private static int IndexOfFrom(byte[] hay, string needle, int stride, int from)
-    {
-        var span = needle.Length * stride;
-        for (var i = from; i + span <= hay.Length; i += stride)
-        {
-            var ok = true;
-            for (var k = 0; k < needle.Length && ok; k++)
-                ok = Fold(hay[i + k * stride]) == (byte)needle[k] && (stride == 1 || hay[i + k * stride + 1] == 0);
-            if (ok) return i;
-        }
-        return -1;
-    }
-
-    private static bool IsWordByte(byte b) => b is >= (byte)'a' and <= (byte)'z' or >= (byte)'A' and <= (byte)'Z' or >= (byte)'0' and <= (byte)'9';
-
-    private static byte Fold(byte b) => b is >= (byte)'A' and <= (byte)'Z' ? (byte)(b + 32) : b;
-
-    // ---- Where to look ----
 
     /// <summary>The llmfit-windows folder: the one holding LlmFitWindows.slnx, found from the test's own folder.</summary>
     internal static string ProjectRoot()
@@ -256,7 +360,7 @@ public sealed class NoOtherAppScanTests
     }
 
     /// <summary>The files git keeps: everything but the engine\ folder's built files (only engine.json is committed;
-    /// the engine exe is built or fetched on each machine and holds that machine's build paths).</summary>
+    /// the engine exe is built or fetched on each machine).</summary>
     private static Func<string, bool> IsCommitted(string root) => f =>
     {
         var rel = Path.GetRelativePath(root, f);

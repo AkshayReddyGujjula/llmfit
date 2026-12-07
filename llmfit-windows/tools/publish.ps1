@@ -14,7 +14,10 @@
      WebView2 licence and notice files, from the NuGet cache). No pdb files and no debug paths are published.
   4. Checks the staging folder: key runtime files, engine, licences; no ui-states\ folder, no settings.json, no logs\.
   5. Starts the staged exe once with --snapshot (its own temp data folder, off-screen) and checks exit code 0.
-  6. Swaps the staging folder in, then writes <product name>.zip beside it.
+  6. Swaps the staging folder in, then writes <product name>.zip beside it (entry names with '/', the zip standard).
+  7. Runs gate 7 (src\LlmFitWindows.Tests\Gates\NoOtherApp*) with LLMFIT_WINDOWS_GATE7=strict over the new folder and
+     zip: no trace of the other app, no personal data, and the zip matches the folder. When the gate fails, the folder
+     and zip are renamed to "<product name>.gate-failed" so they cannot be shipped by mistake, and the script exits 1.
   Run it through the shared build lock from outside (it does not take the lock itself):
     & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\publish.ps1')
 
@@ -23,7 +26,8 @@
 #>
 param(
     [switch]$NoSmokeTest,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [switch]$NoGate     # skip gate 7 (only for a quick local try; the script then says the output is not checked)
 )
 
 # The product name, in one place for this script (the app's own copy is ProductInfo.ProductName in Core).
@@ -153,9 +157,51 @@ if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force
 
 if (-not $NoZip) {
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    # ZipFile.CreateFromDirectory in Windows PowerShell writes '\' into entry names, which some unzip tools keep as
+    # part of the file name. Write each entry by hand with '/', under one top folder named like the product.
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $stream = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
+    try {
+        $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($f in Get-ChildItem -LiteralPath $out -Recurse -File) {
+                $entryName = $ProductName + '/' + $f.FullName.Substring($out.Length + 1).Replace('\', '/')
+                $entry = $archive.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Optimal)
+                $entry.LastWriteTime = $f.LastWriteTime
+                $to = $entry.Open()
+                try { $from = [IO.File]::OpenRead($f.FullName); try { $from.CopyTo($to) } finally { $from.Dispose() } }
+                finally { $to.Dispose() }
+            }
+        }
+        finally { $archive.Dispose() }
+    }
+    finally { $stream.Dispose() }
     Write-Host ("publish: zip {0} ({1:N1} MB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
+}
+
+# 7. Gate 7 over the new folder and zip, inside the same build lock as this script.
+if ($NoGate) {
+    Write-Host 'publish: gate 7 was NOT run (-NoGate). Do not ship this folder before running it.' -ForegroundColor Yellow
+}
+elseif ($NoZip) {
+    Write-Host 'publish: gate 7 was NOT run: it needs the zip (-NoZip was given). Do not ship this folder.' -ForegroundColor Yellow
+}
+else {
+    $tests = Join-Path $root 'src\LlmFitWindows.Tests\LlmFitWindows.Tests.csproj'
+    $env:LLMFIT_WINDOWS_GATE7 = 'strict'
+    try {
+        & dotnet test $tests -c Debug -nodeReuse:false --nologo --filter 'FullyQualifiedName~Gates.NoOtherApp'
+        $gateExit = $LASTEXITCODE
+    }
+    finally { Remove-Item Env:LLMFIT_WINDOWS_GATE7 -ErrorAction SilentlyContinue }
+    if ($gateExit -ne 0) {
+        $failed = Join-Path $publishRoot "$ProductName.gate-failed"
+        foreach ($p in $failed, "$failed.zip") { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
+        Rename-Item -LiteralPath $out -NewName (Split-Path $failed -Leaf)
+        if (Test-Path -LiteralPath $zip) { Rename-Item -LiteralPath $zip -NewName (Split-Path "$failed.zip" -Leaf) }
+        Fail "gate 7 failed (see the test output above). The folder and zip were renamed to $failed so they are not shipped."
+    }
+    Write-Host 'publish: gate 7 passed (no trace of the other app, no personal data, the zip matches the folder).'
 }
 
 $files = Get-ChildItem -LiteralPath $out -Recurse -File
