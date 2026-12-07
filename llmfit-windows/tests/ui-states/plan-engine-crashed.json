@@ -1,0 +1,13 @@
+{
+  "name": "plan-engine-crashed",
+  "page": "Plan",
+  "description": "Plan, Storage when llmfit crashes with exit code 101.",
+  "data": {
+    "tab": "storage",
+    "storage": {
+      "state": "engine-crashed",
+      "message": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked",
+      "detail": "thread 'main' panicked at llmfit-core/src/fit.rs:1:1"
+    }
+  }
+}

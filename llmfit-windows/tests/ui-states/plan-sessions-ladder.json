@@ -1,0 +1,76 @@
+{
+  "name": "plan-sessions-ladder",
+  "page": "Plan",
+  "description": "Plan, Sessions: llmfit's 4k to 256k ladder.",
+  "data": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "tab": "sessions",
+    "concurrency": {
+      "estimate": {
+        "kv_budget_gb": 9.485630173996679,
+        "kv_quant": "fp16",
+        "ladder": [
+          {
+            "clamped": false,
+            "effective_context": 4096,
+            "max_sessions": 43,
+            "per_session_kv_gb": 0.21875,
+            "requested_context": 4096
+          },
+          {
+            "clamped": false,
+            "effective_context": 8192,
+            "max_sessions": 21,
+            "per_session_kv_gb": 0.4375,
+            "requested_context": 8192
+          },
+          {
+            "clamped": false,
+            "effective_context": 16384,
+            "max_sessions": 10,
+            "per_session_kv_gb": 0.875,
+            "requested_context": 16384
+          },
+          {
+            "clamped": false,
+            "effective_context": 32768,
+            "max_sessions": 5,
+            "per_session_kv_gb": 1.75,
+            "requested_context": 32768
+          },
+          {
+            "clamped": true,
+            "effective_context": 32768,
+            "max_sessions": 5,
+            "per_session_kv_gb": 1.75,
+            "requested_context": 65536
+          },
+          {
+            "clamped": true,
+            "effective_context": 32768,
+            "max_sessions": 5,
+            "per_session_kv_gb": 1.75,
+            "requested_context": 131072
+          },
+          {
+            "clamped": true,
+            "effective_context": 32768,
+            "max_sessions": 5,
+            "per_session_kv_gb": 1.75,
+            "requested_context": 262144
+          }
+        ],
+        "native_context": 32768,
+        "per_session_recurrent_gb": 0.0,
+        "pool_gb": 17.98202751159668,
+        "quant": "Q8_0",
+        "weights_resident_gb": 8.496397337600001
+      },
+      "fit_level": "Perfect",
+      "max_context_for_target": null,
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "run_mode": "Gpu",
+      "target_users": null
+    }
+  }
+}

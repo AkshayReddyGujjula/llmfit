@@ -1,0 +1,61 @@
+{
+  "name": "plan-storage-none",
+  "page": "Plan",
+  "description": "Plan, Storage: no models match, with llmfit warning.",
+  "data": {
+    "tab": "storage",
+    "storageRequest": {
+      "search": "zzzz-no-such-model-zzzz"
+    },
+    "storage": {
+      "system": {
+        "available_ram_gb": 12.57,
+        "backend": "SYCL",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 1,
+        "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "gpu_vram_gb": 17.98,
+        "gpus": [
+          {
+            "backend": "SYCL",
+            "count": 1,
+            "free_vram_gb": null,
+            "memory_bandwidth_gbps": null,
+            "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+            "pcie_links": [],
+            "unified_memory": true,
+            "vram_gb": 17.98
+          }
+        ],
+        "has_gpu": true,
+        "total_ram_gb": 31.55,
+        "unified_memory": true
+      },
+      "storage": {
+        "selection": "score",
+        "keep_requested": 3,
+        "selected_count": 0,
+        "eligible_count": 0,
+        "perfect": false,
+        "models": [],
+        "library_gb": -0.0,
+        "os_reserve_gb": 100.0,
+        "scratch_policy": {
+          "mode": "auto"
+        },
+        "download_scratch_gb": 0.0,
+        "headroom_percent": 15,
+        "need_gb": 100.0,
+        "target_capacity_gb": 117.64705882352942,
+        "minimum_ssd_gb": null,
+        "suggested_ssd_gb": null,
+        "estimate_notice": "Estimated weights in decimal GB for one library copy used sequentially. Actual artifacts, auxiliary files, and runtime caches may differ. Automatic scratch covers one additional download as large as the largest selected model. Reserve and free headroom are planning allowances; current disk usage is not measured.",
+        "warnings": [
+          "No runnable models match the filters; no SSD recommendation was made"
+        ]
+      }
+    }
+  }
+}

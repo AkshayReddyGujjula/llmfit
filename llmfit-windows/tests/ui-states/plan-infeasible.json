@@ -1,0 +1,18 @@
+{
+  "name": "plan-infeasible",
+  "page": "Plan",
+  "description": "Plan when llmfit finds no feasible run path (its own error).",
+  "data": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "planRequest": {
+      "context": 8192,
+      "quant": "Q4_K_M",
+      "targetTps": 20
+    },
+    "plan": {
+      "state": "error",
+      "message": "llmfit reported an error: No feasible run path found for this configuration",
+      "detail": "No feasible run path found for this configuration"
+    }
+  }
+}

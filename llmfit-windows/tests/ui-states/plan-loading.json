@@ -1,0 +1,14 @@
+{
+  "name": "plan-loading",
+  "page": "Plan",
+  "description": "Plan while llmfit plan runs.",
+  "data": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "planRequest": {
+      "context": 4096
+    },
+    "plan": {
+      "state": "loading"
+    }
+  }
+}

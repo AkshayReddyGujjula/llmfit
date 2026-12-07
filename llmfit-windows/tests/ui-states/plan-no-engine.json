@@ -1,0 +1,15 @@
+{
+  "name": "plan-no-engine",
+  "page": "Plan",
+  "description": "Plan when llmfit.exe is missing.",
+  "data": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "planRequest": {
+      "context": 4096
+    },
+    "plan": {
+      "state": "engine-missing",
+      "message": "The llmfit engine was not found. Expected it at engine\\llmfit.exe."
+    }
+  }
+}

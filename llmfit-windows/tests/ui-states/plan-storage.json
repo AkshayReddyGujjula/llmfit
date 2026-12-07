@@ -1,0 +1,84 @@
+{
+  "name": "plan-storage",
+  "page": "Plan",
+  "description": "Plan, Storage: llmfit storage with its defaults.",
+  "data": {
+    "tab": "storage",
+    "storage": {
+      "system": {
+        "available_ram_gb": 12.48,
+        "backend": "SYCL",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 1,
+        "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "gpu_vram_gb": 17.98,
+        "gpus": [
+          {
+            "backend": "SYCL",
+            "count": 1,
+            "free_vram_gb": null,
+            "memory_bandwidth_gbps": null,
+            "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+            "pcie_links": [],
+            "unified_memory": true,
+            "vram_gb": 17.98
+          }
+        ],
+        "has_gpu": true,
+        "total_ram_gb": 31.55,
+        "unified_memory": true
+      },
+      "storage": {
+        "selection": "score",
+        "keep_requested": 3,
+        "selected_count": 3,
+        "eligible_count": 13738,
+        "perfect": false,
+        "models": [
+          {
+            "name": "divagr1925/Qwen3.5-4B-Qwenputer-Filesystem",
+            "best_quant": "Q8_0",
+            "fit_level": "Good",
+            "runtime": "LlamaCpp",
+            "score": 89.4,
+            "disk_size_gb": 11.6531673216,
+            "effective_context_length": 8192
+          },
+          {
+            "name": "saidutta69/DeepSeek-R1-Qwen3-8B-heretic",
+            "best_quant": "Q8_0",
+            "fit_level": "Perfect",
+            "runtime": "LlamaCpp",
+            "score": 88.4,
+            "disk_size_gb": 8.600272128,
+            "effective_context_length": 8192
+          },
+          {
+            "name": "Goekdeniz-Guelmez/Josiefied-DeepSeek-R1-0528-Qwen3-8B-abliterated-v1",
+            "best_quant": "Q8_0",
+            "fit_level": "Perfect",
+            "runtime": "LlamaCpp",
+            "score": 86.7,
+            "disk_size_gb": 8.600272128,
+            "effective_context_length": 8192
+          }
+        ],
+        "library_gb": 28.853711577600002,
+        "os_reserve_gb": 100.0,
+        "scratch_policy": {
+          "mode": "auto"
+        },
+        "download_scratch_gb": 11.6531673216,
+        "headroom_percent": 15,
+        "need_gb": 140.5068788992,
+        "target_capacity_gb": 165.30221046964706,
+        "minimum_ssd_gb": 256,
+        "suggested_ssd_gb": 256,
+        "estimate_notice": "Estimated weights in decimal GB for one library copy used sequentially. Actual artifacts, auxiliary files, and runtime caches may differ. Automatic scratch covers one additional download as large as the largest selected model. Reserve and free headroom are planning allowances; current disk usage is not measured.",
+        "warnings": []
+      }
+    }
+  }
+}

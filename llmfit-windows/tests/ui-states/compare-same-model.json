@@ -1,0 +1,13 @@
+{
+  "name": "compare-same-model",
+  "page": "Compare",
+  "description": "Compare when both names resolve to the same model (llmfit exit 1).",
+  "data": {
+    "request": {
+      "modelA": "Qwen/Qwen2.5-7B-Instruct",
+      "modelB": "Qwen/Qwen2.5-7B-Instruct"
+    },
+    "state": "error",
+    "message": "llmfit reported an error: Error: both selectors resolved to the same model"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "plan-not-found",
+  "page": "Plan",
+  "description": "Plan, Sessions when llmfit concurrency returns model_not_found.",
+  "data": {
+    "model": "zzzz-no-such-model-zzzz",
+    "tab": "sessions",
+    "concurrency": {
+      "state": "not-found",
+      "message": "llmfit reported an error: No model found matching 'zzzz-no-such-model-zzzz'",
+      "detail": "No model found matching 'zzzz-no-such-model-zzzz'"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "name": "plan-conflict",
+  "page": "Plan",
+  "description": "Plan when llmfit refuses --memory with --profile (its own usage error).",
+  "data": {
+    "tab": "whatif",
+    "whatIf": {
+      "profile": "nvidia-rtx-4090",
+      "memory": "8G"
+    },
+    "fit": {
+      "state": "invalid",
+      "message": "llmfit did not accept these options: error: the argument '--memory <SIZE>' cannot be used with '--profile <NAME|PATH>'",
+      "detail": "error: the argument '--memory <SIZE>' cannot be used with '--profile <NAME|PATH>'"
+    },
+    "profiles": {
+      "errors": [],
+      "profiles": [
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 400.0,
+          "gpu_compute_tflops_fp16": null,
+          "gpu_memory_bandwidth_gbps": 400.0,
+          "name": "apple-m3-max-128gb",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "name": "nvidia-rtx-4090",
+          "origin": "bundled",
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        {
+          "calibration_entries": 1,
+          "ddr_bandwidth_gbps": 256.0,
+          "gpu_compute_tflops_fp16": 29.7,
+          "gpu_memory_bandwidth_gbps": 256.0,
+          "name": "ryzen-ai-max-plus-395",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        }
+      ]
+    }
+  }
+}

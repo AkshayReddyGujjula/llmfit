@@ -1,0 +1,13 @@
+{
+  "name": "compare-no-engine",
+  "page": "Compare",
+  "description": "Compare when llmfit.exe is missing.",
+  "data": {
+    "request": {
+      "modelA": "Qwen/Qwen2.5-7B-Instruct",
+      "modelB": "meta-llama/Llama-3.2-1B-Instruct"
+    },
+    "state": "engine-missing",
+    "message": "The llmfit engine was not found. Expected it at engine\\llmfit.exe."
+  }
+}

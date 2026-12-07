@@ -1,0 +1,13 @@
+{
+  "name": "plan-bad-json",
+  "page": "Plan",
+  "description": "Plan, Sessions when llmfit prints invalid JSON.",
+  "data": {
+    "model": "Qwen/Qwen2.5-7B-Instruct",
+    "tab": "sessions",
+    "concurrency": {
+      "state": "bad-json",
+      "message": "llmfit's output could not be read: bad JSON: Unexpected end of data."
+    }
+  }
+}

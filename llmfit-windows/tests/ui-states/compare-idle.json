@@ -1,0 +1,6 @@
+{
+  "name": "compare-idle",
+  "page": "Compare",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "description": "Compare with one model chosen from the route and the second picker empty."
+}

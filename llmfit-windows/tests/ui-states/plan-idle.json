@@ -1,0 +1,6 @@
+{
+  "name": "plan-idle",
+  "page": "Plan",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "description": "Plan with a model from the route and no context yet (llmfit's plan needs one)."
+}

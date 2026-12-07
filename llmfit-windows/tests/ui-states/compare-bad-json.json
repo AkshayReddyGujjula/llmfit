@@ -1,0 +1,13 @@
+{
+  "name": "compare-bad-json",
+  "page": "Compare",
+  "description": "Compare when llmfit prints invalid JSON.",
+  "data": {
+    "state": "bad-json",
+    "message": "llmfit's output could not be read: bad JSON: Unexpected end of data.",
+    "request": {
+      "modelA": "Qwen/Qwen2.5-7B-Instruct",
+      "modelB": "meta-llama/Llama-3.2-1B-Instruct"
+    }
+  }
+}

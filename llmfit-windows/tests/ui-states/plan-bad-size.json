@@ -1,0 +1,16 @@
+{
+  "name": "plan-bad-size",
+  "page": "Plan",
+  "description": "Plan when llmfit refuses a size it cannot read.",
+  "data": {
+    "tab": "whatif",
+    "whatIf": {
+      "memory": "lots"
+    },
+    "fit": {
+      "state": "invalid",
+      "message": "llmfit did not accept these options: error: invalid value 'lots' for '--memory <SIZE>': expected a size like 32G, 32000M or 1.5T",
+      "detail": "error: invalid value 'lots' for '--memory <SIZE>': expected a size like 32G, 32000M or 1.5T"
+    }
+  }
+}

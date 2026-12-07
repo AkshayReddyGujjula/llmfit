@@ -1,0 +1,14 @@
+{
+  "name": "compare-engine-crashed",
+  "page": "Compare",
+  "description": "Compare when llmfit crashes with exit code 101.",
+  "data": {
+    "state": "engine-crashed",
+    "message": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked",
+    "detail": "thread 'main' panicked at llmfit-core/src/fit.rs:1:1",
+    "request": {
+      "modelA": "Qwen/Qwen2.5-7B-Instruct",
+      "modelB": "meta-llama/Llama-3.2-1B-Instruct"
+    }
+  }
+}

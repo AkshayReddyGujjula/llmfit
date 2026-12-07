@@ -1,0 +1,14 @@
+{
+  "name": "compare-not-found",
+  "page": "Compare",
+  "description": "Compare when llmfit diff returns model_not_found.",
+  "data": {
+    "request": {
+      "modelA": "zzzz-no-such-model-zzzz",
+      "modelB": "Qwen/Qwen2.5-7B-Instruct"
+    },
+    "state": "not-found",
+    "message": "llmfit reported an error: No model found matching 'zzzz-no-such-model-zzzz'",
+    "detail": "No model found matching 'zzzz-no-such-model-zzzz'"
+  }
+}
