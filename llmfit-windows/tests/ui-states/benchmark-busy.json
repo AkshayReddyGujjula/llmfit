@@ -1,0 +1,8 @@
+{
+  "name": "benchmark-busy",
+  "page": "Benchmark",
+  "description": "Another page's long task runs (a download): Start is off with the reason.",
+  "data": {
+    "busy": "llmfit is busy with a download. Wait for it to finish, or stop it, before starting another."
+  }
+}

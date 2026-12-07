@@ -1,0 +1,23 @@
+{
+  "name": "get-models-llamacpp-missing",
+  "page": "GetModels",
+  "description": "run --server with llama.cpp not installed: llmfit's own three lines (run/server-missing.stderr.txt).",
+  "data": {
+    "server": {
+      "phase": "Failed",
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+      "exitCode": 1,
+      "message": "llmfit reported an error: llama-server not found in PATH. Install llama.cpp: brew install llama.cpp Or build from source: https://github.com/ggml-org/llama.cpp",
+      "errorLines": [
+        "llama-server not found in PATH.",
+        "Install llama.cpp: brew install llama.cpp",
+        "Or build from source: https://github.com/ggml-org/llama.cpp"
+      ]
+    },
+    "chat": {
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+      "opened": true,
+      "message": "A terminal window opened with llmfit's chat. Close that window to end the chat."
+    }
+  }
+}

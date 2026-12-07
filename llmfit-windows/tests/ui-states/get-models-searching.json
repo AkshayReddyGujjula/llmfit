@@ -1,0 +1,11 @@
+{
+  "name": "get-models-searching",
+  "page": "GetModels",
+  "description": "hf-search running.",
+  "data": {
+    "search": {
+      "phase": "Searching",
+      "query": "qwen"
+    }
+  }
+}

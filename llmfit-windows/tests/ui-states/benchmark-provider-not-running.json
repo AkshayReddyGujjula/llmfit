@@ -1,0 +1,14 @@
+{
+  "name": "benchmark-provider-not-running",
+  "page": "Benchmark",
+  "description": "No server running at all (bench/provider-not-running.stderr.txt).",
+  "data": {
+    "phase": "Failed",
+    "problem": "ProviderNotRunning",
+    "request": {},
+    "message": "llmfit reported an error: Error: No inference provider found. Start Ollama, vLLM, Ferrum, LM Studio, MLX, or llama-server first.",
+    "errorLines": [
+      "Error: No inference provider found. Start Ollama, vLLM, Ferrum, LM Studio, MLX, or llama-server first."
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "benchmark-cancelled",
+  "page": "Benchmark",
+  "description": "The user cancelled the benchmark.",
+  "data": {
+    "phase": "Cancelled",
+    "request": {
+      "model": "qwen2.5:0.5b"
+    },
+    "message": "Benchmark stopped. llmfit prints no result when it is stopped."
+  }
+}

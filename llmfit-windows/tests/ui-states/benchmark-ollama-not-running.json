@@ -1,0 +1,17 @@
+{
+  "name": "benchmark-ollama-not-running",
+  "page": "Benchmark",
+  "description": "Ollama chosen but not running (bench/ollama-not-running.stderr.txt).",
+  "data": {
+    "phase": "Failed",
+    "problem": "ProviderNotRunning",
+    "request": {
+      "provider": "ollama",
+      "model": "qwen2.5:0.5b"
+    },
+    "message": "llmfit reported an error: Error: Warmup request failed (is the model loaded?): Ollama request failed: io: No connection could be made because the target machine actively refused it. (os error 10061)",
+    "errorLines": [
+      "Error: Warmup request failed (is the model loaded?): Ollama request failed: io: No connection could be made because the target machine actively refused it. (os error 10061)"
+    ]
+  }
+}

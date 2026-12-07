@@ -1,0 +1,7 @@
+{
+  "name": "get-models-idle",
+  "page": "GetModels",
+  "description": "Get models opened from Model detail with a model name: nothing run yet.",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "data": {}
+}

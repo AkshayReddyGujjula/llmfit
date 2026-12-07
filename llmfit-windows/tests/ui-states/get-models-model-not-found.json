@@ -1,0 +1,21 @@
+{
+  "name": "get-models-model-not-found",
+  "page": "GetModels",
+  "description": "run with a model that is not in llmfit's models folder (run/model-not-found.stderr.txt).",
+  "data": {
+    "server": {
+      "phase": "Failed",
+      "model": "llama-3.2-3b-instruct",
+      "exitCode": 1,
+      "message": "llmfit reported an error: Model 'llama-3.2-3b-instruct' not found. Available models in C:\\Users\\user\\AppData\\Local\\llmfit\\models: Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+      "errorLines": [
+        "Model 'llama-3.2-3b-instruct' not found.",
+        "",
+        "Available models in C:\\Users\\user\\AppData\\Local\\llmfit\\models:",
+        "  Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "",
+        "Use 'llmfit download <model>' to download a model first."
+      ]
+    }
+  }
+}

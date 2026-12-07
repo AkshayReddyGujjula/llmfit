@@ -1,0 +1,25 @@
+{
+  "name": "benchmark-tool-calls",
+  "page": "Benchmark",
+  "description": "bench --tool-calls result, written from the documented shape (docs/json-output.md, Tool-probe document).",
+  "data": {
+    "phase": "Done",
+    "request": {
+      "mode": "ToolCalls",
+      "model": "qwen2.5:7b",
+      "runs": 3
+    },
+    "commandText": "llmfit --no-dashboard bench --runs=3 --tool-calls --json -- qwen2.5:7b",
+    "document": {
+      "attempts": [
+        "called",
+        "no_tool_call",
+        "called"
+      ],
+      "model": "qwen2.5:7b",
+      "passed": 2,
+      "provider": "Ollama",
+      "verdict": "flaky"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "get-models-search-failed",
+  "page": "GetModels",
+  "description": "hf-search ended with an error (llmfit exit 2).",
+  "data": {
+    "search": {
+      "phase": "Failed",
+      "query": "qwen",
+      "message": "llmfit did not accept these options: error: the following required arguments were not provided: <QUERY>"
+    }
+  }
+}

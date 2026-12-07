@@ -1,0 +1,19 @@
+{
+  "name": "get-models-downloading-search-chose",
+  "page": "GetModels",
+  "description": "Download of a plain name: llmfit searched and chose the first result; no percent yet.",
+  "data": {
+    "busy": "llmfit is busy with a download. Wait for it to finish, or stop it, before starting another.",
+    "download": {
+      "phase": "Running",
+      "model": "qwen2.5 0.5b",
+      "chosenRepo": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+      "log": [
+        "Searching HuggingFace for GGUF models matching 'qwen2.5 0.5b'",
+        "Found 3 repositories:",
+        "  1. bartowski/Qwen2.5-0.5B-Instruct-GGUF (text-generation)",
+        "Using first result: bartowski/Qwen2.5-0.5B-Instruct-GGUF"
+      ]
+    }
+  }
+}

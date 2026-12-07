@@ -1,0 +1,8 @@
+{
+  "name": "get-models-busy",
+  "page": "GetModels",
+  "description": "Another page's long task runs (a benchmark): start buttons are off with the reason.",
+  "data": {
+    "busy": "llmfit is busy with a benchmark. Wait for it to finish, or stop it, before starting another."
+  }
+}

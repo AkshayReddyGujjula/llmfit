@@ -1,0 +1,12 @@
+{
+  "name": "get-models-results",
+  "page": "GetModels",
+  "description": "hf-search results, from the real hf-search output captured on this laptop (Fixtures/real/hf-search.txt).",
+  "data": {
+    "search": {
+      "query": "qwen",
+      "limit": 3
+    },
+    "hfSearchText": "Searching HuggingFace for GGUF models matching 'qwen'...\n\nRepository                                         Type\n-----------------------------------------------------------------\nQwen/Qwen4-35B-A3B                                 image-text-to-text\nunsloth/Qwen4-35B-A3B-GGUF                         image-text-to-text\nAtomicChat/Qwen4-35B-A3B-Uncensored-GGUF           image-text-to-text\n\nTo download: llmfit download <repository>\nTo list files: llmfit download <repository> --list\n"
+  }
+}

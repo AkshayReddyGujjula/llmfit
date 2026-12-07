@@ -1,0 +1,117 @@
+{
+  "name": "benchmark-quality",
+  "page": "Benchmark",
+  "description": "bench --quality --routing result, written from the documented shape (docs/json-output.md, Quality document).",
+  "data": {
+    "phase": "Done",
+    "request": {
+      "mode": "Quality",
+      "all": true,
+      "routing": true
+    },
+    "commandText": "llmfit --no-dashboard bench --all --quality --routing --json",
+    "document": {
+      "quality_results": [
+        {
+          "model": "qwen2.5:7b",
+          "provider": "ollama",
+          "overall_composite": 6.9,
+          "overall_quality": 7.4,
+          "overall_speed": 18.6,
+          "roles": [
+            {
+              "composite": 7.3,
+              "quality": 8.0,
+              "role": "coding",
+              "speed": 19.2,
+              "test_count": 2
+            },
+            {
+              "composite": 6.5,
+              "quality": 6.8,
+              "role": "tool-calling",
+              "speed": 18.0,
+              "test_count": 2
+            }
+          ],
+          "test_results": [
+            {
+              "composite": 7.41,
+              "error": null,
+              "eval_tokens": 212,
+              "quality": 8.0,
+              "response_preview": "def fizzbuzz(n):\n    for i in range(1, n + 1):",
+              "role": "coding",
+              "test_name": "fizzbuzz",
+              "tok_per_sec": 19.4,
+              "ttft_ms": 310.5,
+              "wall_time_sec": 11.2
+            },
+            {
+              "composite": 7.2,
+              "error": null,
+              "eval_tokens": 180,
+              "quality": 8.0,
+              "response_preview": "The bug is the off-by-one in the loop bound.",
+              "role": "coding",
+              "test_name": "fix-bug",
+              "tok_per_sec": 19.0,
+              "ttft_ms": 298.0,
+              "wall_time_sec": 9.6
+            },
+            {
+              "composite": 6.9,
+              "error": null,
+              "eval_tokens": 64,
+              "quality": 7.6,
+              "response_preview": "{\"name\": \"write\", \"arguments\": {\"path\": \"notes.txt\"}}",
+              "role": "tool-calling",
+              "test_name": "write-file",
+              "tok_per_sec": 18.1,
+              "ttft_ms": 287.2,
+              "wall_time_sec": 3.8
+            },
+            {
+              "composite": 6.1,
+              "error": "request timed out",
+              "eval_tokens": 0,
+              "quality": 6.0,
+              "response_preview": "",
+              "role": "tool-calling",
+              "test_name": "multi-step",
+              "tok_per_sec": 17.9,
+              "ttft_ms": null,
+              "wall_time_sec": 300.0
+            }
+          ]
+        }
+      ],
+      "routing": [
+        {
+          "composite": 7.3,
+          "model": "qwen2.5:7b",
+          "quality": 8.0,
+          "role": "coding",
+          "speed": 19.2
+        },
+        {
+          "composite": 6.5,
+          "model": "qwen2.5:7b",
+          "quality": 6.8,
+          "role": "tool-calling",
+          "speed": 18.0
+        }
+      ],
+      "runner_ups": [
+        {
+          "composite": 6.2,
+          "model": "llama3.2:3b",
+          "note": "consider for speed",
+          "quality": 5.9,
+          "role": "coding",
+          "speed": 41.0
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "get-models-server-starting",
+  "page": "GetModels",
+  "description": "run --server started; llmfit has not printed its start line yet.",
+  "data": {
+    "busy": "llmfit is busy with a running model. Wait for it to finish, or stop it, before starting another.",
+    "server": {
+      "phase": "Starting",
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M"
+    }
+  }
+}

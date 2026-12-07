@@ -1,0 +1,17 @@
+{
+  "name": "benchmark-bad-options",
+  "page": "Benchmark",
+  "description": "llmfit refused the options (exit 2) (bench/bad-arguments.stderr.txt).",
+  "data": {
+    "phase": "Failed",
+    "problem": "BadOptions",
+    "request": {
+      "runs": 0
+    },
+    "message": "llmfit reported an error: error: invalid value 'abc' for '--runs <RUNS>': invalid digit found in string For more information, try '--help'.",
+    "errorLines": [
+      "error: invalid value 'abc' for '--runs <RUNS>': invalid digit found in string",
+      "For more information, try '--help'."
+    ]
+  }
+}

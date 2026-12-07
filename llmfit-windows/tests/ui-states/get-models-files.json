@@ -1,0 +1,11 @@
+{
+  "name": "get-models-files",
+  "page": "GetModels",
+  "description": "download --list: the GGUF files in one repo (format from llmfit-tui/src/main.rs:2808-2821).",
+  "data": {
+    "files": {
+      "repo": "bartowski/Qwen2.5-0.5B-Instruct-GGUF"
+    },
+    "downloadListText": "Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF...\n\nAvailable GGUF files in bartowski/Qwen2.5-0.5B-Instruct-GGUF:\nFilename                                                           Size\n------------------------------------------------------------------------\nQwen2.5-0.5B-Instruct-IQ3_M.gguf                                 324 MB\nQwen2.5-0.5B-Instruct-Q4_K_M.gguf                                398 MB\nQwen2.5-0.5B-Instruct-Q6_K.gguf                                  506 MB\nQwen2.5-0.5B-Instruct-Q8_0.gguf                                  507 MB\nQwen2.5-0.5B-Instruct-f16.gguf                                   948 MB\n"
+  }
+}

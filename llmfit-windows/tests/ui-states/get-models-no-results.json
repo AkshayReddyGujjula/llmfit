@@ -1,0 +1,11 @@
+{
+  "name": "get-models-no-results",
+  "page": "GetModels",
+  "description": "hf-search with no hits: llmfit's own line (Fixtures/real/hf-search-none.txt).",
+  "data": {
+    "search": {
+      "query": "zzzzqqqq-no-such-model-zzzz"
+    },
+    "hfSearchText": "Searching HuggingFace for GGUF models matching 'zzzzqqqq-no-such-model-zzzz'...\n\nNo GGUF models found. Try a different search term.\n"
+  }
+}

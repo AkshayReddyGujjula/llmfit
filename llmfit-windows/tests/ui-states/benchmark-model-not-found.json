@@ -1,0 +1,16 @@
+{
+  "name": "benchmark-model-not-found",
+  "page": "Benchmark",
+  "description": "The server does not have the model (bench/model-not-found.stderr.txt).",
+  "data": {
+    "phase": "Failed",
+    "problem": "ModelNotFound",
+    "request": {
+      "model": "qwen2.5:0.5b"
+    },
+    "message": "llmfit reported an error: Error: Ollama: Model 'qwen2.5:0.5b' not found. Available models: llama3.2:3b, qwen3:8b",
+    "errorLines": [
+      "Error: Ollama: Model 'qwen2.5:0.5b' not found. Available models: llama3.2:3b, qwen3:8b"
+    ]
+  }
+}

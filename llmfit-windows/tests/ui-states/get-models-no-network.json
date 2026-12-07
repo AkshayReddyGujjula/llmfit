@@ -1,0 +1,12 @@
+{
+  "name": "get-models-no-network",
+  "page": "GetModels",
+  "description": "Windows reports no network: hf-search was not run, download is refused.",
+  "data": {
+    "networkAvailable": false,
+    "search": {
+      "phase": "NoNetwork",
+      "query": "qwen"
+    }
+  }
+}

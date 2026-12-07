@@ -1,0 +1,16 @@
+{
+  "name": "benchmark-lmstudio-not-running",
+  "page": "Benchmark",
+  "description": "LM Studio chosen but not running (bench/lmstudio-not-running.stderr.txt).",
+  "data": {
+    "phase": "Failed",
+    "problem": "ProviderNotRunning",
+    "request": {
+      "provider": "lmstudio"
+    },
+    "message": "llmfit reported an error: Error: Endpoint at http://127.0.0.1:1234 did not identify as LM Studio",
+    "errorLines": [
+      "Error: Endpoint at http://127.0.0.1:1234 did not identify as LM Studio"
+    ]
+  }
+}

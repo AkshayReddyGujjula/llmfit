@@ -1,0 +1,20 @@
+{
+  "name": "get-models-server-running",
+  "page": "GetModels",
+  "description": "llama-server running in the background (run/server-running.stdout.txt) with Stop.",
+  "data": {
+    "busy": "llmfit is busy with a running model. Wait for it to finish, or stop it, before starting another.",
+    "server": {
+      "phase": "Running",
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+      "port": "8080",
+      "startLine": "Starting llama-server on port 8080 with C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf...",
+      "listeningLine": "main: server is listening on http://127.0.0.1:8080 - starting the main loop",
+      "log": [
+        "Starting llama-server on port 8080 with C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf...",
+        "build: 4000 (abcdef0) with MSVC for x64",
+        "main: server is listening on http://127.0.0.1:8080 - starting the main loop"
+      ]
+    }
+  }
+}

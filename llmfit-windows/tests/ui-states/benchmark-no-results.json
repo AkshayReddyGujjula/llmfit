@@ -1,0 +1,16 @@
+{
+  "name": "benchmark-no-results",
+  "page": "Benchmark",
+  "description": "bench --all where every target failed: llmfit returns an empty list (bench/all-empty.stdout.json).",
+  "data": {
+    "phase": "Done",
+    "problem": "NoResults",
+    "request": {
+      "all": true
+    },
+    "message": "llmfit returned no results. With --all it leaves out every model that failed.",
+    "document": {
+      "results": []
+    }
+  }
+}

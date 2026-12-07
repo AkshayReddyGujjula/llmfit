@@ -1,0 +1,19 @@
+{
+  "name": "get-models-download-network-error",
+  "page": "GetModels",
+  "description": "Download: repo listing empty, offline or a missing repo (download/network-error).",
+  "data": {
+    "download": {
+      "phase": "Failed",
+      "model": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+      "message": "llmfit reported an error: No GGUF files found in repository 'bartowski/Qwen2.5-0.5B-Instruct-GGUF'. Make sure this is a valid GGUF repository on HuggingFace.",
+      "errorLines": [
+        "No GGUF files found in repository 'bartowski/Qwen2.5-0.5B-Instruct-GGUF'.",
+        "Make sure this is a valid GGUF repository on HuggingFace."
+      ],
+      "log": [
+        "Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF..."
+      ]
+    }
+  }
+}

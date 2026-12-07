@@ -1,0 +1,24 @@
+{
+  "name": "get-models-download-failed",
+  "page": "GetModels",
+  "description": "Download failed mid-stream (download/mid-stream-failure.stderr.txt).",
+  "data": {
+    "download": {
+      "phase": "Failed",
+      "model": "bartowski/Qwen2.5-0.5B-Instruct-GGUF",
+      "percentText": "24.9",
+      "percent": 24.9,
+      "status": "Downloading 0.1/0.4 GB",
+      "message": "llmfit reported an error: ✗ Download failed: Download error: io: An existing connection was forcibly closed by the remote host. (os error 10054)",
+      "errorLines": [
+        "✗ Download failed: Download error: io: An existing connection was forcibly closed by the remote host. (os error 10054)"
+      ],
+      "log": [
+        "Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF...",
+        "Selected Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) for 16 GB memory budget",
+        "",
+        "Downloading Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) to C:\\Users\\user\\AppData\\Local\\llmfit\\models"
+      ]
+    }
+  }
+}

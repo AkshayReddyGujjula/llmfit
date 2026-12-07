@@ -1,0 +1,17 @@
+{
+  "name": "get-models-server-stopped",
+  "page": "GetModels",
+  "description": "The user pressed Stop: llmfit and llama-server ended.",
+  "data": {
+    "server": {
+      "phase": "Stopped",
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+      "port": "8080",
+      "startLine": "Starting llama-server on port 8080 with C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf...",
+      "message": "Stopped. llmfit and llama-server were ended.",
+      "log": [
+        "Starting llama-server on port 8080 with C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf..."
+      ]
+    }
+  }
+}

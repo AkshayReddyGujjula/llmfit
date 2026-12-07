@@ -1,0 +1,51 @@
+{
+  "name": "benchmark-result-llamacpp",
+  "page": "Benchmark",
+  "description": "Throughput result from llama-server: TTFT is null (bench/success-llamacpp.stdout.json).",
+  "data": {
+    "phase": "Done",
+    "request": {
+      "provider": "llamacpp"
+    },
+    "commandText": "llmfit --no-dashboard bench --provider=llamacpp --json",
+    "savedNote": "Results saved locally (2 submission(s) pending). Contribute them any time with `llmfit bench --share`.",
+    "document": {
+      "result": {
+        "model": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "provider": "llamacpp",
+        "runs": [
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 22,
+            "total_ms": 5380.0,
+            "tps": 55.9,
+            "ttft_ms": null
+          },
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 29,
+            "total_ms": 5260.0,
+            "tps": 57.2,
+            "ttft_ms": null
+          },
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 56,
+            "total_ms": 5332.0,
+            "tps": 56.4,
+            "ttft_ms": null
+          }
+        ],
+        "summary": {
+          "avg_output_tokens": 300.0,
+          "avg_total_ms": 5324.0,
+          "avg_tps": 56.5,
+          "avg_ttft_ms": null,
+          "max_tps": 57.2,
+          "min_tps": 55.9,
+          "num_runs": 3
+        }
+      }
+    }
+  }
+}
