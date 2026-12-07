@@ -1,20 +1,267 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Model page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.ModelDetailPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
+    xmlns:detail="using:LlmFitWindows.App.Pages.ModelDetail"
     xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
-            <TextBlock x:Name="PageTitle" Text="Model" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <!-- The model name exactly as llmfit prints it (the route parameter). -->
-            <TextBlock x:Name="ModelNameText" Style="{StaticResource AppSubtitleTextStyle}" IsTextSelectionEnabled="True"
-                       AutomationProperties.AutomationId="ModelDetail_Name" />
-            <controls:EmptyState Glyph="&#xE8F1;" Title="Not built yet" Body="One model's details from llmfit info come here." />
+
+    <pages:AppPageBase.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextPrimaryBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="AccentBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="TextSecondaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="TextPrimaryBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="AccentBrush" />
+                    <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="TextSecondaryBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- Fit level pill treatments using theme tokens only. -->
+            <Style x:Key="FitPillPerfect" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource PositiveSolidBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PositiveSolidBrush}" />
+            </Style>
+            <Style x:Key="FitPillGood" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource PositiveFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PositiveTextBrush}" />
+            </Style>
+            <Style x:Key="FitPillMarginal" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource CautionFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CautionTextBrush}" />
+            </Style>
+            <Style x:Key="FitPillTooTight" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource CriticalFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CriticalTextBrush}" />
+            </Style>
+            <Style x:Key="FitPillNeutral" TargetType="Border" BasedOn="{StaticResource PillBorderStyle}">
+                <Setter Property="Background" Value="{ThemeResource SurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+            </Style>
+
+            <Style x:Key="FitTextPerfect" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource OnPositiveSolidBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="FitTextGood" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource PositiveTextBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="FitTextMarginal" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource CautionTextBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="FitTextTooTight" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource CriticalTextBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="FitTextNeutral" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
+            <Style x:Key="FitIconPerfect" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource OnPositiveSolidBrush}" />
+            </Style>
+            <Style x:Key="FitIconGood" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource PositiveTextBrush}" />
+            </Style>
+            <Style x:Key="FitIconMarginal" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource CautionTextBrush}" />
+            </Style>
+            <Style x:Key="FitIconTooTight" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource CriticalTextBrush}" />
+            </Style>
+            <Style x:Key="FitIconNeutral" TargetType="FontIcon">
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            </Style>
+
+            <Style x:Key="MemoryTrackStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource MeterTrackBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource MeterTrackStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BackgroundSizing" Value="OuterBorderEdge" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+            <Style x:Key="MemoryFillStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource MemoryBrush}" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+            <Style x:Key="MemoryOverFillStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CriticalTextBrush}" />
+                <Setter Property="CornerRadius" Value="4" />
+            </Style>
+            <Style x:Key="CodeBoxStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="12,8,12,8" />
+            </Style>
+        </ResourceDictionary>
+    </pages:AppPageBase.Resources>
+
+    <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
+            <!-- Top breadcrumb and actions row -->
+            <Grid ColumnSpacing="12" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <HyperlinkButton x:Name="BackButton" Click="BackButton_Click" Padding="4,2"
+                                     AutomationProperties.AutomationId="ModelDetail_Back"
+                                     AutomationProperties.Name="Back to Models"
+                                     ToolTipService.ToolTip="Back to Models">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE72B;" FontSize="14" VerticalAlignment="Center"
+                                      AutomationProperties.AccessibilityView="Raw" />
+                            <TextBlock Text="Models" Style="{StaticResource AppBodySmallTextStyle}"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </HyperlinkButton>
+                </StackPanel>
+                <Button x:Name="RefreshButton" Grid.Column="1" Click="RefreshButton_Click"
+                        Style="{StaticResource PageHeaderButtonStyle}"
+                        AutomationProperties.AutomationId="ModelDetail_Refresh"
+                        AutomationProperties.Name="Refresh model details"
+                        ToolTipService.ToolTip="Run llmfit info again (F5)">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE72C;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock Text="Refresh" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- Title, provider line, verdict badges, action buttons, and score badge -->
+            <Grid x:Name="HeaderGrid" ColumnSpacing="16" RowSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="ScoreColumn" Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="PageTitle" Text="Model" Style="{StaticResource AppTitleTextStyle}"
+                               IsTextSelectionEnabled="True"
+                               AutomationProperties.HeadingLevel="Level1"
+                               AutomationProperties.AutomationId="ModelDetail_Title" />
+                    <TextBlock x:Name="SubtitleText" Style="{StaticResource AppSecondaryTextStyle}"
+                               Visibility="Collapsed"
+                               AutomationProperties.AutomationId="ModelDetail_Subtitle" />
+                    <detail:DetailWrapPanel x:Name="BadgesPanel" HorizontalSpacing="8" VerticalSpacing="6" Visibility="Collapsed" />
+                    <detail:DetailWrapPanel x:Name="ActionsPanel" HorizontalSpacing="8" VerticalSpacing="8" Visibility="Collapsed">
+                        <Button x:Name="CopyIdButton" Click="CopyIdButton_Click"
+                                AutomationProperties.AutomationId="ModelDetail_CopyId"
+                                AutomationProperties.Name="Copy model ID"
+                                ToolTipService.ToolTip="Copy the model ID to the clipboard">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8C8;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="Copy model ID" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="DownloadButton" Click="DownloadButton_Click"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Visibility="Collapsed"
+                                AutomationProperties.AutomationId="ModelDetail_Download"
+                                AutomationProperties.Name="Download model"
+                                ToolTipService.ToolTip="Open Get models to download this model">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE896;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="Download" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="RunButton" Click="RunButton_Click"
+                                Visibility="Collapsed"
+                                AutomationProperties.AutomationId="ModelDetail_Run"
+                                AutomationProperties.Name="Run model"
+                                ToolTipService.ToolTip="Open Get models to run this model">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE768;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="Run" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock x:Name="CopyStatusText" Style="{StaticResource AppCaptionTextStyle}"
+                                   VerticalAlignment="Center" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.AutomationId="ModelDetail_CopyStatus" />
+                    </detail:DetailWrapPanel>
+                </StackPanel>
+
+                <!-- Overall Score tile on the right (moves below when narrow) -->
+                <Border x:Name="ScoreCard" Grid.Column="1" Style="{StaticResource CardBorderStyle}"
+                        VerticalAlignment="Top" MinWidth="136" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="ModelDetail_ScoreCard">
+                    <StackPanel Spacing="2" HorizontalAlignment="Center">
+                        <TextBlock Text="Overall score" Style="{StaticResource AppCaptionTextStyle}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap">
+                            <Run x:Name="OverallScoreRun" FontSize="28" FontWeight="SemiBold" />
+                            <Run Text=" / 100" FontSize="14" Foreground="{ThemeResource TextSecondaryBrush}" />
+                        </TextBlock>
+                        <TextBlock x:Name="ScoreConfidenceText" Style="{StaticResource AppCaptionTextStyle}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Loading / empty / error states -->
+            <controls:LoadingBlock x:Name="LoadingView" Text="Loading model details from llmfit..." Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="ModelDetail_Loading" />
+            <controls:EmptyState x:Name="ErrorView" Visibility="Collapsed"
+                                 ActionClicked="ErrorView_ActionClicked"
+                                 AutomationProperties.AutomationId="ModelDetail_Error" />
+            <Border x:Name="ErrorDetailBox" Style="{StaticResource CodeBoxStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="ModelDetail_ErrorDetail">
+                <TextBlock x:Name="ErrorDetailText" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap"
+                           IsTextSelectionEnabled="True" Foreground="{ThemeResource TextSecondaryBrush}" />
+            </Border>
+
+            <!-- Layout refusal notice when present -->
+            <InfoBar x:Name="LayoutRefusalBar" IsOpen="False" IsClosable="False" Severity="Warning"
+                     Visibility="Collapsed" CornerRadius="8"
+                     AutomationProperties.AutomationId="ModelDetail_LayoutRefusal" />
+
+            <!-- Filled model detail sections -->
+            <StackPanel x:Name="DetailBody" Spacing="16" Visibility="Collapsed">
+                <!-- Key metric tiles: Memory, Speed, Quantization & Disk, Context -->
+                <Grid x:Name="MetricsGrid" ColumnSpacing="12" RowSpacing="12"
+                      AutomationProperties.AutomationId="ModelDetail_Metrics" />
+
+                <!-- Score breakdown + Estimate basis -->
+                <Grid x:Name="AnalysisGrid" ColumnSpacing="12" RowSpacing="12"
+                      AutomationProperties.AutomationId="ModelDetail_Analysis" />
+
+                <!-- MoE Architecture (only when is_moe is true) -->
+                <Border x:Name="MoeCard" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="ModelDetail_Moe">
+                    <StackPanel x:Name="MoeContent" Spacing="10" />
+                </Border>
+
+                <!-- Specifications + GGUF Sources -->
+                <Grid x:Name="SpecsAndSourcesGrid" ColumnSpacing="12" RowSpacing="12"
+                      AutomationProperties.AutomationId="ModelDetail_SpecsAndSources" />
+
+                <!-- Notes from llmfit -->
+                <Border x:Name="NotesCard" Style="{StaticResource CardBorderStyle}" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="ModelDetail_Notes">
+                    <StackPanel x:Name="NotesContent" Spacing="8" />
+                </Border>
+
+                <!-- Hardware context caption -->
+                <TextBlock x:Name="SystemFooterText" Style="{StaticResource AppCaptionTextStyle}"
+                           Visibility="Collapsed"
+                           AutomationProperties.AutomationId="ModelDetail_SystemFooter" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

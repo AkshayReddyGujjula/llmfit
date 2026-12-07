@@ -1,0 +1,11 @@
+{
+  "name": "model-detail-engine-crashed",
+  "page": "ModelDetail",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "description": "Model detail page when llmfit crashes with exit code 101.",
+  "data": {
+    "state": "engine-crashed",
+    "message": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked",
+    "detail": "thread 'main' panicked at llmfit-tui/src/main.rs:1:1"
+  }
+}

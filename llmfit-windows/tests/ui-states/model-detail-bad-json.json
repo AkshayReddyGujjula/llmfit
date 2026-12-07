@@ -1,0 +1,10 @@
+{
+  "name": "model-detail-bad-json",
+  "page": "ModelDetail",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "description": "Model detail page when llmfit prints invalid JSON.",
+  "data": {
+    "state": "bad-json",
+    "message": "llmfit's output could not be read: bad JSON: Unexpected end of data."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "model-detail-not-found",
+  "page": "ModelDetail",
+  "parameter": "zzzz-no-such-model-zzzz",
+  "description": "Model detail page when llmfit info returns model_not_found.",
+  "data": {
+    "state": "not-found",
+    "message": "No model found matching 'zzzz-no-such-model-zzzz'"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "model-detail-no-engine",
+  "page": "ModelDetail",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "description": "Model detail page when llmfit.exe is missing.",
+  "data": {
+    "state": "engine-missing",
+    "message": "The llmfit engine was not found. Expected it at engine\\llmfit.exe."
+  }
+}
