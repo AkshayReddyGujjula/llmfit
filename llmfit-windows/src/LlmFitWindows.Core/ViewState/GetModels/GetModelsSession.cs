@@ -16,13 +16,17 @@ public sealed record DownloadRequest
     public string? OutputDir { get; init; }
 }
 
+/// <summary>The result of starting an interactive terminal chat.</summary>
+public sealed record ChatStart(bool Opened, string? Reason);
+
 /// <summary>
 /// The Get models page's work, without UI: hf-search, <c>download --list</c>, <c>download</c> with live progress
-/// and Cancel, <c>run --server</c> with Stop, and "Chat in a terminal". It lives for the whole app
-/// (<see cref="Shared"/>), so a download or a server keeps showing after the user leaves the page and comes back.
-/// Long commands go through the host's one <see cref="LongCommandRunner"/>, so only one runs app-wide; while any
-/// runs, <see cref="GetModelsViewState.Busy"/> says why the start buttons are off. <see cref="Changed"/> is raised on
-/// a background thread: marshal before touching controls, then read <see cref="State"/>.
+/// and Cancel, <c>run --server</c> with Stop, and contained "Chat in a terminal" with Stop. It lives for the whole
+/// app (<see cref="Shared"/>), so a download, server or chat keeps showing after the user leaves the page and comes
+/// back. Long commands and held tasks go through the host's one <see cref="LongCommandRunner"/>, so only one runs
+/// app-wide; while any runs, <see cref="GetModelsViewState.Busy"/> says why the start buttons are off.
+/// <see cref="Changed"/> is raised on a background thread: marshal before touching controls, then read
+/// <see cref="State"/>.
 /// </summary>
 public sealed class GetModelsSession
 {
@@ -38,6 +42,15 @@ public sealed class GetModelsSession
     private LongCommand? _download;
     private LongCommand? _files;
     private LongCommand? _server;
+    private CancellationTokenSource? _downloadStartCts;
+    private CancellationTokenSource? _filesStartCts;
+    private CancellationTokenSource? _serverStartCts;
+    private CancellationTokenSource? _chatStartCts;
+    private object? _downloadOp;
+    private object? _filesOp;
+    private object? _serverOp;
+    private ITerminalSession? _chatSession;
+    private IDisposable? _chatHold;
     private CancellationTokenSource? _search;
     private Task? _runningSearch;
 
@@ -49,7 +62,7 @@ public sealed class GetModelsSession
         _host = host;
         _network = network;
         _terminal = terminal;
-        _host.Long.RunningChanged += _ => RaiseChanged();
+        _host.Long.BusyChanged += RaiseChanged;
     }
 
     /// <summary>Raised after every change (any thread).</summary>
@@ -72,26 +85,48 @@ public sealed class GetModelsSession
         get { lock (_gate) return _state.ModelsDir; }
         set
         {
-            Update(s => s with { ModelsDir = string.IsNullOrWhiteSpace(value) ? null : value.Trim() });
+            var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var changed = false;
+            lock (_gate)
+            {
+                if (!string.Equals(_state.ModelsDir, normalized, StringComparison.Ordinal))
+                {
+                    _state = _state with { ModelsDir = normalized };
+                    changed = true;
+                }
+            }
+            if (changed) RaiseChanged();
         }
     }
+
+    /// <summary>Stores a Download/List files start notice in state so queued renders never hide it.</summary>
+    public void SetDownloadNotice(string? message) => Update(s => s with { DownloadNotice = message });
+
+    /// <summary>Stores a Run (server/chat) start notice in state so queued renders never hide it.</summary>
+    public void SetServerNotice(string? message) => Update(s => s with { ServerNotice = message });
 
     /// <summary>Why a new long task cannot start now, or null.</summary>
     public string? BusyReason()
     {
         if (Volatile.Read(ref _starting) == 1) return StartingMessage;
-        if (_host.Long.Current is not { IsRunning: true } c) return null;
-        return $"llmfit is busy with a {Word(c.Kind)}. Wait for it to finish, or stop it, before starting another.";
+        if (_host.Long.BusyKind is not { } kind) return null;
+        return $"llmfit is busy with a {Word(kind)}. Wait for it to finish, or stop it, before starting another.";
     }
 
     // ---------------- hf-search ----------------
 
     /// <summary>Runs <c>hf-search</c>. With no network (Windows' own state) it does not run llmfit, because llmfit
     /// prints the same "No GGUF models found" line offline as for a search with no hits. The last search wins.</summary>
-    public async Task SearchAsync(string query, int? limit, CancellationToken ct = default)
+    public Task SearchAsync(string query, int? limit, CancellationToken ct = default) =>
+        SearchAsync(query, limit is { } v && v >= 0 ? (ulong?)v : null, ct);
+
+    /// <summary>Runs <c>hf-search</c> with a full <c>usize</c> limit (null leaves llmfit's default of 10).</summary>
+    public async Task SearchAsync(string query, ulong? limit, CancellationToken ct = default)
     {
         query = query.Trim();
         if (query.Length == 0) return;
+        int? limitInt = limit is { } lv && lv <= int.MaxValue ? (int)lv : null;
+        string? limitText = limit?.ToString(CultureInfo.InvariantCulture);
         CancellationTokenSource? cts = null;
         var offline = !_network.IsAvailable;
         lock (_gate)
@@ -100,12 +135,12 @@ public sealed class GetModelsSession
             if (offline)
             {
                 _search = null;
-                _state = _state with { Search = new SearchState { Phase = SearchPhase.NoNetwork, Query = query, Limit = limit } };
+                _state = _state with { Search = new SearchState { Phase = SearchPhase.NoNetwork, Query = query, Limit = limitInt, LimitText = limitText } };
             }
             else
             {
                 cts = _search = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                _state = _state with { Search = new SearchState { Phase = SearchPhase.Searching, Query = query, Limit = limit } };
+                _state = _state with { Search = new SearchState { Phase = SearchPhase.Searching, Query = query, Limit = limitInt, LimitText = limitText } };
             }
         }
         RaiseChanged();
@@ -124,7 +159,7 @@ public sealed class GetModelsSession
                     if (cts!.IsCancellationRequested)
                     {
                         _search = null;
-                        _state = _state with { Search = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limit } };
+                        _state = _state with { Search = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limitInt, LimitText = limitText } };
                         cancelledBeforeStart = true;
                         waitFor = null;
                     }
@@ -148,14 +183,39 @@ public sealed class GetModelsSession
                 catch (OperationCanceledException) { }
             }
 
-            var r = await _host.Client.HfSearchAsync(query, limit, ct: cts!.Token).ConfigureAwait(false);
+            LlmFitResult<HfSearchResult> r;
+            if (limit is { } bigLimit && bigLimit > int.MaxValue)
+            {
+                var inv = CliNumber.WithFlag(LlmFitCommands.HfSearch(query, null), "--limit", limitText);
+                var hold = _host.Long.TryHold(LlmFitCommandKind.HfSearch, out var why);
+                if (hold is null)
+                {
+                    r = new LlmFitResult<HfSearchResult>
+                    {
+                        Status = LlmFitStatus.StartFailed,
+                        Message = why ?? LlmFitMessages.Busy("another task"),
+                        ErrorKind = "busy",
+                        Arguments = inv.ToArgumentList(),
+                    };
+                }
+                else
+                {
+                    using (hold)
+                        r = await _host.Runner.RunAsync(inv, LlmFitParsers.HfSearch, cts!.Token).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                r = await _host.Client.HfSearchAsync(query, limitInt, ct: cts!.Token).ConfigureAwait(false);
+            }
+
             SearchState next;
-            if (r.Status == LlmFitStatus.Cancelled) next = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limit };
+            if (r.Status == LlmFitStatus.Cancelled) next = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limitInt, LimitText = limitText };
             else if (r is { IsOk: true, Value: { } v })
                 next = v.NoResults
-                    ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limit, Message = v.NoResultsMessage ?? HfSearchResult.NoResultsLine }
-                    : new SearchState { Phase = SearchPhase.Results, Query = query, Limit = limit, Rows = v.Rows };
-            else next = new SearchState { Phase = SearchPhase.Failed, Query = query, Limit = limit, Message = r.Message };
+                    ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limitInt, LimitText = limitText, Message = v.NoResultsMessage ?? HfSearchResult.NoResultsLine }
+                    : new SearchState { Phase = SearchPhase.Results, Query = query, Limit = limitInt, LimitText = limitText, Rows = v.Rows };
+            else next = new SearchState { Phase = SearchPhase.Failed, Query = query, Limit = limitInt, LimitText = limitText, Message = r.Message };
 
             var published = false;
             lock (_gate)
@@ -194,48 +254,113 @@ public sealed class GetModelsSession
     public async Task<LongStart> ListFilesAsync(string repo, CancellationToken ct = default)
     {
         repo = repo.Trim();
-        if (repo.Length == 0) return Refused("Type a repository first.");
-        if (!_network.IsAvailable) return Refused(NoNetwork);
-        if (!BeginStart()) return Refused(BusyReason());
+        if (repo.Length == 0) return RefuseDownload("Type a repository first.");
+        if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
+        if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
+        if (!BeginStart()) return RefuseDownload(BusyReason());
+        var op = new object();
+        var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
             var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = repo, List = true }), ModelsDir);
-            Update(s => s with { Files = new FileListState { Phase = TaskPhase.Running, Repo = repo } });
-            var start = await _host.Long.TryStartAsync(inv, OnFilesEvent, ct).ConfigureAwait(false);
-            if (start.Started) lock (_gate) _files = start.Command;
-            else Update(s => s with { Files = new FileListState { Phase = TaskPhase.Idle, Repo = repo } });
+            lock (_gate)
+            {
+                _filesOp = op;
+                _filesStartCts = startCts;
+                _state = _state with { Files = new FileListState { Phase = TaskPhase.Running, Repo = repo }, DownloadNotice = null };
+            }
+            RaiseChanged();
+            LongStart start;
+            try
+            {
+                start = await _host.Long.TryStartAsync(inv, e => OnFilesEvent(op, e), startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_filesStartCts, startCts)) _filesStartCts = null;
+                    if (ReferenceEquals(_filesOp, op))
+                    {
+                        _filesOp = null;
+                        _state = _state with { Files = new FileListState { Phase = TaskPhase.Cancelled, Repo = repo, Message = "Stopped." } };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+                return Refused(LlmFitMessages.Cancelled);
+            }
+            if (start.Started)
+            {
+                bool cancelNow;
+                lock (_gate)
+                {
+                    _files = start.Command;
+                    cancelNow = startCts.IsCancellationRequested;
+                    if (ReferenceEquals(_filesStartCts, startCts)) _filesStartCts = null;
+                }
+                if (cancelNow) start.Command!.Cancel();
+            }
+            else
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_filesStartCts, startCts)) _filesStartCts = null;
+                    if (ReferenceEquals(_filesOp, op))
+                    {
+                        _filesOp = null;
+                        _state = _state with { Files = new FileListState { Phase = TaskPhase.Idle, Repo = repo }, DownloadNotice = start.Reason };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+            }
             return start;
         }
-        finally { EndStart(); }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_filesStartCts, startCts)) _filesStartCts = null;
+            startCts.Dispose();
+            EndStart();
+        }
     }
 
-    private void OnFilesEvent(LongCommandEvent e)
+    private void OnFilesEvent(object op, LongCommandEvent e)
     {
         if (e is not EndedEvent { Outcome: var o }) return;
-        Update(s =>
+        var updated = false;
+        lock (_gate)
         {
-            var f = s.Files;
+            if (!ReferenceEquals(_filesOp, op)) return;
+            var f = _state.Files;
+            FileListState next;
             switch (o.State)
             {
                 case LongCommandState.Cancelled:
-                    return s with { Files = f with { Phase = TaskPhase.Cancelled, Message = "Stopped." } };
+                    next = f with { Phase = TaskPhase.Cancelled, Message = "Stopped." };
+                    break;
                 case LongCommandState.Failed:
-                    return s with { Files = f with { Phase = TaskPhase.Failed, Message = o.Message, ErrorLines = ErrorLinesOf(o) } };
+                    next = f with { Phase = TaskPhase.Failed, Message = o.Message, ErrorLines = ErrorLinesOf(o) };
+                    break;
                 default:
                     try
                     {
-                        var (_, rows) = GgufFileList.Parse(o.StdoutLines);
-                        return s with { Files = f with { Phase = TaskPhase.Done, Rows = rows } };
+                        var (resolvedRepo, rows) = GgufFileList.Parse(o.StdoutLines);
+                        var repo = string.IsNullOrWhiteSpace(resolvedRepo) ? f.Repo : resolvedRepo;
+                        next = f with { Phase = TaskPhase.Done, Repo = repo, Rows = rows };
                     }
                     catch (LlmFitFormatException ex)
                     {
-                        return s with
-                        {
-                            Files = f with { Phase = TaskPhase.Failed, Message = LlmFitMessages.BadOutput(ex.Message), ErrorLines = TrimBlank(o.StdoutLines) },
-                        };
+                        next = f with { Phase = TaskPhase.Failed, Message = LlmFitMessages.BadOutput(ex.Message), ErrorLines = TrimBlank(o.StdoutLines) };
                     }
+                    break;
             }
-        });
+            _state = _state with { Files = next };
+            updated = true;
+        }
+        if (updated) RaiseChanged();
     }
 
     // ---------------- download ----------------
@@ -245,9 +370,12 @@ public sealed class GetModelsSession
     public async Task<LongStart> StartDownloadAsync(DownloadRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) return Refused("Type a model or repository first.");
-        if (!_network.IsAvailable) return Refused(NoNetwork);
-        if (!BeginStart()) return Refused(BusyReason());
+        if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
+        if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
+        if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
+        if (!BeginStart()) return RefuseDownload(BusyReason());
+        var op = new object();
+        var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
             var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
@@ -261,44 +389,111 @@ public sealed class GetModelsSession
                 Budget = r.Budget?.ToString(CultureInfo.InvariantCulture),
                 OutputDir = dir,
             };
-            Update(s => s with { Download = running });
-            var start = await _host.Long.TryStartAsync(inv, OnDownloadEvent, ct).ConfigureAwait(false);
-            if (start.Started) lock (_gate) _download = start.Command;
-            else Update(s => s with { Download = running with { Phase = TaskPhase.Idle } });
+            lock (_gate)
+            {
+                _downloadOp = op;
+                _downloadStartCts = startCts;
+                _state = _state with { Download = running, DownloadNotice = null };
+            }
+            RaiseChanged();
+            LongStart start;
+            try
+            {
+                start = await _host.Long.TryStartAsync(inv, e => OnDownloadEvent(op, e), startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
+                    if (ReferenceEquals(_downloadOp, op))
+                    {
+                        _downloadOp = null;
+                        _state = _state with { Download = running with { Phase = TaskPhase.Cancelled, Message = "Download stopped." } };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+                return Refused(LlmFitMessages.Cancelled);
+            }
+            if (start.Started)
+            {
+                bool cancelNow;
+                lock (_gate)
+                {
+                    _download = start.Command;
+                    cancelNow = startCts.IsCancellationRequested;
+                    if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
+                }
+                if (cancelNow) start.Command!.Cancel();
+            }
+            else
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
+                    if (ReferenceEquals(_downloadOp, op))
+                    {
+                        _downloadOp = null;
+                        _state = _state with { Download = running with { Phase = TaskPhase.Idle }, DownloadNotice = start.Reason };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+            }
             return start;
         }
-        finally { EndStart(); }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
+            startCts.Dispose();
+            EndStart();
+        }
     }
 
-    /// <summary>Cancels the download or the file list: kills llmfit's process tree.</summary>
+    /// <summary>Cancels the download or the file list (including during the version check): kills llmfit's process tree.</summary>
     public void CancelDownload()
     {
         LongCommand? d, f;
-        lock (_gate) { d = _download; f = _files; }
+        lock (_gate)
+        {
+            _downloadStartCts?.Cancel();
+            _filesStartCts?.Cancel();
+            d = _download;
+            f = _files;
+        }
         if (d is { IsRunning: true }) d.Cancel();
         if (f is { IsRunning: true }) f.Cancel();
     }
 
-    private void OnDownloadEvent(LongCommandEvent e)
+    private void OnDownloadEvent(object op, LongCommandEvent e)
     {
-        switch (e)
+        var updated = false;
+        lock (_gate)
         {
-            case ProgressEvent { Progress: var p }:
-                Update(s => s with { Download = s.Download with { PercentText = p.PercentText, Percent = p.Percent, Status = p.Status } });
-                break;
-            case OutputLineEvent { FromStderr: false, Text: var t } when !DownloadText.IsProgressLine(t):
-                Update(s =>
-                {
-                    var log = Append(s.Download.Log, t);
+            if (!ReferenceEquals(_downloadOp, op)) return;
+            switch (e)
+            {
+                case ProgressEvent { Progress: var p }:
+                    _state = _state with { Download = _state.Download with { PercentText = p.PercentText, Percent = p.Percent, Status = p.Status } };
+                    updated = true;
+                    break;
+                case OutputLineEvent { FromStderr: false, Text: var t } when !DownloadText.IsProgressLine(t):
+                    var log = Append(_state.Download.Log, t);
                     var chosen = t.TrimStart().StartsWith("Using first result: ", StringComparison.Ordinal)
-                        ? DownloadText.ChosenRepo([t]) : s.Download.ChosenRepo;
-                    return s with { Download = s.Download with { Log = log, ChosenRepo = chosen } };
-                });
-                break;
-            case EndedEvent { Outcome: var o }:
-                Update(s => s with { Download = Finish(s.Download, o) });
-                break;
+                        ? DownloadText.ChosenRepo([t]) : _state.Download.ChosenRepo;
+                    _state = _state with { Download = _state.Download with { Log = log, ChosenRepo = chosen } };
+                    updated = true;
+                    break;
+                case EndedEvent { Outcome: var o }:
+                    _state = _state with { Download = Finish(_state.Download, o) };
+                    updated = true;
+                    break;
+            }
         }
+        if (updated) RaiseChanged();
     }
 
     private static DownloadState Finish(DownloadState d, LongCommandOutcome o)
@@ -310,19 +505,33 @@ public sealed class GetModelsSession
                 return d with
                 {
                     Phase = TaskPhase.Cancelled,
-                    Message = "Download stopped. llmfit keeps its unfinished .part file in the models folder.",
+                    Message = "Download stopped.",
+                    ErrorLines = errors,
                 };
             case LongCommandState.Failed:
                 return d with { Phase = TaskPhase.Failed, Message = o.Message, ErrorLines = errors };
             default:
-                if (o.SavedTo is null)
+                var saved = DownloadText.ParseSaved(o.StdoutLines);
+                if (saved is null && o.SavedTo is null)
                     return d with
                     {
                         Phase = TaskPhase.Failed,
                         Message = LlmFitMessages.BadOutput("llmfit ended without its \"Saved to\" line"),
                         ErrorLines = errors,
                     };
-                return d with { Phase = TaskPhase.Done, SavedTo = o.SavedTo, ErrorLines = errors };
+                var savedTo = saved?.SavedTo ?? o.SavedTo!;
+                var savedLine = saved?.SavedLine ?? ("Saved to: " + savedTo);
+                var isSharded = saved?.IsSharded ?? false;
+                var runTarget = saved is not null ? saved.RunTarget : (!Directory.Exists(savedTo) ? savedTo : null);
+                return d with
+                {
+                    Phase = TaskPhase.Done,
+                    SavedTo = savedTo,
+                    SavedLine = savedLine,
+                    IsSharded = isSharded,
+                    RunTarget = runTarget,
+                    ErrorLines = errors,
+                };
         }
     }
 
@@ -333,86 +542,344 @@ public sealed class GetModelsSession
     public async Task<LongStart> StartServerAsync(RunRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) return Refused("Type a model file name or path first.");
-        if (!BeginStart()) return Refused(BusyReason());
+        if (model.Length == 0) return RefuseServer("Type a model file name or path first.");
+        if (_host.Long.BusyKind is { } busyKind) return RefuseServer(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
+        if (!BeginStart()) return RefuseServer(BusyReason());
+        var op = new object();
+        var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var inv = WithModelsDir(LlmFitCommands.Run(new RunOptions
+            var inv = r.ToInvocation(server: true, ModelsDir);
+            lock (_gate)
             {
-                Model = model, Server = true, Port = r.Port, Ngl = r.Ngl, CtxSize = r.CtxSize,
-            }), ModelsDir);
-            Update(s => s with { Server = new ServerState { Phase = ServerPhase.Starting, Model = model } });
-            var start = await _host.Long.TryStartAsync(inv, OnServerEvent, ct).ConfigureAwait(false);
-            if (start.Started) lock (_gate) _server = start.Command;
-            else Update(s => s with { Server = new ServerState { Model = model } });
+                _serverOp = op;
+                _serverStartCts = startCts;
+                _state = _state with { Server = new ServerState { Phase = ServerPhase.Starting, Model = model }, ServerNotice = null };
+            }
+            RaiseChanged();
+            LongStart start;
+            try
+            {
+                start = await _host.Long.TryStartAsync(inv, e => OnServerEvent(op, e), startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+                    if (ReferenceEquals(_serverOp, op))
+                    {
+                        _serverOp = null;
+                        _state = _state with
+                        {
+                            Server = new ServerState
+                            {
+                                Phase = ServerPhase.Stopped,
+                                Model = model,
+                                Message = "Stopped before llama-server started.",
+                            },
+                        };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+                return Refused(LlmFitMessages.Cancelled);
+            }
+            if (start.Started)
+            {
+                bool cancelNow;
+                lock (_gate)
+                {
+                    _server = start.Command;
+                    cancelNow = startCts.IsCancellationRequested;
+                    if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+                }
+                if (cancelNow) start.Command!.Cancel();
+            }
+            else
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+                    if (ReferenceEquals(_serverOp, op))
+                    {
+                        _serverOp = null;
+                        _state = _state with { Server = new ServerState { Model = model }, ServerNotice = start.Reason };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+            }
             return start;
         }
-        finally { EndStart(); }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+            startCts.Dispose();
+            EndStart();
+        }
     }
 
-    /// <summary>Stops the server: kills llmfit and llama-server.</summary>
+    /// <summary>Stops the server (including during the version check): kills llmfit and llama-server.</summary>
     public void StopServer()
     {
         LongCommand? c;
-        lock (_gate) c = _server;
+        lock (_gate)
+        {
+            _serverStartCts?.Cancel();
+            c = _server;
+        }
         if (c is { IsRunning: true }) c.Stop();
     }
 
-    private void OnServerEvent(LongCommandEvent e)
+    private void OnServerEvent(object op, LongCommandEvent e)
     {
-        switch (e)
+        var updated = false;
+        lock (_gate)
         {
-            case RunStartedEvent { Info: var i }:
-                Update(s => s with
-                {
-                    Server = s.Server with
+            if (!ReferenceEquals(_serverOp, op)) return;
+            switch (e)
+            {
+                case RunStartedEvent { Info: var i }:
+                    var listening = !string.IsNullOrWhiteSpace(i.ListeningLine);
+                    _state = _state with
                     {
-                        Phase = s.Server.Phase == ServerPhase.Starting ? ServerPhase.Running : s.Server.Phase,
-                        Port = i.Port,
-                        StartLine = i.StartLine,
-                        ListeningLine = i.ListeningLine,
-                    },
-                });
-                break;
-            case OutputLineEvent { Text: var t }:
-                Update(s => s with { Server = s.Server with { Log = Append(s.Server.Log, t) } });
-                break;
-            case EndedEvent { Outcome: var o }:
-                Update(s => s with
-                {
-                    Server = s.Server with
+                        Server = _state.Server with
+                        {
+                            Phase = listening && _state.Server.Phase == ServerPhase.Starting ? ServerPhase.Running : _state.Server.Phase,
+                            Port = i.Port ?? _state.Server.Port,
+                            StartLine = i.StartLine ?? _state.Server.StartLine,
+                            ListeningLine = i.ListeningLine ?? _state.Server.ListeningLine,
+                        },
+                    };
+                    updated = true;
+                    break;
+                case OutputLineEvent { Text: var t }:
+                    _state = _state with { Server = _state.Server with { Log = Append(_state.Server.Log, t) } };
+                    updated = true;
+                    break;
+                case EndedEvent { Outcome: var o }:
+                    _state = _state with
                     {
-                        Phase = o.State switch
+                        Server = _state.Server with
                         {
-                            LongCommandState.Cancelled => ServerPhase.Stopped,
-                            LongCommandState.Failed => ServerPhase.Failed,
-                            _ => ServerPhase.Ended,
+                            Phase = o.State switch
+                            {
+                                LongCommandState.Cancelled => ServerPhase.Stopped,
+                                LongCommandState.Failed => ServerPhase.Failed,
+                                _ => ServerPhase.Ended,
+                            },
+                            Message = o.State switch
+                            {
+                                LongCommandState.Cancelled => "Stopped. llmfit and llama-server were ended.",
+                                LongCommandState.Failed => o.Message,
+                                _ => "llama-server ended by itself (exit code 0).",
+                            },
+                            ErrorLines = o.State == LongCommandState.Failed ? ErrorLinesOf(o) : [],
+                            ExitCode = o.ExitCode,
                         },
-                        Message = o.State switch
-                        {
-                            LongCommandState.Cancelled => "Stopped. llmfit and llama-server were ended.",
-                            LongCommandState.Failed => o.Message,
-                            _ => "llama-server ended by itself (exit code 0).",
-                        },
-                        ErrorLines = o.State == LongCommandState.Failed ? ErrorLinesOf(o) : [],
-                        ExitCode = o.ExitCode,
-                    },
-                });
-                break;
+                    };
+                    updated = true;
+                    break;
+            }
         }
+        if (updated) RaiseChanged();
     }
 
     // ---------------- chat in a terminal ----------------
 
-    /// <summary>Opens a new console window running <c>llmfit run &lt;model&gt;</c> (llmfit's own chat). The app
-    /// does not capture it and it does not take the long-task slot.</summary>
-    public bool OpenChat(RunRequest r, out string? reason)
+    /// <summary>Opens a contained console window running <c>llmfit run &lt;model&gt;</c> (llmfit's own chat), backed
+    /// by the shared version gate, the one-long-task slot, and a kill-on-close Job Object with a Stop handle.</summary>
+    public async Task<ChatStart> OpenChatAsync(RunRequest r, CancellationToken ct = default)
     {
-        var start = ChatTerminal.Build(_host.ExePath, _host.Defaults, r, ModelsDir, out reason);
-        var ok = start is not null && _terminal.TryOpen(start, out reason);
-        var msg = ok ? "A terminal window opened with llmfit's chat. Close that window to end the chat." : reason;
-        Update(s => s with { Chat = new ChatState { Model = r.Model.Trim(), Opened = ok, Message = msg } });
-        return ok;
+        var model = r.Model.Trim();
+        if (model.Length == 0) return RefuseChat(model, "Type a model file name or path first.");
+        if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
+        if (!BeginStart()) return RefuseChat(model, BusyReason());
+        var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            lock (_gate)
+            {
+                _chatStartCts = startCts;
+                _state = _state with
+                {
+                    Chat = new ChatState { Model = model, Opened = false, Running = true, Message = "Starting terminal chat..." },
+                    ServerNotice = null,
+                };
+            }
+            RaiseChanged();
+
+            EngineStatus status;
+            try
+            {
+                status = await _host.CheckEngineAsync(startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                FinishChatCancelled(model, startCts);
+                return new ChatStart(false, LlmFitMessages.Cancelled);
+            }
+            if (!status.IsReady)
+            {
+                FinishChatRefused(model, status.Message, startCts);
+                return new ChatStart(false, status.Message);
+            }
+
+            var startInfo = ChatTerminal.Build(status.ExePath, _host.Defaults, r, ModelsDir, out var buildWhy);
+            if (startInfo is null)
+            {
+                var why = buildWhy ?? "Chat could not start.";
+                FinishChatRefused(model, why, startCts);
+                return new ChatStart(false, why);
+            }
+
+            if (startCts.IsCancellationRequested)
+            {
+                FinishChatCancelled(model, startCts);
+                return new ChatStart(false, LlmFitMessages.Cancelled);
+            }
+
+            var hold = _host.Long.TryHold(LlmFitCommandKind.Run, StopChat, out var busyWhy);
+            if (hold is null)
+            {
+                var why = busyWhy ?? LlmFitMessages.Busy("another task");
+                FinishChatRefused(model, why, startCts);
+                return new ChatStart(false, why);
+            }
+
+            var term = _terminal.TryOpen(startInfo, out var openWhy);
+            if (term is null)
+            {
+                hold.Dispose();
+                var why = openWhy ?? "Windows did not open the terminal window.";
+                FinishChatRefused(model, why, startCts);
+                return new ChatStart(false, why);
+            }
+
+            bool cancelNow;
+            lock (_gate)
+            {
+                _chatSession = term;
+                _chatHold = hold;
+                cancelNow = startCts.IsCancellationRequested;
+                if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
+                if (!cancelNow)
+                {
+                    _state = _state with
+                    {
+                        Chat = new ChatState
+                        {
+                            Model = model,
+                            Opened = true,
+                            Running = true,
+                            Message = "A terminal window opened with llmfit's chat. Close that window or press Stop chat to end it.",
+                        },
+                    };
+                }
+            }
+            _ = WatchChatAsync(term, hold, model);
+            if (cancelNow)
+            {
+                StopChat();
+                return new ChatStart(false, LlmFitMessages.Cancelled);
+            }
+            RaiseChanged();
+            return new ChatStart(true, null);
+        }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
+            startCts.Dispose();
+            EndStart();
+        }
+    }
+
+    /// <summary>Stops the running interactive terminal chat (or cancels it during the version check).</summary>
+    public void StopChat()
+    {
+        ITerminalSession? session;
+        lock (_gate)
+        {
+            _chatStartCts?.Cancel();
+            session = _chatSession;
+        }
+        session?.Stop();
+    }
+
+    private async Task WatchChatAsync(ITerminalSession term, IDisposable hold, string model)
+    {
+        try
+        {
+            await term.Exited.ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        finally
+        {
+            var updated = false;
+            lock (_gate)
+            {
+                if (ReferenceEquals(_chatSession, term))
+                {
+                    _chatSession = null;
+                    _chatHold = null;
+                    _state = _state with
+                    {
+                        Chat = new ChatState
+                        {
+                            Model = model,
+                            Opened = _state.Chat.Opened,
+                            Running = false,
+                            Message = "Terminal chat ended.",
+                        },
+                    };
+                    updated = true;
+                }
+            }
+            hold.Dispose();
+            term.Dispose();
+            if (updated) RaiseChanged();
+        }
+    }
+
+    private ChatStart RefuseChat(string model, string? reason)
+    {
+        var why = reason ?? "Chat did not start.";
+        Update(s => s with
+        {
+            Chat = s.Chat.Running ? s.Chat : new ChatState { Model = model, Opened = false, Running = false, Message = why },
+            ServerNotice = why,
+        });
+        return new ChatStart(false, why);
+    }
+
+    private void FinishChatRefused(string model, string reason, CancellationTokenSource startCts)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
+            _state = _state with
+            {
+                Chat = new ChatState { Model = model, Opened = false, Running = false, Message = reason },
+                ServerNotice = reason,
+            };
+        }
+        RaiseChanged();
+    }
+
+    private void FinishChatCancelled(string model, CancellationTokenSource startCts)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
+            _state = _state with
+            {
+                Chat = new ChatState { Model = model, Opened = false, Running = false, Message = "Terminal chat stopped." },
+            };
+        }
+        RaiseChanged();
     }
 
     // ---------------- helpers ----------------
@@ -437,6 +904,20 @@ public sealed class GetModelsSession
     }
 
     private static LongStart Refused(string? reason) => new(false, null, reason ?? "llmfit did not start.");
+
+    private LongStart RefuseDownload(string? reason)
+    {
+        var why = reason ?? "llmfit did not start.";
+        Update(s => s with { DownloadNotice = why });
+        return new LongStart(false, null, why);
+    }
+
+    private LongStart RefuseServer(string? reason)
+    {
+        var why = reason ?? "llmfit did not start.";
+        Update(s => s with { ServerNotice = why });
+        return new LongStart(false, null, why);
+    }
 
     /// <summary>The invocation with <c>LLMFIT_MODELS_DIR</c> set for this call only, when a folder is given.</summary>
     public static LlmFitInvocation WithModelsDir(LlmFitInvocation inv, string? modelsDir) =>
@@ -484,6 +965,7 @@ public sealed class GetModelsSession
         LlmFitCommandKind.Run => "running model",
         LlmFitCommandKind.Bench => "benchmark",
         LlmFitCommandKind.Update => "catalogue update",
+        LlmFitCommandKind.HfSearch => "HuggingFace search",
         _ => k.ToString().ToLowerInvariant(),
     };
 

@@ -13,16 +13,30 @@ internal sealed class TestNetwork(bool up = true) : INetworkStatus
     public bool IsAvailable { get; set; } = up;
 }
 
-/// <summary>Records what "Chat in a terminal" would start, and starts nothing.</summary>
+/// <summary>A fake terminal session the test controls.</summary>
+internal sealed class FakeTerminalSession : ITerminalSession
+{
+    private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public bool Stopped { get; private set; }
+    public Task Exited => _exited.Task;
+    public void Stop() { Stopped = true; _exited.TrySetResult(); }
+    public void Complete() => _exited.TrySetResult();
+    public void Dispose() => _exited.TrySetResult();
+}
+
+/// <summary>Records what "Chat in a terminal" would start, and returns a controllable fake session.</summary>
 internal sealed class RecordingTerminal : ITerminalLauncher
 {
     public List<ProcessStartInfo> Opened { get; } = [];
+    public List<FakeTerminalSession> Sessions { get; } = [];
 
-    public bool TryOpen(ProcessStartInfo start, out string? reason)
+    public ITerminalSession? TryOpen(ProcessStartInfo start, out string? reason)
     {
         Opened.Add(start);
+        var session = new FakeTerminalSession();
+        Sessions.Add(session);
         reason = null;
-        return true;
+        return session;
     }
 }
 
@@ -335,7 +349,9 @@ public sealed class GetModelsSessionTests
             session.CancelDownload();
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Cancelled, session.State.Download.Phase);
-            Assert.Contains(".part", session.State.Download.Message);
+            Assert.Equal("Download stopped.", session.State.Download.Message);
+            Assert.DoesNotContain(".part", session.State.Download.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.NotEmpty(session.State.Download.Log);
             foreach (var pid in fake.LoggedPids("PID").Concat(fake.LoggedPids("CHILD")))
                 Assert.True(FakeEngine.WaitGone(pid, TimeSpan.FromSeconds(5)), $"process {pid} was left running");
             Assert.False(host.Long.IsRunning);
@@ -364,6 +380,46 @@ public sealed class GetModelsSessionTests
             Assert.Contains("ARGS --no-dashboard|download|--quant=Q4_K_M|--budget=6.5|--output-dir=D:\\out|--json|--|" + Repo, text);
             Assert.Contains("ENV LLMFIT_MODELS_DIR=D:\\m", text);
             Assert.Equal(TaskPhase.Done, session.State.Download.Phase);
+        }
+    }
+
+    [Fact]
+    public async Task Download_ShardedModel_PreservesSaveLine_AndUsesPrimaryShardForRun()
+    {
+        var shardedOut =
+            "  Saved 3 shards to: D:\\models\n" +
+            "    qwen-00001-of-00003.gguf\n" +
+            "    qwen-00002-of-00003.gguf\n" +
+            "    qwen-00003-of-00003.gguf\n";
+        using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { @out = shardedOut } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            var d = session.State.Download;
+            Assert.Equal(TaskPhase.Done, d.Phase);
+            Assert.True(d.IsSharded);
+            Assert.Equal("Saved 3 shards to: D:\\models", d.SavedLine);
+            Assert.Equal(@"D:\models", d.SavedTo);
+            Assert.Equal(@"D:\models\qwen-00001-of-00003.gguf", d.RunTarget);
+        }
+    }
+
+    [Fact]
+    public async Task Download_ShardedModelWithoutShardList_DoesNotUseDirAsRunTarget()
+    {
+        using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { @out = "  Saved 2 shards to: D:\\models\n" } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            var d = session.State.Download;
+            Assert.Equal(TaskPhase.Done, d.Phase);
+            Assert.True(d.IsSharded);
+            Assert.Equal("Saved 2 shards to: D:\\models", d.SavedLine);
+            Assert.Null(d.RunTarget);
         }
     }
 
@@ -450,6 +506,21 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
+    public async Task FileList_CarriesResolvedRepoInsteadOfQuery()
+    {
+        using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { @out = ListText } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.ListFilesAsync("qwen2.5"));
+            await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
+            Assert.Equal(TaskPhase.Done, session.State.Files.Phase);
+            Assert.Equal(Repo, session.State.Files.Repo);
+            Assert.Equal(2, session.State.Files.Rows.Count);
+        }
+    }
+
+    [Fact]
     public async Task FileList_RepoWithoutGguf_ShowsLlmfitsText()
     {
         using var fake = new FakeEngine().Fixtures().Case("download/network-error");
@@ -466,27 +537,28 @@ public sealed class GetModelsSessionTests
     // ---------------- run --server ----------------
 
     [Fact]
-    public async Task Server_StartAndStop_ShowsWhereItRuns_AndLeavesNoProcess()
+    public async Task Server_StartAndStop_StaysStartingUntilListening_AndLeavesNoProcess()
     {
         using var fake = new FakeEngine().Fixtures().Case("run/server-running").HangAfter().SpawnChild().Log();
         var (session, host, _, _) = Make(fake);
         using (host)
         {
             await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 8080 }));
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running && fake.LoggedPids("CHILD").Count > 0);
+            await Wait.UntilAsync(() => session.State.Server.StartLine is not null && fake.LoggedPids("CHILD").Count > 0);
             var s = session.State.Server;
+            Assert.Equal(ServerPhase.Starting, s.Phase);
             Assert.Equal("8080", s.Port);
             Assert.Equal(@"Starting llama-server on port 8080 with C:\Users\user\AppData\Local\llmfit\models\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf...", s.StartLine);
             Assert.True(session.State.ServerRunning);
             Assert.NotNull(session.State.Busy);
 
-            // While the server runs, every other long task is refused with a reason.
+            // While the server starts or runs, every other long task is refused with a reason.
             var busy = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
             Assert.False(busy.Started);
             Assert.Contains("Another long task", busy.Reason);
 
             session.StopServer();
-            await Wait.UntilAsync(() => session.State.Server.Phase != ServerPhase.Running);
+            await Wait.UntilAsync(() => session.State.Server.Phase != ServerPhase.Starting);
             Assert.Equal(ServerPhase.Stopped, session.State.Server.Phase);
             foreach (var pid in fake.LoggedPids("PID").Concat(fake.LoggedPids("CHILD")))
                 Assert.True(FakeEngine.WaitGone(pid, TimeSpan.FromSeconds(5)), $"process {pid} was left running");
@@ -495,13 +567,14 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public async Task Server_ListeningLine_IsShownAsLlamaServerPrintedIt()
+    public async Task Server_ListeningLine_TransitionsFromStartingToRunning()
     {
         using var fake = new FakeEngine().Scenario(new
         {
             steps = new object[]
             {
                 new { @out = "Starting llama-server on port 8081 with C:\\m\\a.gguf...\n" },
+                new { sleep_ms = 250 },
                 new { err = "main: server is listening on http://127.0.0.1:8081 - starting the main loop\n" },
                 new { hang = true },
             },
@@ -511,11 +584,39 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
-            await Wait.UntilAsync(() => session.State.Server.ListeningLine is not null);
+            await Wait.UntilAsync(() => session.State.Server.StartLine is not null);
+            Assert.Equal(ServerPhase.Starting, session.State.Server.Phase);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running);
             Assert.Equal("main: server is listening on http://127.0.0.1:8081 - starting the main loop", session.State.Server.ListeningLine);
             Assert.Equal("8081", session.State.Server.Port);
             session.StopServer();
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Stopped);
+        }
+    }
+
+    [Fact]
+    public async Task Server_EarlyExitAfterStartLine_NeverShowsRunning_AndKeepsFailureOutput()
+    {
+        using var fake = new FakeEngine().Scenario(new
+        {
+            steps = new object[]
+            {
+                new { @out = "Starting llama-server on port 8080 with C:\\m\\a.gguf...\n" },
+                new { err = "srv: failed to bind port 8080: address already in use\n" },
+            },
+            exit = 1,
+        });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            var sawRunning = false;
+            session.Changed += () => { if (session.State.Server.Phase == ServerPhase.Running) sawRunning = true; };
+            await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8080 }));
+            await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
+            Assert.False(sawRunning);
+            Assert.Equal(ServerPhase.Failed, session.State.Server.Phase);
+            Assert.Contains("srv: failed to bind port 8080: address already in use", session.State.Server.ErrorLines);
+            Assert.NotEmpty(session.State.Server.Log);
         }
     }
 
@@ -542,13 +643,69 @@ public sealed class GetModelsSessionTests
     [Fact]
     public async Task Server_EndingByItself_IsEnded()
     {
-        using var fake = new FakeEngine().Fixtures().Case("run/success");
+        using var fake = new FakeEngine().Scenario(new
+        {
+            steps = new object[]
+            {
+                new { @out = "Starting llama-server on port 8080 with C:\\m\\a.gguf...\n" },
+            },
+            exit = 0,
+        });
         var (session, host, _, _) = Make(fake);
         using (host)
         {
             await Started(session.StartServerAsync(new RunRequest { Model = ModelFile }));
             await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
             Assert.Equal(ServerPhase.Ended, session.State.Server.Phase);
+        }
+    }
+
+    [Fact]
+    public void CliNumber_ValidatesAgainstCliTypesWithoutRoundingOrClamping()
+    {
+        // Blank leaves llmfit's default (null).
+        Assert.True(CliNumber.TryParseUnsigned("", 0, uint.MaxValue, out var emptyU, out _, "runs"));
+        Assert.Null(emptyU);
+        Assert.True(CliNumber.TryParseInt32("   ", out var emptyI, out _, "ngl"));
+        Assert.Null(emptyI);
+        Assert.True(CliNumber.TryParseDouble("", out var emptyD, out _, "budget"));
+        Assert.Null(emptyD);
+
+        // Floats are rejected for integer flags instead of rounded.
+        Assert.False(CliNumber.TryParseUnsigned("3.5", 0, uint.MaxValue, out _, out _, "runs"));
+        Assert.False(CliNumber.TryParseInt32("3.5", out _, out _, "ngl"));
+
+        // Zero and large valid CLI values are accepted without GUI-only caps.
+        Assert.True(CliNumber.TryParseUnsigned("0", 0, uint.MaxValue, out var zeroCtx, out _, "ctx"));
+        Assert.Equal(0UL, zeroCtx);
+        Assert.True(CliNumber.TryParseUnsigned("3000000000", 0, uint.MaxValue, out var bigCtx, out _, "ctx"));
+        Assert.Equal(3000000000UL, bigCtx);
+        Assert.True(CliNumber.TryParseUnsigned("250", 0, ulong.MaxValue, out var bigLimit, out _, "limit"));
+        Assert.Equal(250UL, bigLimit);
+        Assert.True(CliNumber.TryParseInt32("2000", out var bigNgl, out _, "ngl"));
+        Assert.Equal(2000, bigNgl);
+        Assert.True(CliNumber.TryParseDouble("8192.5", out var bigBudget, out _, "budget"));
+        Assert.Equal(8192.5, bigBudget);
+
+        // Out-of-range values for u16 / u32 / negative unsigned are rejected.
+        Assert.False(CliNumber.TryParseUnsigned("70000", 0, ushort.MaxValue, out _, out _, "port"));
+        Assert.False(CliNumber.TryParseUnsigned("-1", 0, uint.MaxValue, out _, out _, "runs"));
+        Assert.False(CliNumber.TryParseDouble("NaN", out _, out _, "budget"));
+    }
+
+    [Fact]
+    public async Task Server_PassesZeroCtxSize_AndFullU32Range()
+    {
+        using var fake = new FakeEngine();
+        var log = Path.Combine(fake.Dir, "args.txt");
+        fake.Scenario(new { log, steps = Array.Empty<object>(), exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 0, Ngl = 2000, CtxSizeU32 = 0 }));
+            await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
+            var text = File.ReadAllText(log);
+            Assert.Contains($"ARGS --no-dashboard|run|--server|--port=0|--ngl=2000|--ctx-size=0|--json|--|{ModelFile}", text);
         }
     }
 
@@ -614,18 +771,217 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public async Task Chat_DoesNotTakeTheLongTaskSlot()
+    public async Task Chat_UsesVersionGate_SharedSlot_AndStopsOnStopOrHostDispose()
     {
+        // Obsolete engine is refused by the version gate before opening any terminal.
+        using (var oldFake = new FakeEngine().Version("llmfit 1.1.21"))
+        {
+            var (oldSession, oldHost, _, oldTerm) = Make(oldFake);
+            using (oldHost)
+            {
+                var refused = await oldSession.OpenChatAsync(new RunRequest { Model = ModelFile });
+                Assert.False(refused.Opened);
+                Assert.Contains("1.1.21", refused.Reason);
+                Assert.Empty(oldTerm.Opened);
+            }
+        }
+
         using var fake = new FakeEngine().Fixtures().Case("download/success").LineDelay(1);
         var (session, host, _, term) = Make(fake);
         using (host)
         {
-            Assert.True(session.OpenChat(new RunRequest { Model = ModelFile }, out var why), why);
+            var started = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            Assert.True(started.Opened, started.Reason);
             Assert.Single(term.Opened);
             Assert.True(session.State.Chat.Opened);
-            Assert.False(host.Long.IsRunning);
-            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
+            Assert.True(session.State.ChatRunning);
+            Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
+            Assert.NotNull(session.State.Busy);
+
+            // While chat is open, conflicting tasks and a second chat are refused.
+            var downloadBusy = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.False(downloadBusy.Started);
+            Assert.Contains("Another long task", downloadBusy.Reason);
+            var secondChat = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            Assert.False(secondChat.Opened);
+            Assert.True(session.State.ChatRunning);
+
+            session.StopChat();
+            await Wait.UntilAsync(() => !session.State.ChatRunning && host.Long.BusyKind is null);
+            Assert.True(term.Sessions[0].Stopped);
+            Assert.Null(session.State.Busy);
+
+            // Disposing the host (app close) stops an active chat too.
+            var reopened = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            Assert.True(reopened.Opened, reopened.Reason);
+            Assert.True(session.State.ChatRunning);
+            host.Dispose();
+            await Wait.UntilAsync(() => term.Sessions[1].Stopped);
+            Assert.True(term.Sessions[1].Stopped);
+        }
+    }
+
+    [Fact]
+    public async Task ConsoleTerminalLauncher_ContainsProcessTreeInJob_AndStopEndsChildren()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, spawn_child = true, steps = new object[] { new { hang = true } }, exit = 0 });
+        var psi = ChatTerminal.Build(FakeEngine.Exe, EngineDefaults.None, new RunRequest { Model = ModelFile }, null, out var why);
+        Assert.NotNull(psi);
+        Assert.Null(why);
+        ConsoleTerminalLauncher.HideWindowForTests = true;
+        try
+        {
+            var launcher = new ConsoleTerminalLauncher();
+            using var session = launcher.TryOpen(psi!, out var openWhy);
+            Assert.NotNull(session);
+            Assert.Null(openWhy);
+            await Wait.UntilAsync(() => fake.LoggedPids("CHILD").Count > 0, 15000);
+            session!.Stop();
+            await session.Exited.WaitAsync(TimeSpan.FromSeconds(10));
+            foreach (var pid in fake.LoggedPids("PID").Concat(fake.LoggedPids("CHILD")))
+                Assert.True(FakeEngine.WaitGone(pid, TimeSpan.FromSeconds(5)), $"chat process {pid} was left running");
+        }
+        finally
+        {
+            ConsoleTerminalLauncher.HideWindowForTests = false;
+        }
+    }
+
+    [Fact]
+    public async Task CancelDuringColdVersionCheck_PreventsDownloadListAndServerLaunch()
+    {
+        using var fake = new FakeEngine().VersionDelay(3000);
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            var downloadTask = session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running);
+            session.CancelDownload();
+            var dl = await downloadTask;
+            Assert.False(dl.Started);
+            Assert.Equal(TaskPhase.Cancelled, session.State.Download.Phase);
+
+            var filesTask = session.ListFilesAsync(Repo);
+            await Wait.UntilAsync(() => session.State.Files.Phase == TaskPhase.Running);
+            session.CancelDownload();
+            var fl = await filesTask;
+            Assert.False(fl.Started);
+            Assert.Equal(TaskPhase.Cancelled, session.State.Files.Phase);
+
+            var serverTask = session.StartServerAsync(new RunRequest { Model = ModelFile });
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            session.StopServer();
+            var sv = await serverTask;
+            Assert.False(sv.Started);
+            Assert.Equal(ServerPhase.Stopped, session.State.Server.Phase);
+
+            Assert.DoesNotContain(fake.LogLines(), l => l.Contains("download", StringComparison.Ordinal) || l.Contains("run", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task BusyReason_ReflectsHeldHfSearch_AcrossSessions()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new
+        {
+            steps = new object[]
+            {
+                new { sleep_ms = 800 },
+                new { out_file = Path.Combine(TestPaths.RealFixtures, "hf-search.txt") },
+            },
+            exit = 0,
+        });
+        var (session, host, _, _) = Make(fake);
+        var bench = new LlmFitWindows.Core.ViewState.Benchmark.BenchmarkSession(host);
+        using (host)
+        {
+            var search = session.SearchAsync("qwen", 3);
+            await Wait.UntilAsync(() => host.Long.BusyKind == LlmFitCommandKind.HfSearch);
+            Assert.NotNull(session.State.Busy);
+            Assert.NotNull(bench.State.Busy);
+            Assert.Contains("HuggingFace search", session.State.Busy);
+            await search;
+            Assert.Null(session.State.Busy);
+            Assert.Null(bench.State.Busy);
+        }
+    }
+
+    [Fact]
+    public async Task DelayedEventsFromEarlierDownload_DoNotOverwriteNextDownload()
+    {
+        using var fake = new FakeEngine().Scenario(new
+        {
+            steps = new object[]
+            {
+                new { sleep_ms = 200 },
+                new { @out = "Fetching available files...\n" },
+                new { @out = "  Saved to: D:\\m\\first.gguf\n" },
+            },
+            exit = 0,
+        });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            var barrierEntered = new ManualResetEventSlim(false);
+            var releaseBarrier = new ManualResetEventSlim(false);
+            var firstStart = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.True(firstStart.Started, firstStart.Reason);
+            var firstCmd = firstStart.Command!;
+            // Stall the single-reader delivery loop on an OutputLineEvent BEFORE EndedEvent reaches OnDownloadEvent.
+            firstCmd.Event += e =>
+            {
+                if (e is OutputLineEvent && !barrierEntered.IsSet)
+                {
+                    barrierEntered.Set();
+                    releaseBarrier.Wait(TimeSpan.FromSeconds(10));
+                }
+            };
+            await firstCmd.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(barrierEntered.Wait(TimeSpan.FromSeconds(5)));
+
+            // Slot is free while firstCmd's EndedEvent is still queued behind the barrier; start a second download now.
+            fake.Scenario(new
+            {
+                steps = new object[]
+                {
+                    new { sleep_ms = 400 },
+                    new { @out = "  Saved to: D:\\m\\second.gguf\n" },
+                },
+                exit = 0,
+            });
+            var secondStart = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.True(secondStart.Started, secondStart.Reason);
+            Assert.Equal(TaskPhase.Running, session.State.Download.Phase);
+
+            // Release the delayed EndedEvent from firstCmd; it must NOT overwrite the active second download.
+            releaseBarrier.Set();
+            await Task.Delay(100);
+            Assert.Equal(TaskPhase.Running, session.State.Download.Phase);
+
             await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            Assert.Equal(TaskPhase.Done, session.State.Download.Phase);
+            Assert.Equal(@"D:\m\second.gguf", session.State.Download.SavedTo);
+        }
+    }
+
+    [Fact]
+    public async Task RefusedStart_KeepsNoticeInState()
+    {
+        using var fake = new FakeEngine();
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            session.ModelsDir = @"D:\models";
+            var dl = await session.StartDownloadAsync(new DownloadRequest { Model = "" });
+            Assert.False(dl.Started);
+            Assert.Equal(dl.Reason, session.State.DownloadNotice);
+
+            var sv = await session.StartServerAsync(new RunRequest { Model = "" });
+            Assert.False(sv.Started);
+            Assert.Equal(sv.Reason, session.State.ServerNotice);
         }
     }
 

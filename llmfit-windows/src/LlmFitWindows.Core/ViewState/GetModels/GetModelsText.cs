@@ -43,8 +43,11 @@ public static partial class GgufFileList
     private static partial Regex RowPattern();
 }
 
+/// <summary>What llmfit printed at the end of a download: a single file or a sharded directory.</summary>
+public sealed record DownloadSaveInfo(string SavedLine, string SavedTo, bool IsSharded, string? RunTarget);
+
 /// <summary>Reads llmfit's download text for the lines a page shows apart from the log.</summary>
-public static class DownloadText
+public static partial class DownloadText
 {
     /// <summary>The repo llmfit chose when it searched for the name (main.rs:2789-2795: "Using first result: &lt;repo&gt;").</summary>
     public static string? ChosenRepo(IEnumerable<string> lines) =>
@@ -55,4 +58,62 @@ public static class DownloadText
 
     /// <summary>True for a progress redraw line (the progress bar shows it instead of the log).</summary>
     public static bool IsProgressLine(string line) => LongCommandText.ParseProgress(line) is not null;
+
+    /// <summary>Reads llmfit's <c>Saved to: FILE</c> or <c>Saved N shards to: DIR</c> line (main.rs:2940-2960),
+    /// keeping the exact line and extracting a file or primary shard suitable for <c>llmfit run</c>.</summary>
+    public static DownloadSaveInfo? ParseSaved(IReadOnlyList<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var raw = lines[i];
+            var single = SingleSavedPattern().Match(raw);
+            if (single.Success)
+            {
+                var path = single.Groups[1].Value.Trim();
+                var target = path.Length > 0 && !Directory.Exists(path) ? path : null;
+                return new DownloadSaveInfo(raw.Trim(), path, IsSharded: false, RunTarget: target);
+            }
+            var sharded = ShardedSavedPattern().Match(raw);
+            if (sharded.Success)
+            {
+                var dir = sharded.Groups[1].Value.Trim();
+                string? firstShard = null;
+                for (var j = i + 1; j < lines.Count; j++)
+                {
+                    var next = lines[j];
+                    if (string.IsNullOrWhiteSpace(next)) break;
+                    if (char.IsWhiteSpace(next[0]))
+                    {
+                        var trimmed = next.Trim();
+                        if (trimmed.StartsWith("Run with:", StringComparison.Ordinal)) break;
+                        firstShard ??= trimmed;
+                    }
+                    else break;
+                }
+                string? runTarget = firstShard is not null && dir.Length > 0
+                    ? Path.Combine(dir, firstShard)
+                    : ParseRunHint(lines, i + 1);
+                return new DownloadSaveInfo(raw.Trim(), dir, IsSharded: true, RunTarget: runTarget);
+            }
+        }
+        return null;
+    }
+
+    private static string? ParseRunHint(IReadOnlyList<string> lines, int startIndex)
+    {
+        for (var i = startIndex; i < lines.Count; i++)
+        {
+            var t = lines[i].Trim();
+            const string prefix = "Run with: llmfit run ";
+            if (t.StartsWith(prefix, StringComparison.Ordinal) && t.Length > prefix.Length)
+                return t[prefix.Length..].Trim();
+        }
+        return null;
+    }
+
+    [GeneratedRegex(@"^\s*Saved to:\s*(.+)$")]
+    private static partial Regex SingleSavedPattern();
+
+    [GeneratedRegex(@"^\s*Saved \d+ shards to:\s*(.+)$")]
+    private static partial Regex ShardedSavedPattern();
 }

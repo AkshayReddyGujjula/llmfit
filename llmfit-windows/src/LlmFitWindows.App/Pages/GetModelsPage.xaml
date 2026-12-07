@@ -55,6 +55,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -62,11 +63,14 @@
                         </Grid.RowDefinitions>
                         <TextBox x:Name="QueryBox" PlaceholderText="For example: qwen2.5 7b" KeyDown="QueryBox_KeyDown"
                                  AutomationProperties.Name="Search words" AutomationProperties.AutomationId="GetModels_Query" />
-                        <NumberBox x:Name="LimitBox" Grid.Column="1" Value="10" Minimum="1" Maximum="100" Width="120"
-                                   SpinButtonPlacementMode="Hidden" PlaceholderText="Results"
-                                   AutomationProperties.Name="Number of results (--limit)" AutomationProperties.AutomationId="GetModels_Limit" />
+                        <TextBox x:Name="LimitBox" Grid.Column="1" Width="120" PlaceholderText="10" KeyDown="QueryBox_KeyDown"
+                                 AutomationProperties.Name="Number of results (--limit)" AutomationProperties.AutomationId="GetModels_Limit" />
                         <Button x:Name="SearchButton" Grid.Column="2" Content="Search" Style="{StaticResource AccentButtonStyle}"
                                 MinWidth="96" Click="SearchButton_Click" AutomationProperties.AutomationId="GetModels_SearchButton" />
+                        <Button x:Name="CancelSearchButton" Grid.Column="3" Content="Cancel" MinWidth="96"
+                                Click="CancelSearchButton_Click" Visibility="Collapsed"
+                                AutomationProperties.Name="Cancel HuggingFace search"
+                                AutomationProperties.AutomationId="GetModels_CancelSearch" />
                     </Grid>
                     <gm:Notice x:Name="NetworkBar" AutomationProperties.AutomationId="GetModels_NoNetwork" />
                     <controls:LoadingBlock x:Name="SearchLoading" Text="Searching HuggingFace with llmfit..." Visibility="Collapsed"
@@ -108,9 +112,8 @@
                         </StackPanel>
                         <StackPanel x:Name="BudgetPanel" Grid.Column="1" Spacing="4">
                             <TextBlock Text="Memory budget in GB (--budget, optional)" Style="{StaticResource FieldLabelStyle}" />
-                            <NumberBox x:Name="BudgetBox" Minimum="0.1" Maximum="4096" SpinButtonPlacementMode="Hidden"
-                                       PlaceholderText="llmfit decides"
-                                       AutomationProperties.Name="Memory budget in GB" AutomationProperties.AutomationId="GetModels_Budget" />
+                            <TextBox x:Name="BudgetBox" PlaceholderText="llmfit decides"
+                                     AutomationProperties.Name="Memory budget in GB" AutomationProperties.AutomationId="GetModels_Budget" />
                         </StackPanel>
                         <StackPanel x:Name="OutputDirPanel" Grid.Row="1" Spacing="4">
                             <TextBlock Text="Save to folder (--output-dir, optional)" Style="{StaticResource FieldLabelStyle}" />
@@ -185,6 +188,7 @@
 
                     <Expander x:Name="DownloadLogExpander" Header="What llmfit printed" HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                              Expanding="DownloadLogExpander_Expanding"
                               AutomationProperties.AutomationId="GetModels_DownloadLog">
                         <TextBlock x:Name="DownloadLogText" Style="{StaticResource CodeTextStyle}" />
                     </Expander>
@@ -218,23 +222,26 @@
                         </Grid.RowDefinitions>
                         <StackPanel x:Name="PortPanel" Spacing="4">
                             <TextBlock Text="Server port (--port)" Style="{StaticResource FieldLabelStyle}" />
-                            <NumberBox x:Name="PortBox" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Hidden" PlaceholderText="8080"
-                                       AutomationProperties.Name="Server port" AutomationProperties.AutomationId="GetModels_Port" />
+                            <TextBox x:Name="PortBox" PlaceholderText="8080"
+                                     AutomationProperties.Name="Server port" AutomationProperties.AutomationId="GetModels_Port" />
                         </StackPanel>
                         <StackPanel x:Name="NglPanel" Grid.Column="1" Spacing="4">
                             <TextBlock Text="GPU layers (--ngl)" Style="{StaticResource FieldLabelStyle}" />
-                            <NumberBox x:Name="NglBox" Minimum="-1" Maximum="1000" SpinButtonPlacementMode="Hidden" PlaceholderText="-1 (all)"
-                                       AutomationProperties.Name="GPU layers" AutomationProperties.AutomationId="GetModels_Ngl" />
+                            <TextBox x:Name="NglBox" PlaceholderText="-1 (all)"
+                                     AutomationProperties.Name="GPU layers" AutomationProperties.AutomationId="GetModels_Ngl" />
                         </StackPanel>
                         <StackPanel x:Name="CtxPanel" Grid.Column="2" Spacing="4">
                             <TextBlock Text="Context size (--ctx-size)" Style="{StaticResource FieldLabelStyle}" />
-                            <NumberBox x:Name="CtxBox" Minimum="1" Maximum="10000000" SpinButtonPlacementMode="Hidden" PlaceholderText="4096"
-                                       AutomationProperties.Name="Context size" AutomationProperties.AutomationId="GetModels_Ctx" />
+                            <TextBox x:Name="CtxBox" PlaceholderText="4096"
+                                     AutomationProperties.Name="Context size" AutomationProperties.AutomationId="GetModels_Ctx" />
                         </StackPanel>
                     </Grid>
                     <StackPanel x:Name="RunButtons" Orientation="Horizontal" Spacing="8">
                         <Button x:Name="ChatButton" Content="Chat in a terminal" Click="ChatButton_Click"
                                 AutomationProperties.AutomationId="GetModels_Chat" />
+                        <Button x:Name="StopChatButton" Content="Stop chat" MinWidth="96" Click="StopChatButton_Click" Visibility="Collapsed"
+                                AutomationProperties.Name="Stop the terminal chat (ends the console, llmfit and llama-cli)"
+                                AutomationProperties.AutomationId="GetModels_StopChat" />
                         <Button x:Name="StartServerButton" Content="Start server" Style="{StaticResource AccentButtonStyle}"
                                 Click="StartServerButton_Click" AutomationProperties.AutomationId="GetModels_StartServer" />
                         <Button x:Name="StopServerButton" Content="Stop" MinWidth="96" Click="StopServerButton_Click" Visibility="Collapsed"
@@ -268,6 +275,7 @@
                     </Border>
                     <Expander x:Name="ServerLogExpander" Header="What llmfit and llama-server printed" HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                              Expanding="ServerLogExpander_Expanding"
                               AutomationProperties.AutomationId="GetModels_ServerLog">
                         <TextBlock x:Name="ServerLogText" Style="{StaticResource CodeTextStyle}" />
                     </Expander>

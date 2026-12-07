@@ -20,8 +20,16 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private bool _loaded;
     private bool _prefilled;
+    private int _renderQueued;
     private string? _downloadKey;
     private string? _serverKey;
+    private SearchState? _lastSearch;
+    private FileListState? _lastFiles;
+    private readonly List<Button> _searchRowButtons = [];
+    private IReadOnlyList<string> _latestDownloadLog = [];
+    private IReadOnlyList<string>? _renderedDownloadLog;
+    private IReadOnlyList<string> _latestServerLog = [];
+    private IReadOnlyList<string>? _renderedServerLog;
 
     public GetModelsPage()
     {
@@ -72,10 +80,15 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void OnSessionChanged()
     {
-        DispatcherQueue.TryEnqueue(() =>
+        if (Interlocked.Exchange(ref _renderQueued, 1) != 0) return;
+        if (!DispatcherQueue.TryEnqueue(() =>
         {
+            Volatile.Write(ref _renderQueued, 0);
             if (_loaded && _session is { } s) Render(s.State);
-        });
+        }))
+        {
+            Volatile.Write(ref _renderQueued, 0);
+        }
     }
 
     public override bool HandleShortcut(AppShortcut shortcut)
@@ -90,6 +103,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 var st = s.State;
                 if (st.Search.Phase == SearchPhase.Searching) { s.CancelSearch(); return true; }
                 if (st.DownloadRunning) { s.CancelDownload(); return true; }
+                if (st.ChatRunning) { s.StopChat(); return true; }
                 return false;
             default:
                 return false;
@@ -108,25 +122,26 @@ public sealed partial class GetModelsPage : AppPageBase
 
         if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
-        if (s.Search.Limit is { } limit) LimitBox.Value = limit;
+        LimitBox.Text = s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
         DownloadModelBox.Text = handoff is { Action: ModelHandoffAction.Download }
             ? handoff.Repo ?? handoff.ModelName
             : s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "";
         if (handoff is { Action: ModelHandoffAction.Download, Quant: { } hq }) QuantBox.Text = hq;
         else if (s.Download.Quant is { } quant) QuantBox.Text = quant;
-        if (s.Download.Budget is { } b && double.TryParse(b, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var bv))
-            BudgetBox.Value = bv;
+        BudgetBox.Text = s.Download.Budget ?? "";
         if (s.Download.OutputDir is { } od) OutputDirBox.Text = od;
         ModelsDirBox.Text = s.ModelsDir ?? "";
 
         // llmfit run matches part of a GGUF file name, so the catalogue name's last part is a good start.
         string? runModel = s.Server.Model.Length > 0 ? s.Server.Model : null;
         if (handoff is { Action: ModelHandoffAction.Run }) runModel = LastPart(handoff.ModelName);
-        else if (runModel is null && s.Download is { Phase: TaskPhase.Done, SavedTo: { } saved }) runModel = saved;
+        else if (runModel is null && s.Download is { Phase: TaskPhase.Done })
+            runModel = s.Download.RunTarget
+                ?? (!s.Download.IsSharded && s.Download.SavedTo is { } saved && !Directory.Exists(saved) ? saved : null);
         else if (runModel is null && routeModel is not null) runModel = LastPart(routeModel);
         RunModelBox.Text = runModel ?? "";
-        if (s.Server.Port is { } port && int.TryParse(port, out var pv)) PortBox.Value = pv;
+        PortBox.Text = s.Server.Port ?? "";
 
         if (handoff is { Action: ModelHandoffAction.Download }) DownloadButton.StartBringIntoView();
         else if (handoff is { Action: ModelHandoffAction.Run }) StartServerButton.StartBringIntoView();
@@ -142,7 +157,8 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void Render(GetModelsViewState s, Action? onScrolled = null)
     {
-        var ours = s.DownloadRunning || s.ServerRunning;
+        var searching = s.Search.Phase == SearchPhase.Searching;
+        var ours = searching || s.DownloadRunning || s.ServerRunning || s.ChatRunning;
         var blocked = s.Busy is not null;
         if (blocked && !ours) BusyBar.Show(NoticeKind.Info, "One task at a time", s.Busy);
         else BusyBar.Hide();
@@ -150,18 +166,20 @@ public sealed partial class GetModelsPage : AppPageBase
         DownloadButton.IsEnabled = !blocked;
         ListFilesButton.IsEnabled = !blocked;
         StartServerButton.IsEnabled = !blocked;
-        foreach (var b in new Control[] { DownloadButton, ListFilesButton, StartServerButton })
+        ChatButton.IsEnabled = !blocked;
+        foreach (var b in new Control[] { DownloadButton, ListFilesButton, StartServerButton, ChatButton })
             ToolTipService.SetToolTip(b, blocked ? s.Busy : null);
         CancelDownloadButton.Visibility = Vis(s.DownloadRunning);
         StopServerButton.Visibility = Vis(s.ServerRunning);
+        StopChatButton.Visibility = Vis(s.ChatRunning);
 
         if (!s.NetworkAvailable) NetworkBar.Show(NoticeKind.Warning, "No network",
             "Windows reports no network connection. Search and download need HuggingFace.");
         else NetworkBar.Hide();
 
-        RenderSearch(s.Search);
+        RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
-        RenderServer(s.Server);
+        RenderServer(s.Server, s.ServerNotice);
 
         ChatStatusText.Text = s.Chat.Message ?? "";
         ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
@@ -198,34 +216,55 @@ public sealed partial class GetModelsPage : AppPageBase
         });
     }
 
-    private void RenderSearch(SearchState s)
+    private void RenderSearch(SearchState s, bool blocked, string? busy)
     {
-        SearchButton.IsEnabled = s.Phase != SearchPhase.Searching;
-        SearchLoading.Visibility = Vis(s.Phase == SearchPhase.Searching);
-        SearchResults.Children.Clear();
-        SearchResults.Visibility = Vis(s.Phase == SearchPhase.Results);
-        SearchEmpty.Visibility = Vis(s.Phase is SearchPhase.NoResults or SearchPhase.NoNetwork or SearchPhase.Failed);
-        switch (s.Phase)
+        var searching = s.Phase == SearchPhase.Searching;
+        SearchButton.IsEnabled = !blocked && !searching;
+        ToolTipService.SetToolTip(SearchButton, blocked && !searching ? busy : null);
+        CancelSearchButton.Visibility = Vis(searching);
+        SearchLoading.Visibility = Vis(searching);
+
+        var changed = _lastSearch is null
+            || _lastSearch.Phase != s.Phase
+            || !string.Equals(_lastSearch.Query, s.Query, StringComparison.Ordinal)
+            || !string.Equals(_lastSearch.Message, s.Message, StringComparison.Ordinal)
+            || !ReferenceEquals(_lastSearch.Rows, s.Rows);
+
+        if (changed)
         {
-            case SearchPhase.NoResults:
-                SearchEmpty.Glyph = "\uE721";
-                SearchEmpty.Title = "No GGUF models found";
-                SearchEmpty.Body = s.Message ?? "";
-                break;
-            case SearchPhase.NoNetwork:
-                SearchEmpty.Glyph = "\uF384";
-                SearchEmpty.Title = "No network";
-                SearchEmpty.Body = "Windows reports no network connection, so the app did not run hf-search. llmfit prints the same \"No GGUF models found\" line offline as for a search with no hits.";
-                break;
-            case SearchPhase.Failed:
-                SearchEmpty.Glyph = "\uE783";
-                SearchEmpty.Title = "The search did not finish";
-                SearchEmpty.Body = s.Message ?? "";
-                break;
-            case SearchPhase.Results:
-                SearchResults.Children.Add(Text($"{s.Rows.Count} repositories for \"{s.Query}\"", "AppBodySmallSecondaryTextStyle"));
-                foreach (var row in s.Rows) SearchResults.Children.Add(ResultRow(row));
-                break;
+            _lastSearch = s;
+            _searchRowButtons.Clear();
+            SearchResults.Children.Clear();
+            SearchResults.Visibility = Vis(s.Phase == SearchPhase.Results);
+            SearchEmpty.Visibility = Vis(s.Phase is SearchPhase.NoResults or SearchPhase.NoNetwork or SearchPhase.Failed);
+            switch (s.Phase)
+            {
+                case SearchPhase.NoResults:
+                    SearchEmpty.Glyph = "\uE721";
+                    SearchEmpty.Title = "No GGUF models found";
+                    SearchEmpty.Body = s.Message ?? "";
+                    break;
+                case SearchPhase.NoNetwork:
+                    SearchEmpty.Glyph = "\uF384";
+                    SearchEmpty.Title = "No network";
+                    SearchEmpty.Body = "Windows reports no network connection, so the app did not run hf-search. llmfit prints the same \"No GGUF models found\" line offline as for a search with no hits.";
+                    break;
+                case SearchPhase.Failed:
+                    SearchEmpty.Glyph = "\uE783";
+                    SearchEmpty.Title = "The search did not finish";
+                    SearchEmpty.Body = s.Message ?? "";
+                    break;
+                case SearchPhase.Results:
+                    SearchResults.Children.Add(Text($"{s.Rows.Count} repositories for \"{s.Query}\"", "AppBodySmallSecondaryTextStyle"));
+                    foreach (var row in s.Rows) SearchResults.Children.Add(ResultRow(row));
+                    break;
+            }
+        }
+
+        foreach (var btn in _searchRowButtons)
+        {
+            btn.IsEnabled = !blocked;
+            ToolTipService.SetToolTip(btn, blocked ? busy : null);
         }
     }
 
@@ -243,6 +282,8 @@ public sealed partial class GetModelsPage : AppPageBase
         var files = new Button { Content = "List files", Tag = row.Repository };
         files.Click += RowFiles_Click;
         AutomationName(files, $"List the GGUF files in {row.Repository}");
+        _searchRowButtons.Add(files);
+        _searchRowButtons.Add(download);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(files);
         buttons.Children.Add(download);
@@ -295,87 +336,142 @@ public sealed partial class GetModelsPage : AppPageBase
             ChosenRepoText.Visibility = Visibility.Collapsed;
         }
 
-        switch (d.Phase)
+        if (!string.IsNullOrEmpty(s.DownloadNotice))
         {
-            case TaskPhase.Done:
-                DownloadResultBar.Show(NoticeKind.Success, "Download complete", d.SavedTo is null ? null : "Saved to: " + d.SavedTo);
-                break;
-            case TaskPhase.Failed:
-                DownloadResultBar.Show(NoticeKind.Error, "The download did not finish", d.ErrorLines.Count > 0 ? "llmfit said:" : d.Message);
-                break;
-            case TaskPhase.Cancelled:
-                DownloadResultBar.Show(NoticeKind.Info, "Download cancelled", d.Message);
-                break;
-            default:
-                DownloadResultBar.Hide();
-                break;
+            DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", s.DownloadNotice);
         }
-        var errorLines = d.Phase == TaskPhase.Failed ? d.ErrorLines : [];
+        else
+        {
+            switch (d.Phase)
+            {
+                case TaskPhase.Done:
+                    DownloadResultBar.Show(NoticeKind.Success, "Download complete",
+                        d.SavedLine ?? (d.SavedTo is null ? null : "Saved to: " + d.SavedTo));
+                    break;
+                case TaskPhase.Failed:
+                    DownloadResultBar.Show(NoticeKind.Error, "The download did not finish", d.ErrorLines.Count > 0 ? "llmfit said:" : d.Message);
+                    break;
+                case TaskPhase.Cancelled:
+                    DownloadResultBar.Show(NoticeKind.Info, "Download cancelled", d.Message);
+                    break;
+                default:
+                    DownloadResultBar.Hide();
+                    break;
+            }
+        }
+        var errorLines = d.Phase is TaskPhase.Failed or TaskPhase.Cancelled ? d.ErrorLines : [];
         DownloadErrorText.Text = string.Join("\n", errorLines);
         DownloadErrorSurface.Visibility = Vis(errorLines.Count > 0);
 
-        // download --list
-        FilesPanel.Visibility = Vis(f.Phase is TaskPhase.Done or TaskPhase.Failed or TaskPhase.Cancelled);
-        FilesList.Children.Clear();
-        switch (f.Phase)
+        // download --list (rebuild only when file-list data changes so focus is preserved)
+        var filesChanged = _lastFiles is null
+            || _lastFiles.Phase != f.Phase
+            || !string.Equals(_lastFiles.Repo, f.Repo, StringComparison.Ordinal)
+            || !string.Equals(_lastFiles.Message, f.Message, StringComparison.Ordinal)
+            || !ReferenceEquals(_lastFiles.Rows, f.Rows)
+            || !ReferenceEquals(_lastFiles.ErrorLines, f.ErrorLines);
+        if (filesChanged)
         {
-            case TaskPhase.Done:
-                FilesTitle.Text = $"GGUF files in {f.Repo}";
-                FilesList.Children.Add(Row(["Filename", "Size"], header: true, firstWeight: 4));
-                foreach (var r in f.Rows)
-                {
-                    FilesList.Children.Add(Divider());
-                    FilesList.Children.Add(Row([r.Filename, r.Size], firstWeight: 4));
-                }
-                break;
-            case TaskPhase.Failed:
-                FilesTitle.Text = $"llmfit could not list the files in {f.Repo}";
-                FilesList.Children.Add(Text(f.Message ?? "", "AppBodySmallTextStyle", select: true));
-                if (f.ErrorLines.Count > 0)
-                    FilesList.Children.Add(new Border
+            _lastFiles = f;
+            FilesPanel.Visibility = Vis(f.Phase is TaskPhase.Done or TaskPhase.Failed or TaskPhase.Cancelled);
+            FilesList.Children.Clear();
+            switch (f.Phase)
+            {
+                case TaskPhase.Done:
+                    FilesTitle.Text = $"GGUF files in {f.Repo}";
+                    FilesList.Children.Add(Row(["Filename", "Size"], header: true, firstWeight: 4));
+                    foreach (var r in f.Rows)
                     {
-                        Style = (Style)Resources["CodeSurfaceStyle"],
-                        Child = new TextBlock { Style = (Style)Resources["CodeTextStyle"], Text = string.Join("\n", f.ErrorLines) },
-                    });
-                break;
-            case TaskPhase.Cancelled:
-                FilesTitle.Text = "Listing cancelled";
-                break;
+                        FilesList.Children.Add(Divider());
+                        FilesList.Children.Add(Row([r.Filename, r.Size], firstWeight: 4));
+                    }
+                    break;
+                case TaskPhase.Failed:
+                    FilesTitle.Text = $"llmfit could not list the files in {f.Repo}";
+                    FilesList.Children.Add(Text(f.Message ?? "", "AppBodySmallTextStyle", select: true));
+                    if (f.ErrorLines.Count > 0)
+                        FilesList.Children.Add(new Border
+                        {
+                            Style = (Style)Resources["CodeSurfaceStyle"],
+                            Child = new TextBlock { Style = (Style)Resources["CodeTextStyle"], Text = string.Join("\n", f.ErrorLines) },
+                        });
+                    break;
+                case TaskPhase.Cancelled:
+                    FilesTitle.Text = "Listing cancelled";
+                    break;
+            }
         }
 
-        DownloadLogText.Text = string.Join("\n", d.Log);
+        _latestDownloadLog = d.Log;
         DownloadLogExpander.Visibility = Vis(d.Log.Count > 0);
+        if (DownloadLogExpander.IsExpanded && !ReferenceEquals(_renderedDownloadLog, d.Log))
+        {
+            _renderedDownloadLog = d.Log;
+            DownloadLogText.Text = string.Join("\n", d.Log);
+        }
     }
 
-    private void RenderServer(ServerState s)
+    private void RenderServer(ServerState s, string? serverNotice)
     {
         ServerStarting.Visibility = Vis(s.Phase == ServerPhase.Starting);
+        if (s.Phase == ServerPhase.Starting)
+            ServerStarting.Text = string.IsNullOrEmpty(s.StartLine) ? "Starting llmfit run..." : s.StartLine;
         ServerRunningPanel.Visibility = Vis(s.Phase == ServerPhase.Running);
         if (s.Phase == ServerPhase.Running)
         {
             ServerPortText.Text = s.Port is null ? "llama-server" : $"llama-server on port {s.Port}";
             ServerWhereText.Text = s.ListeningLine is null ? s.StartLine ?? "" : $"{s.StartLine}\n{s.ListeningLine}";
         }
-        switch (s.Phase)
+        if (!string.IsNullOrEmpty(serverNotice))
         {
-            case ServerPhase.Stopped:
-                ServerResultBar.Show(NoticeKind.Info, "Server stopped", s.Message);
-                break;
-            case ServerPhase.Ended:
-                ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
-                break;
-            case ServerPhase.Failed:
-                ServerResultBar.Show(NoticeKind.Error, "llmfit run did not start the model", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
-                break;
-            default:
-                ServerResultBar.Hide();
-                break;
+            ServerResultBar.Show(NoticeKind.Warning, "Could not start", serverNotice);
+        }
+        else
+        {
+            switch (s.Phase)
+            {
+                case ServerPhase.Stopped:
+                    ServerResultBar.Show(NoticeKind.Info, "Server stopped", s.Message);
+                    break;
+                case ServerPhase.Ended:
+                    ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
+                    break;
+                case ServerPhase.Failed:
+                    ServerResultBar.Show(NoticeKind.Error, "llmfit run did not start the model", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
+                    break;
+                default:
+                    ServerResultBar.Hide();
+                    break;
+            }
         }
         var lines = s.Phase == ServerPhase.Failed ? s.ErrorLines : [];
         ServerErrorText.Text = string.Join("\n", lines);
         ServerErrorSurface.Visibility = Vis(lines.Count > 0);
-        ServerLogText.Text = string.Join("\n", s.Log.TakeLast(200));
-        ServerLogExpander.Visibility = Vis(s.Log.Count > 0 && s.Phase != ServerPhase.Failed);
+        _latestServerLog = s.Log;
+        ServerLogExpander.Visibility = Vis(s.Log.Count > 0);
+        if (ServerLogExpander.IsExpanded && !ReferenceEquals(_renderedServerLog, s.Log))
+        {
+            _renderedServerLog = s.Log;
+            ServerLogText.Text = string.Join("\n", s.Log.TakeLast(200));
+        }
+    }
+
+    private void DownloadLogExpander_Expanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        if (!ReferenceEquals(_renderedDownloadLog, _latestDownloadLog))
+        {
+            _renderedDownloadLog = _latestDownloadLog;
+            DownloadLogText.Text = string.Join("\n", _latestDownloadLog);
+        }
+    }
+
+    private void ServerLogExpander_Expanding(Expander sender, ExpanderExpandingEventArgs args)
+    {
+        if (!ReferenceEquals(_renderedServerLog, _latestServerLog))
+        {
+            _renderedServerLog = _latestServerLog;
+            ServerLogText.Text = string.Join("\n", _latestServerLog.TakeLast(200));
+        }
     }
 
     private void Relayout(double width)
@@ -393,35 +489,59 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         if (e.Key != Windows.System.VirtualKey.Enter) return;
         e.Handled = true;
+        if (Live is not { } s) return;
+        var st = s.State;
+        if (st.Busy is not null && st.Search.Phase != SearchPhase.Searching) return;
         StartSearch();
     }
 
     private void SearchButton_Click(object sender, RoutedEventArgs e) => StartSearch();
 
+    private void CancelSearchButton_Click(object sender, RoutedEventArgs e) => Live?.CancelSearch();
+
     private async void StartSearch()
     {
         if (Live is not { } s) return;
-        try { await s.SearchAsync(QueryBox.Text, IntOf(LimitBox)); }
+        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results (--limit)"))
+        {
+            _lastSearch = null;
+            SearchResults.Visibility = Visibility.Collapsed;
+            SearchLoading.Visibility = Visibility.Collapsed;
+            SearchEmpty.Glyph = "\uE783";
+            SearchEmpty.Title = "Invalid search option";
+            SearchEmpty.Body = error ?? "";
+            SearchEmpty.Visibility = Visibility.Visible;
+            return;
+        }
+        try { await s.SearchAsync(QueryBox.Text, limit); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: search"); }
     }
 
-    private DownloadRequest Request() => new()
+    private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)
     {
-        Model = DownloadModelBox.Text,
-        Quant = QuantBox.Text,
-        Budget = DoubleOf(BudgetBox),
-        OutputDir = OutputDirBox.Text,
-    };
+        request = null;
+        if (!CliNumber.TryParseDouble(BudgetBox.Text, out var budget, out error, "Memory budget (--budget)"))
+            return false;
+        request = new DownloadRequest
+        {
+            Model = DownloadModelBox.Text,
+            Quant = QuantBox.Text,
+            Budget = budget,
+            OutputDir = OutputDirBox.Text,
+        };
+        return true;
+    }
 
     private async void DownloadButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
-        s.ModelsDir = ModelsDirBox.Text;
-        try
+        if (!TryBuildDownloadRequest(out var request, out var error))
         {
-            var start = await s.StartDownloadAsync(Request());
-            if (!start.Started && _loaded) DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", start.Reason);
+            s.SetDownloadNotice(error);
+            return;
         }
+        s.ModelsDir = ModelsDirBox.Text;
+        try { await s.StartDownloadAsync(request!); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: download"); }
     }
 
@@ -429,11 +549,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         if (Live is not { } s) return;
         s.ModelsDir = ModelsDirBox.Text;
-        try
-        {
-            var start = await s.ListFilesAsync(DownloadModelBox.Text);
-            if (!start.Started && _loaded) DownloadResultBar.Show(NoticeKind.Warning, "llmfit did not start", start.Reason);
-        }
+        try { await s.ListFilesAsync(DownloadModelBox.Text); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: list files"); }
     }
 
@@ -455,34 +571,56 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void CancelDownloadButton_Click(object sender, RoutedEventArgs e) => Live?.CancelDownload();
 
-    private RunRequest RunRequest() => new()
+    private bool TryBuildRunRequest(bool server, out RunRequest? request, out string? error)
     {
-        Model = RunModelBox.Text,
-        Port = IntOf(PortBox),
-        Ngl = IntOf(NglBox),
-        CtxSize = IntOf(CtxBox),
-    };
+        request = null;
+        ulong? port = null;
+        if (server && !CliNumber.TryParseUnsigned(PortBox.Text, 0, ushort.MaxValue, out port, out error, "Server port (--port)"))
+            return false;
+        if (!CliNumber.TryParseInt32(NglBox.Text, out var ngl, out error, "GPU layers (--ngl)"))
+            return false;
+        if (!CliNumber.TryParseUnsigned(CtxBox.Text, 0, uint.MaxValue, out var ctx, out error, "Context size (--ctx-size)"))
+            return false;
+        request = new RunRequest
+        {
+            Model = RunModelBox.Text,
+            Port = port is { } p ? (int)p : null,
+            Ngl = ngl,
+            CtxSizeU32 = ctx is { } c ? (uint)c : null,
+        };
+        error = null;
+        return true;
+    }
 
     private async void StartServerButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
-        s.ModelsDir = ModelsDirBox.Text;
-        try
+        if (!TryBuildRunRequest(server: true, out var request, out var error))
         {
-            var start = await s.StartServerAsync(RunRequest());
-            if (!start.Started && _loaded) ServerResultBar.Show(NoticeKind.Warning, "The server did not start", start.Reason);
+            s.SetServerNotice(error);
+            return;
         }
+        s.ModelsDir = ModelsDirBox.Text;
+        try { await s.StartServerAsync(request!); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
     private void StopServerButton_Click(object sender, RoutedEventArgs e) => Live?.StopServer();
 
-    private void ChatButton_Click(object sender, RoutedEventArgs e)
+    private async void ChatButton_Click(object sender, RoutedEventArgs e)
     {
         if (Live is not { } s) return;
+        if (!TryBuildRunRequest(server: false, out var request, out var error))
+        {
+            s.SetServerNotice(error);
+            return;
+        }
         s.ModelsDir = ModelsDirBox.Text;
-        s.OpenChat(RunRequest(), out _);
+        try { await s.OpenChatAsync(request!); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: chat"); }
     }
+
+    private void StopChatButton_Click(object sender, RoutedEventArgs e) => Live?.StopChat();
 
     private void ModelsDirBox_LostFocus(object sender, RoutedEventArgs e)
     {

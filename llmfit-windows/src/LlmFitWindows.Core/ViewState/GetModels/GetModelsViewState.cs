@@ -12,9 +12,9 @@ public enum TaskPhase { Idle, Running, Done, Failed, Cancelled }
 public enum ServerPhase
 {
     Idle,
-    /// <summary>llmfit started; it has not printed its start line yet.</summary>
+    /// <summary>llmfit started or printed its launch announcement; llama-server is not listening yet.</summary>
     Starting,
-    /// <summary>llmfit printed "Starting llama-server on port N with PATH...".</summary>
+    /// <summary>llama-server emitted its listening line.</summary>
     Running,
     /// <summary>The user pressed Stop; the whole process tree was ended.</summary>
     Stopped,
@@ -30,6 +30,8 @@ public sealed record SearchState
     public string Query { get; init; } = "";
     /// <summary>The <c>--limit</c> passed, or null for llmfit's default (10).</summary>
     public int? Limit { get; init; }
+    /// <summary>The exact <c>--limit</c> text when it exceeds <see cref="int.MaxValue"/> or was typed explicitly.</summary>
+    public string? LimitText { get; init; }
     public IReadOnlyList<HfSearchRow> Rows { get; init; } = [];
     /// <summary>llmfit's own line for no results, or the error sentence.</summary>
     public string? Message { get; init; }
@@ -64,8 +66,14 @@ public sealed record DownloadState
     public string? ChosenRepo { get; init; }
     /// <summary>Every stdout line except the progress redraws, as llmfit printed them.</summary>
     public IReadOnlyList<string> Log { get; init; } = [];
-    /// <summary>The path in llmfit's "Saved to:" line.</summary>
+    /// <summary>The path in llmfit's "Saved to:" or "Saved N shards to:" line.</summary>
     public string? SavedTo { get; init; }
+    /// <summary>llmfit's exact save line ("Saved to: FILE" or "Saved N shards to: DIR").</summary>
+    public string? SavedLine { get; init; }
+    /// <summary>True when llmfit saved a multi-part sharded model into a directory.</summary>
+    public bool IsSharded { get; init; }
+    /// <summary>The single GGUF file or primary shard safe to prefill into Run, or null.</summary>
+    public string? RunTarget { get; init; }
     public string? Message { get; init; }
     /// <summary>What llmfit printed on stderr, line by line (its own error text).</summary>
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
@@ -95,6 +103,8 @@ public sealed record ChatState
     public string? Model { get; init; }
     /// <summary>True when the terminal window was opened.</summary>
     public bool Opened { get; init; }
+    /// <summary>True while the terminal chat window is starting or open (its Stop button is on).</summary>
+    public bool Running { get; init; }
     public string? Message { get; init; }
 }
 
@@ -117,9 +127,18 @@ public sealed record GetModelsViewState
     /// <summary>False when Windows reports no network connection.</summary>
     public bool NetworkAvailable { get; init; } = true;
 
+    /// <summary>Start refusal or option error for Download / List files, kept in state so queued renders never hide it.</summary>
+    public string? DownloadNotice { get; init; }
+
+    /// <summary>Start refusal or option error for Run (server or chat), kept in state so queued renders never hide it.</summary>
+    public string? ServerNotice { get; init; }
+
     /// <summary>True while this page's download or file list runs (its Cancel is on).</summary>
     public bool DownloadRunning => Download.Phase == TaskPhase.Running || Files.Phase == TaskPhase.Running;
 
     /// <summary>True while the server runs or starts (its Stop is on).</summary>
     public bool ServerRunning => Server.Phase is ServerPhase.Starting or ServerPhase.Running;
+
+    /// <summary>True while the interactive terminal chat is starting or open (its Stop chat button is on).</summary>
+    public bool ChatRunning => Chat.Running;
 }

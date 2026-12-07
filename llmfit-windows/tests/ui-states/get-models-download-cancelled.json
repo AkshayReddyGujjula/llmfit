@@ -9,7 +9,7 @@
       "percentText": "24.9",
       "percent": 24.9,
       "status": "Downloading 0.1/0.4 GB",
-      "message": "Download stopped. llmfit keeps its unfinished .part file in the models folder.",
+      "message": "Download stopped.",
       "log": [
         "Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF...",
         "Selected Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) for 16 GB memory budget",

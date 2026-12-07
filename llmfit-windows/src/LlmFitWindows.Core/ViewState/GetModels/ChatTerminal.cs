@@ -1,4 +1,6 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using LlmFitWindows.Core.Engine;
 
@@ -13,33 +15,242 @@ public sealed record RunRequest
     public int? Port { get; init; }
     public int? Ngl { get; init; }
     public int? CtxSize { get; init; }
+    /// <summary>Full <c>u32</c> context size when provided (takes precedence over <see cref="CtxSize"/>).</summary>
+    public uint? CtxSizeU32 { get; init; }
+
+    internal LlmFitInvocation ToInvocation(bool server, string? modelsDir)
+    {
+        int? ctx = CtxSizeU32 is { } u && u <= int.MaxValue ? (int)u : CtxSizeU32 is null ? CtxSize : null;
+        var inv = LlmFitCommands.Run(new RunOptions { Model = Model.Trim(), Server = server, Port = Port, Ngl = Ngl, CtxSize = ctx });
+        if (CtxSizeU32 is { } big && big > int.MaxValue)
+            inv = CliNumber.WithFlag(inv, "--ctx-size", big.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return GetModelsSession.WithModelsDir(inv, modelsDir);
+    }
 }
 
-/// <summary>Opens a new console window. The app does not watch or capture it.</summary>
+/// <summary>One running interactive terminal chat session. Closing the console or calling <see cref="Stop"/>
+/// ends the console and every child process (llmfit and llama-cli).</summary>
+public interface ITerminalSession : IDisposable
+{
+    /// <summary>Completes when the terminal process exits.</summary>
+    Task Exited { get; }
+
+    /// <summary>Terminates the terminal and every child process it started. Safe to call more than once.</summary>
+    void Stop();
+}
+
+/// <summary>Opens a new contained console window and returns a handle to watch and stop it.</summary>
 public interface ITerminalLauncher
 {
-    /// <summary>Starts <paramref name="start"/>. False, with a plain reason, when Windows would not start it.</summary>
-    bool TryOpen(ProcessStartInfo start, out string? reason);
+    /// <summary>Starts <paramref name="start"/> inside a kill-on-close job. Returns null with a plain reason on failure.</summary>
+    ITerminalSession? TryOpen(ProcessStartInfo start, out string? reason);
 }
 
-/// <summary>The real launcher: <see cref="Process.Start(ProcessStartInfo)"/>. A console program started from this
-/// windowed app gets its own new console window.</summary>
+/// <summary>The real launcher: starts a new interactive console process suspended, places it in a kill-on-close
+/// <see cref="ProcessJob"/>, and only then resumes it. Closing the app or calling <see cref="ITerminalSession.Stop"/>
+/// terminates the console, llmfit and llama-cli together.</summary>
 public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 {
-    public bool TryOpen(ProcessStartInfo start, out string? reason)
+    /// <summary>Tests only: hides the console window so automated tests never flash a window or steal focus.</summary>
+    internal static volatile bool HideWindowForTests;
+
+    /// <summary>Tests only: makes the next job assignment fail, verifying fail-closed refusal.</summary>
+    internal static volatile bool FailJobAssignmentForTests;
+
+    public ITerminalSession? TryOpen(ProcessStartInfo start, out string? reason)
     {
+        IntPtr envBlock = IntPtr.Zero;
+        var pi = default(PROCESS_INFORMATION);
+        var created = false;
+        ProcessJob? job = null;
+        Process? process = null;
         try
         {
-            using var p = Process.Start(start);
-            reason = p is null ? "Windows did not open the terminal window." : null;
-            return p is not null;
+            var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
+            if (HideWindowForTests)
+            {
+                si.dwFlags = STARTF_USESHOWWINDOW;
+                si.wShowWindow = SW_HIDE;
+            }
+
+            envBlock = Marshal.StringToHGlobalUni(EnvironmentBlock(start));
+            var cmdLine = new StringBuilder();
+            cmdLine.Append('"').Append(start.FileName).Append('"');
+            if (!string.IsNullOrEmpty(start.Arguments)) cmdLine.Append(' ').Append(start.Arguments);
+
+            var cwd = string.IsNullOrWhiteSpace(start.WorkingDirectory) ? null : start.WorkingDirectory;
+            if (!CreateProcessW(start.FileName, cmdLine, IntPtr.Zero, IntPtr.Zero, false,
+                    CREATE_SUSPENDED | CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT,
+                    envBlock, cwd, ref si, out pi))
+                throw new Win32Exception();
+            created = true;
+
+            job = FailJobAssignmentForTests ? null : ProcessJob.Create();
+            if (job is null || !job.TryAssign(pi.hProcess))
+            {
+                TerminateProcess(pi.hProcess, 1);
+                reason = "Chat was not started: Windows did not let the app put the terminal in a process group it can stop, "
+                       + "so llmfit could be left running.";
+                return null;
+            }
+
+            process = Process.GetProcessById(pi.dwProcessId);
+            _ = process.Handle; // keep handle open so exit detection stays valid
+            if (ResumeThread(pi.hThread) == uint.MaxValue) throw new Win32Exception();
+
+            var session = new ConsoleTerminalSession(process, job);
+            process = null;
+            job = null;
+            reason = null;
+            return session;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException
+                                       or ArgumentException or ExternalException)
         {
+            if (created && pi.hProcess != IntPtr.Zero) TerminateProcess(pi.hProcess, 1);
             reason = "Windows did not open the terminal window: " + ex.Message;
-            return false;
+            return null;
+        }
+        finally
+        {
+            job?.Dispose();
+            process?.Dispose();
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
         }
     }
+
+    private static string EnvironmentBlock(ProcessStartInfo start)
+    {
+        var env = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in start.Environment)
+        {
+            if (!string.IsNullOrEmpty(k) && v is not null) env[k] = v;
+        }
+        var sb = new StringBuilder();
+        foreach (var (k, v) in env) sb.Append(k).Append('=').Append(v).Append('\0');
+        sb.Append('\0');
+        return sb.ToString();
+    }
+
+    private sealed class ConsoleTerminalSession : ITerminalSession
+    {
+        private readonly Lock _gate = new();
+        private readonly Process _process;
+        private ProcessJob? _job;
+        private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _disposed;
+
+        public ConsoleTerminalSession(Process process, ProcessJob job)
+        {
+            _process = process;
+            _job = job;
+            _ = Task.Run(WatchAsync);
+        }
+
+        public Task Exited => _exited.Task;
+
+        public void Stop()
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _job?.Terminate(1);
+                try
+                {
+                    if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (_disposed) return;
+                _disposed = true;
+                _job?.Terminate(1);
+                _job?.Dispose();
+                _job = null;
+            }
+            try { _process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            _exited.TrySetResult();
+        }
+
+        private async Task WatchAsync()
+        {
+            try
+            {
+                await _process.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            finally
+            {
+                lock (_gate)
+                {
+                    if (!_disposed)
+                    {
+                        _job?.Terminate(0);
+                        _job?.Dispose();
+                        _job = null;
+                    }
+                }
+                _exited.TrySetResult();
+            }
+        }
+    }
+
+    private const uint CREATE_SUSPENDED = 0x00000004;
+    private const uint CREATE_NEW_CONSOLE = 0x00000010;
+    private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+    private const int STARTF_USESHOWWINDOW = 0x00000001;
+    private const short SW_HIDE = 0;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO
+    {
+        public int cb;
+        public IntPtr lpReserved;
+        public IntPtr lpDesktop;
+        public IntPtr lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcessW(string lpApplicationName, StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags, IntPtr lpEnvironment, string? lpCurrentDirectory, ref STARTUPINFO lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
 }
 
 /// <summary>
@@ -57,8 +268,7 @@ public static class ChatTerminal
     /// <summary>The invocation for the chat: <c>run &lt;model&gt;</c> with the optional GPU layers and context, and
     /// <c>LLMFIT_MODELS_DIR</c> when the page sets a models folder.</summary>
     public static LlmFitInvocation Invocation(RunRequest r, string? modelsDir) =>
-        GetModelsSession.WithModelsDir(
-            LlmFitCommands.Run(new RunOptions { Model = r.Model.Trim(), Ngl = r.Ngl, CtxSize = r.CtxSize }), modelsDir);
+        r.ToInvocation(server: false, modelsDir);
 
     /// <summary>The process to start, or null with a reason (engine missing, an argument cmd.exe cannot carry).</summary>
     public static ProcessStartInfo? Build(string exePath, EngineDefaults defaults, RunRequest r, string? modelsDir,
