@@ -1,0 +1,142 @@
+<#
+.SYNOPSIS
+  Publishes the app as a portable folder, llmfit-windows\publish\<product name>\ (git-ignored), and zips it.
+
+.DESCRIPTION
+  The folder runs with no install, from any folder, including a USB stick. It holds the app (self-contained, so no
+  .NET or Windows App SDK install is needed), engine\llmfit.exe, engine\engine.json, llmfit's LICENSE and
+  THIRD-PARTY-NOTICES.txt. The working published folder is replaced only after the new one has been checked:
+  1. dotnet publish (Release, win-x64, self-contained, unpackaged, not trimmed) into a staging folder.
+  2. Adds the engine: engine\llmfit.exe and engine\engine.json from llmfit-windows\engine\ (made by
+     tools\build-engine.ps1). If they are not there yet, it copies target\release\llmfit.exe and warns that
+     engine.json is missing. If engine.json is there, the exe's sha256 must match it.
+  3. Adds LICENSE (llmfit's, from the repo root) and THIRD-PARTY-NOTICES.txt.
+  4. Checks the staging folder: key runtime files, engine, licences; no ui-states\ folder, no settings.json, no logs\.
+  5. Starts the staged exe once with --snapshot (its own temp data folder, off-screen) and checks exit code 0.
+  6. Swaps the staging folder in, then writes <product name>.zip beside it.
+  Run it through the shared build lock from outside (it does not take the lock itself):
+    & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\publish.ps1')
+
+.EXAMPLE
+  powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish.ps1
+#>
+param(
+    [switch]$NoSmokeTest,
+    [switch]$NoZip
+)
+
+# The product name, in one place for this script (the app's own copy is ProductInfo.ProductName in Core).
+$ProductName = 'LLMFit for Windows'
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path          # llmfit-windows
+$repo = (Resolve-Path (Join-Path $root '..')).Path                  # the llmfit repo
+$project = Join-Path $root 'src\LlmFitWindows.App\LlmFitWindows.App.csproj'
+$publishRoot = Join-Path $root 'publish'
+$out = Join-Path $publishRoot $ProductName
+$staging = "$out.staging"
+$old = "$out.old"
+$zip = "$out.zip"
+$exeName = 'LlmFitWindows.exe'
+
+function Fail([string]$m) { Write-Host "publish: $m" -ForegroundColor Red; exit 1 }
+function Get-Sha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+
+# 1. Publish into a clean staging folder
+New-Item -ItemType Directory -Force -Path $publishRoot | Out-Null
+foreach ($d in $staging, $old) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+$sw = [Diagnostics.Stopwatch]::StartNew()
+& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" -nodeReuse:false -nologo -v:q -o $staging
+if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed. The published app was not changed.' }
+Write-Host ("publish: dotnet publish took {0:N1} s" -f $sw.Elapsed.TotalSeconds)
+
+# 2. The engine
+$engineDir = Join-Path $staging 'engine'
+New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
+$engineExe = Join-Path $root 'engine\llmfit.exe'
+$engineJson = Join-Path $root 'engine\engine.json'
+if ((Test-Path -LiteralPath $engineExe) -and (Test-Path -LiteralPath $engineJson)) {
+    $want = ((Get-Content -LiteralPath $engineJson -Raw | ConvertFrom-Json).sha256).ToLowerInvariant()
+    $have = Get-Sha256 $engineExe
+    if ($want -ne $have) { Fail "engine\llmfit.exe (sha256 $have) does not match engine\engine.json ($want). Run tools\build-engine.ps1 again." }
+    Copy-Item -LiteralPath $engineExe -Destination $engineDir
+    Copy-Item -LiteralPath $engineJson -Destination $engineDir
+    Write-Host "publish: engine from llmfit-windows\engine (sha256 $have)."
+}
+else {
+    $built = Join-Path $repo 'target\release\llmfit.exe'
+    if (-not (Test-Path -LiteralPath $built)) { Fail 'no engine: neither llmfit-windows\engine\llmfit.exe nor target\release\llmfit.exe exists. Run tools\build-engine.ps1.' }
+    Copy-Item -LiteralPath $built -Destination $engineDir
+    Write-Warning 'publish: engine\engine.json is not there yet (tools\build-engine.ps1 writes it). Copied target\release\llmfit.exe without it.'
+}
+
+# 3. Licences and notices
+$license = Join-Path $repo 'LICENSE'
+if (-not (Test-Path -LiteralPath $license)) { Fail 'the llmfit LICENSE file is missing at the repo root.' }
+Copy-Item -LiteralPath $license -Destination (Join-Path $staging 'LICENSE')
+Copy-Item -LiteralPath $license -Destination (Join-Path $engineDir 'LICENSE')
+Copy-Item -LiteralPath (Join-Path $root 'src\LlmFitWindows.App\THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $staging 'THIRD-PARTY-NOTICES.txt')
+
+# 4. Check the staging folder
+$problems = New-Object System.Collections.Generic.List[string]
+$mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico',
+    'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
+    'Microsoft.UI.Xaml.Controls.pri', 'coreclr.dll', 'hostfxr.dll',
+    'engine\llmfit.exe', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt')
+foreach ($m in $mustHave) { if (-not (Test-Path -LiteralPath (Join-Path $staging $m))) { $problems.Add("$m (missing)") } }
+foreach ($bad in 'ui-states', 'settings.json', 'logs') {
+    if (Test-Path -LiteralPath (Join-Path $staging $bad)) { $problems.Add("$bad must not be in the published folder") }
+}
+if ($problems.Count -gt 0) {
+    Fail ("the new build is incomplete; the published app was not changed. Problems:`n  - " + ($problems -join "`n  - "))
+}
+Write-Host 'publish: staging folder checked (runtime files, engine, licences, nothing left from test runs).'
+
+# 5. Smoke test: the staged exe starts and draws a page (off-screen, its own temp data folder).
+if (-not $NoSmokeTest) {
+    $smokeDir = Join-Path $env:TEMP ('llmfit-windows-run\shell\publish-smoke-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
+    try {
+        $png = Join-Path $smokeDir 'smoke.png'
+        # Start-Process does not quote arguments with spaces, so quote them here.
+        $p = Start-Process -FilePath (Join-Path $staging $exeName) -PassThru -WindowStyle Hidden -ArgumentList @(
+            '--snapshot', 'about', "`"$png`"", '--data-dir', "`"$(Join-Path $smokeDir 'data')`"")
+        if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; Fail 'the staged app did not finish its smoke test in 90 s. The published app was not changed.' }
+        if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $png)) {
+            $log = Join-Path $smokeDir 'smoke.log'
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log | ForEach-Object { Write-Host "  $_" } }
+            Fail "the staged app failed its smoke test (exit $($p.ExitCode)). The published app was not changed."
+        }
+        Write-Host 'publish: smoke test passed (the staged app started and drew a page).'
+    }
+    finally { Remove-Item -LiteralPath $smokeDir -Recurse -Force -ErrorAction SilentlyContinue }
+    foreach ($bad in 'settings.json', 'logs') {
+        if (Test-Path -LiteralPath (Join-Path $staging $bad)) { Fail "the smoke test wrote $bad into the staging folder." }
+    }
+}
+
+# 6. Swap, then zip
+$running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($out + '\', [StringComparison]::OrdinalIgnoreCase) }
+if ($running) { Fail "the app is running from $out. Close it, then run this again. The new build is in $staging." }
+$hadOld = Test-Path -LiteralPath $out
+try {
+    if ($hadOld) { Rename-Item -LiteralPath $out -NewName (Split-Path $old -Leaf) }
+    Rename-Item -LiteralPath $staging -NewName (Split-Path $out -Leaf)
+}
+catch {
+    if ($hadOld -and -not (Test-Path -LiteralPath $out) -and (Test-Path -LiteralPath $old)) { Rename-Item -LiteralPath $old -NewName (Split-Path $out -Leaf) }
+    Fail "could not swap in the new build ($($_.Exception.Message)). The previous published app is still in place."
+}
+if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+
+if (-not $NoZip) {
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
+    Write-Host ("publish: zip {0} ({1:N1} MB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
+}
+
+$files = Get-ChildItem -LiteralPath $out -Recurse -File
+$mb = ($files | Measure-Object Length -Sum).Sum / 1MB
+Write-Host ("publish: OK. {0} files, {1:N1} MB in {2}" -f $files.Count, $mb, $out)
+exit 0
