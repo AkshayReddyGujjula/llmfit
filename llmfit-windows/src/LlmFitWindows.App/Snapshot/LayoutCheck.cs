@@ -12,7 +12,7 @@ namespace LlmFitWindows.App.Snapshots;
 /// <item>off-centre: the page column's left and right gaps (inside the frame right of the menu) differ by more than 2 px;</item>
 /// <item>overflow: an element inside the column sticks out past its left or right edge (content of an inner
 /// horizontal scroll area is skipped, it scrolls on purpose);</item>
-/// <item>clipped text: a TextBlock in the page or the title bar is trimmed, or drawn smaller than it needs;</item>
+/// <item>clipped text: a TextBlock in the page, the title bar or the open menu's header is trimmed, or drawn smaller than it needs;</item>
 /// <item>overlap: two pieces of text or two controls in the page are drawn over each other (by more than 1 px each
 /// way). Text inside a control counts as part of that control.</item>
 /// </list>
@@ -51,6 +51,8 @@ internal static class LayoutCheck
         var clipped = new List<string>();
         foreach (var (t, _) in texts) if (IsClipped(t) is { } why) clipped.Add($"'{Short(t.Text)}' {why}");
         if (IsClipped(window.TitleTextBlock) is { } titleWhy) clipped.Add($"title bar '{Short(window.TitleTextBlock.Text)}' {titleWhy}");
+        if (!window.IsMenuCollapsed && IsClipped(window.MenuProductNameBlock) is { } menuWhy)
+            clipped.Add($"menu header '{Short(window.MenuProductNameBlock.Text)}' {menuWhy}");
         log(clipped.Count == 0 ? $"clipped text: none ({texts.Count} text blocks)" : $"clipped text: {clipped.Count}");
         foreach (var c in clipped.Take(6)) errors.Add("clipped text: " + c);
 

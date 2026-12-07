@@ -66,6 +66,7 @@ public abstract partial class AppPageBase : Page
         // Page margin: 32 px, 24 px when the window is under 1000 px wide.
         SizeChanged += (_, _) => ApplyPageMargin();
         Loaded += (_, _) => ApplyPageMargin();
+        Loaded += (_, _) => Snapshots.LayoutProbe.InjectIfAsked(this);
     }
 
     /// <summary>True when the window is under 1000 logical px wide (narrow layout: 24 px margins).</summary>
