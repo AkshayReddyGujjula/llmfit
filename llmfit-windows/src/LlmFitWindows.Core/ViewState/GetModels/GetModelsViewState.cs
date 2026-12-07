@@ -1,0 +1,125 @@
+using LlmFitWindows.Core.Wire;
+
+namespace LlmFitWindows.Core.ViewState.GetModels;
+
+/// <summary>Where the hf-search part of the page stands.</summary>
+public enum SearchPhase { Idle, Searching, Results, NoResults, NoNetwork, Failed }
+
+/// <summary>Where a long task on the page stands (download, file list).</summary>
+public enum TaskPhase { Idle, Running, Done, Failed, Cancelled }
+
+/// <summary>Where the model started with <c>run --server</c> stands.</summary>
+public enum ServerPhase
+{
+    Idle,
+    /// <summary>llmfit started; it has not printed its start line yet.</summary>
+    Starting,
+    /// <summary>llmfit printed "Starting llama-server on port N with PATH...".</summary>
+    Running,
+    /// <summary>The user pressed Stop; the whole process tree was ended.</summary>
+    Stopped,
+    /// <summary>llama-server ended by itself with exit code 0.</summary>
+    Ended,
+    Failed,
+}
+
+/// <summary>hf-search: llmfit's GGUF search on HuggingFace.</summary>
+public sealed record SearchState
+{
+    public SearchPhase Phase { get; init; }
+    public string Query { get; init; } = "";
+    /// <summary>The <c>--limit</c> passed, or null for llmfit's default (10).</summary>
+    public int? Limit { get; init; }
+    public IReadOnlyList<HfSearchRow> Rows { get; init; } = [];
+    /// <summary>llmfit's own line for no results, or the error sentence.</summary>
+    public string? Message { get; init; }
+}
+
+/// <summary><c>download &lt;repo&gt; --list</c>: the GGUF files in one repo.</summary>
+public sealed record FileListState
+{
+    public TaskPhase Phase { get; init; }
+    public string Repo { get; init; } = "";
+    public IReadOnlyList<GgufFileRow> Rows { get; init; } = [];
+    public string? Message { get; init; }
+    /// <summary>What llmfit printed on stderr when it failed, line by line.</summary>
+    public IReadOnlyList<string> ErrorLines { get; init; } = [];
+}
+
+/// <summary>A download started with <c>download</c>.</summary>
+public sealed record DownloadState
+{
+    public TaskPhase Phase { get; init; }
+    public string Model { get; init; } = "";
+    public string? Quant { get; init; }
+    public string? Budget { get; init; }
+    public string? OutputDir { get; init; }
+    /// <summary>llmfit's percent as printed ("12.4"), or null before the first progress line.</summary>
+    public string? PercentText { get; init; }
+    /// <summary>The same as a number, for the progress bar only.</summary>
+    public double? Percent { get; init; }
+    /// <summary>llmfit's status text after the percent ("Downloading 0.1/0.4 GB").</summary>
+    public string? Status { get; init; }
+    /// <summary>The repo llmfit chose when it searched for the name ("Using first result: ...").</summary>
+    public string? ChosenRepo { get; init; }
+    /// <summary>Every stdout line except the progress redraws, as llmfit printed them.</summary>
+    public IReadOnlyList<string> Log { get; init; } = [];
+    /// <summary>The path in llmfit's "Saved to:" line.</summary>
+    public string? SavedTo { get; init; }
+    public string? Message { get; init; }
+    /// <summary>What llmfit printed on stderr, line by line (its own error text).</summary>
+    public IReadOnlyList<string> ErrorLines { get; init; } = [];
+}
+
+/// <summary>A model started with <c>run --server</c>.</summary>
+public sealed record ServerState
+{
+    public ServerPhase Phase { get; init; }
+    public string Model { get; init; } = "";
+    /// <summary>The port llmfit printed in its start line.</summary>
+    public string? Port { get; init; }
+    /// <summary>llmfit's start line, exactly.</summary>
+    public string? StartLine { get; init; }
+    /// <summary>llama-server's own "listening on" line, exactly, once it printed one.</summary>
+    public string? ListeningLine { get; init; }
+    /// <summary>The last lines llmfit and llama-server printed.</summary>
+    public IReadOnlyList<string> Log { get; init; } = [];
+    public string? Message { get; init; }
+    public IReadOnlyList<string> ErrorLines { get; init; } = [];
+    public int? ExitCode { get; init; }
+}
+
+/// <summary>The last "Chat in a terminal" request.</summary>
+public sealed record ChatState
+{
+    public string? Model { get; init; }
+    /// <summary>True when the terminal window was opened.</summary>
+    public bool Opened { get; init; }
+    public string? Message { get; init; }
+}
+
+/// <summary>Everything the Get models page shows. Built by <see cref="GetModelsSession"/> (live) or from a UI walk
+/// state file (<see cref="GetModelsStateData"/>).</summary>
+public sealed record GetModelsViewState
+{
+    public SearchState Search { get; init; } = new();
+    public FileListState Files { get; init; } = new();
+    public DownloadState Download { get; init; } = new();
+    public ServerState Server { get; init; } = new();
+    public ChatState Chat { get; init; } = new();
+
+    /// <summary>The <c>LLMFIT_MODELS_DIR</c> folder passed to download and run, or null for llmfit's own default.</summary>
+    public string? ModelsDir { get; init; }
+
+    /// <summary>Why the start buttons are off: another long task runs. Null when they may be used.</summary>
+    public string? Busy { get; init; }
+
+    /// <summary>False when Windows reports no network connection.</summary>
+    public bool NetworkAvailable { get; init; } = true;
+
+    /// <summary>True while this page's download or file list runs (its Cancel is on).</summary>
+    public bool DownloadRunning => Download.Phase == TaskPhase.Running || Files.Phase == TaskPhase.Running;
+
+    /// <summary>True while the server runs or starts (its Stop is on).</summary>
+    public bool ServerRunning => Server.Phase is ServerPhase.Starting or ServerPhase.Running;
+}

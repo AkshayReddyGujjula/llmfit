@@ -1,0 +1,58 @@
+using System.Text.RegularExpressions;
+using LlmFitWindows.Core.Engine;
+
+namespace LlmFitWindows.Core.ViewState.GetModels;
+
+/// <summary>One file in llmfit's <c>download --list</c> table, both columns exactly as llmfit printed them.</summary>
+public sealed record GgufFileRow(string Filename, string Size);
+
+/// <summary>
+/// llmfit's <c>download &lt;repo&gt; --list</c> text (llmfit-tui/src/main.rs:2808-2821):
+/// <code>
+/// Available GGUF files in &lt;repo&gt;:
+/// Filename                                                           Size
+/// ------------------------------------------------------------------------
+/// &lt;filename, 60 wide&gt; &lt;size, right-aligned in 10: "{:.1} GB" or "{:.0} MB"&gt;
+/// </code>
+/// </summary>
+public static partial class GgufFileList
+{
+    private const string Prefix = "Available GGUF files in ";
+
+    /// <summary>The repo and the rows. Throws <see cref="LlmFitFormatException"/> when the text holds no such table.</summary>
+    public static (string? Repo, IReadOnlyList<GgufFileRow> Rows) Parse(IEnumerable<string> lines)
+    {
+        var all = lines.ToList();
+        var title = all.FindIndex(l => l.StartsWith(Prefix, StringComparison.Ordinal));
+        if (title < 0) throw new LlmFitFormatException("download --list printed no \"Available GGUF files\" line");
+        var repo = all[title][Prefix.Length..].TrimEnd().TrimEnd(':');
+        var dashes = all.FindIndex(title, l => l.StartsWith("-----", StringComparison.Ordinal));
+        if (dashes < 0) throw new LlmFitFormatException("download --list printed no file table");
+        var rows = new List<GgufFileRow>();
+        for (var i = dashes + 1; i < all.Count; i++)
+        {
+            var line = all[i].TrimEnd();
+            if (line.Length == 0) break;
+            var m = RowPattern().Match(line);
+            rows.Add(m.Success ? new GgufFileRow(m.Groups[1].Value, m.Groups[2].Value) : new GgufFileRow(line.Trim(), "-"));
+        }
+        return (repo, rows);
+    }
+
+    [GeneratedRegex(@"^(.*\S)\s+(\d+(?:\.\d+)? (?:GB|MB))$")]
+    private static partial Regex RowPattern();
+}
+
+/// <summary>Reads llmfit's download text for the lines a page shows apart from the log.</summary>
+public static class DownloadText
+{
+    /// <summary>The repo llmfit chose when it searched for the name (main.rs:2789-2795: "Using first result: &lt;repo&gt;").</summary>
+    public static string? ChosenRepo(IEnumerable<string> lines) =>
+        lines.Select(l => l.Trim())
+             .Where(l => l.StartsWith("Using first result: ", StringComparison.Ordinal))
+             .Select(l => l["Using first result: ".Length..].Trim())
+             .LastOrDefault();
+
+    /// <summary>True for a progress redraw line (the progress bar shows it instead of the log).</summary>
+    public static bool IsProgressLine(string line) => LongCommandText.ParseProgress(line) is not null;
+}
