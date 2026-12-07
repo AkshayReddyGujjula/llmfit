@@ -424,4 +424,12 @@ public sealed class ModelsViewStateTests
         Assert.Contains(data.View.Rows, r => r.NonRunnable && r.FitText == "Non-runnable" && r.Mode == "-");
         Assert.Contains("backend-incompatible", data.View.ReturnedLine(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_state_with_no_data_draws_the_loading_state()
+    {
+        var data = ModelsStateData.Parse(null);
+        Assert.Equal(ModelsOutcome.Loading, data.Outcome);
+        Assert.Equal(ModelsOutcome.Loading, data.Picks.Load.Outcome);
+    }
 }
