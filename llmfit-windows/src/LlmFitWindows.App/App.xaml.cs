@@ -95,8 +95,7 @@ public partial class App : Application
             // llmfit's parser details (why its output could not be read) go to the log; pages show a plain message.
             EngineDiagnostics.Detail += line => _log.LogWarning("llmfit detail: {Detail}", line);
             EngineHost.Shared.UseDefaults(() => Settings.Current.ToEngineDefaults());
-            Hooks.AddCloseCheck(() => ShellHooks.EngineWork(EngineBusyKind()));
-            Hooks.AddShutdownStep(() => EngineHost.Shared.Dispose());
+            Hooks.WireEngine(EngineHost.Shared);
             // Warm llmfit's version gate once, in the background, so the first long command does not wait for it. A
             // failure is logged; the pages show the engine's state themselves. Never in tool runs (no real llmfit work).
             if (!_options.IsToolRun) _ = WarmEngineAsync();
@@ -152,10 +151,6 @@ public partial class App : Application
         window.DispatcherQueue.TryEnqueue(window.BringToFront);
     }
 
-    /// <summary>What holds llmfit's one long-task slot now: a running download, run, bench or update, or a held
-    /// hf-search.</summary>
-    private static LlmFitCommandKind? EngineBusyKind() => EngineHost.Shared.Long.BusyKind;
-
     private async Task WarmEngineAsync()
     {
         try
@@ -199,6 +194,7 @@ public partial class App : Application
         try
         {
             if (!_options.IsToolRun && !await MayCloseAsync()) return;
+            Hooks.NotifyClosing();
         }
         finally { Volatile.Write(ref _closeCheck, 0); }
         await ShutdownAsync(ExitCode);
@@ -206,13 +202,9 @@ public partial class App : Application
 
     /// <summary>Asks every close check; when something runs (or a check could not answer), asks the user in one dialog.
     /// Anything that goes wrong while asking keeps the app open: closing would stop work without asking.</summary>
-    private async Task<bool> MayCloseAsync()
-    {
-        try
+    private Task<bool> MayCloseAsync() =>
+        Hooks.AcceptCloseAsync(async decision =>
         {
-            var decision = await Hooks.DecideAsync();
-            foreach (var p in decision.Problems) _log.LogWarning("Close check: {Problem}", p);
-            if (!decision.MustAsk) return true;
             var root = _window?.Root.XamlRoot;
             if (root is null)
             {
@@ -231,14 +223,11 @@ public partial class App : Application
             var answer = await dialog.ShowAsync();
             _log.LogInformation("Close asked ({Running}): {Answer}", string.Join(" ", decision.Running), answer);
             return answer == ContentDialogResult.Primary;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        }, (message, ex) =>
         {
-            // For example another dialog is already open. Treat it as "keep running", never as "close".
-            _log.LogError(ex, "Could not ask before closing; the app stays open.");
-            return false;
-        }
-    }
+            if (ex is null) _log.LogWarning("{Message}", message);
+            else _log.LogError(ex, "{Message}", message);
+        });
 
     /// <summary>Runs the shutdown steps (each on a background thread, bounded at 10 s, awaited so the UI thread keeps
     /// pumping), then closes the window and exits with <paramref name="exitCode"/>. Safe to call more than once.</summary>
@@ -246,6 +235,7 @@ public partial class App : Application
     {
         ExitCode = Math.Max(ExitCode, exitCode);
         if (Interlocked.Exchange(ref _shutdownStarted, 1) == 1) return;
+        Hooks.NotifyClosing();
         try
         {
             await Task.Yield(); // never close the window on the stack of a window event (Closing or Closed)

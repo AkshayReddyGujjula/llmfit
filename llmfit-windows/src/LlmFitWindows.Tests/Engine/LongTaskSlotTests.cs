@@ -1,4 +1,7 @@
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.Shell;
+using LlmFitWindows.Core.ViewState.GetModels;
+using LlmFitWindows.Tests.Pages.GetModels;
 using LlmFitWindows.Tests.TestSupport;
 
 namespace LlmFitWindows.Tests.Engine;
@@ -151,5 +154,106 @@ public sealed class LongTaskSlotTests
         Assert.Equal(LlmFitMessages.Closing, syncWhy);
         Assert.Null(host.Long.TryHold(LlmFitCommandKind.HfSearch, out var holdWhy));
         Assert.Equal(LlmFitMessages.Closing, holdWhy);
+    }
+
+    [Fact]
+    public async Task ShellCloseFlow_WithPendingServerStart_ChecksKeepRunningAndStopAndClose()
+    {
+        // Choice 1: Keep running -> pending server completes version check, launches with expected argv + child, and Stop kills both.
+        using (var keepFake = new FakeEngine().VersionDelay(600))
+        {
+            keepFake.Scenario(new
+            {
+                log = keepFake.LogFile,
+                spawn_child = true,
+                steps = new object[]
+                {
+                    new { @out = "Starting llama-server on port 8080 with a.gguf...\n" },
+                    new { sleep_ms = 150 },
+                    new { err = "main: server is listening on http://127.0.0.1:8080 - starting the main loop\n" },
+                    new { hang = true },
+                },
+                exit = 0,
+            });
+            using var host = keepFake.Host();
+            var hooks = new ShellHooks();
+            using var wired = hooks.WireEngine(host);
+            var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+
+            var serverTask = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+
+            CloseDecision? keepDecision = null;
+            var keepAccepted = await hooks.AcceptCloseAsync(d =>
+            {
+                keepDecision = d;
+                return Task.FromResult(false); // Keep running
+            });
+            Assert.False(keepAccepted);
+            Assert.NotNull(keepDecision);
+            Assert.True(keepDecision!.MustAsk);
+            Assert.Contains("A model is still running.", keepDecision.Running);
+            Assert.False(host.Long.IsClosing);
+
+            var started = await serverTask.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.True(started.Started, started.Reason);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running && keepFake.LoggedPids("CHILD").Count > 0);
+
+            var lines = keepFake.LogLines();
+            Assert.Contains(lines, l => l.Contains("ARGS --no-dashboard|run|--server|--port=8080|--json|--|a.gguf", StringComparison.Ordinal));
+            var serverPids = keepFake.LoggedPids("PID");
+            var childPids = keepFake.LoggedPids("CHILD");
+            Assert.NotEmpty(serverPids);
+            Assert.NotEmpty(childPids);
+
+            session.StopServer();
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Stopped);
+            foreach (var pid in serverPids.Concat(childPids))
+                Assert.True(FakeEngine.WaitGone(pid, TimeSpan.FromSeconds(5)), $"process {pid} stayed alive after Stop");
+        }
+
+        // Choice 2: Stop and close -> AcceptCloseAsync gates launches synchronously before the yield into shutdown disposal.
+        using (var stopFake = new FakeEngine().VersionDelay(800))
+        {
+            stopFake.Scenario(new
+            {
+                log = stopFake.LogFile,
+                spawn_child = true,
+                steps = new object[] { new { hang = true } },
+                exit = 0,
+            });
+            using var host = stopFake.Host();
+            var hooks = new ShellHooks();
+            using var wired = hooks.WireEngine(host);
+            var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+
+            var pending = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+
+            CloseDecision? stopDecision = null;
+            var stopAccepted = await hooks.AcceptCloseAsync(d =>
+            {
+                stopDecision = d;
+                return Task.FromResult(true); // Stop and close
+            });
+            Assert.True(stopAccepted);
+            Assert.NotNull(stopDecision);
+            Assert.True(stopDecision!.MustAsk);
+            Assert.Contains("A model is still running.", stopDecision.Running);
+            Assert.True(host.Long.IsClosing);
+
+            // Simulate the yield window before background shutdown disposal runs: the version check finishes,
+            // and the pending server MUST NOT launch.
+            await Task.Yield();
+            var outcome = await pending.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.False(outcome.Started);
+            Assert.Equal(LlmFitMessages.Closing, outcome.Reason);
+            Assert.Empty(stopFake.LogLines());
+            Assert.Empty(stopFake.LoggedPids("PID"));
+            Assert.Empty(stopFake.LoggedPids("CHILD"));
+
+            await hooks.RunShutdownAsync((_, _) => { });
+            Assert.Null(host.Long.BusyKind);
+        }
     }
 }

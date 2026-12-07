@@ -21,6 +21,7 @@ public sealed class ShellHooks
 
     private readonly object _gate = new();
     private readonly List<Entry<Func<CancellationToken, Task<string?>>>> _checks = [];
+    private readonly List<Entry<Action>> _closing = [];
     private readonly List<Entry<Func<Task>>> _steps = [];
 
     private sealed class Entry<T>(object key, T run)
@@ -49,6 +50,64 @@ public sealed class ShellHooks
     {
         ArgumentNullException.ThrowIfNull(whatIsStillRunning);
         return Add(_checks, whatIsStillRunning, whatIsStillRunning);
+    }
+
+    /// <summary>Adds a synchronous callback run as soon as closing is accepted or shutdown starts (before any
+    /// yield or background shutdown step).</summary>
+    public IDisposable AddCloseAccepted(Action onClosing)
+    {
+        ArgumentNullException.ThrowIfNull(onClosing);
+        return Add(_closing, onClosing, onClosing);
+    }
+
+    /// <summary>Wires an <see cref="EngineHost"/> into the shell's close prompt, synchronous close-acceptance gate,
+    /// and shutdown disposal.</summary>
+    public IDisposable WireEngine(EngineHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var check = AddCloseCheck(() => EngineWork(host.Long.BusyKind));
+        var closing = AddCloseAccepted(() => host.Long.BeginClosing());
+        var shutdown = AddShutdownStep(() => host.Dispose());
+        return new Registration(() =>
+        {
+            check.Dispose();
+            closing.Dispose();
+            shutdown.Dispose();
+        });
+    }
+
+    /// <summary>Runs every close-accepted callback synchronously. Safe to call more than once; never throws.</summary>
+    public void NotifyClosing()
+    {
+        Entry<Action>[] callbacks;
+        lock (_gate) callbacks = [.. _closing];
+        foreach (var cb in callbacks)
+        {
+            try { cb.Run(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        }
+    }
+
+    /// <summary>Runs every close check; when work is running (or a check failed), asks <paramref name="confirm"/>.
+    /// When close is accepted (or nothing is running), runs <see cref="NotifyClosing"/> synchronously before
+    /// returning true so pending starts cannot launch across the yield into shutdown.</summary>
+    public async Task<bool> AcceptCloseAsync(Func<CloseDecision, Task<bool>> confirm,
+        Action<string, Exception?>? log = null, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(confirm);
+        try
+        {
+            var decision = await DecideAsync(timeout).ConfigureAwait(true);
+            foreach (var p in decision.Problems) log?.Invoke($"Close check: {p}", null);
+            if (decision.MustAsk && !await confirm(decision).ConfigureAwait(true)) return false;
+            NotifyClosing();
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            log?.Invoke("Could not ask before closing; the app stays open.", ex);
+            return false;
+        }
     }
 
     /// <summary>Adds a shutdown step. It runs on a background thread: stop work, do not touch the UI.</summary>
@@ -123,6 +182,7 @@ public sealed class ShellHooks
     /// await cannot hold the caller. Problems go to <paramref name="log"/>; nothing throws.</summary>
     public async Task RunShutdownAsync(Action<string, Exception?> log, TimeSpan? timeout = null)
     {
+        NotifyClosing();
         Entry<Func<Task>>[] steps;
         lock (_gate) steps = [.. _steps];
         var limit = timeout ?? StepTimeout;

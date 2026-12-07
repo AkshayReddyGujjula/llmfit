@@ -143,4 +143,29 @@ public sealed class ShellHooksTests
         Assert.Contains("last", ran);
         release.Set();
     }
+
+    [Fact]
+    public async Task AcceptCloseAsync_CallsNotifyClosingSynchronouslyOnlyWhenAccepted()
+    {
+        var hooks = new ShellHooks();
+        var closedCount = 0;
+        hooks.AddCloseCheck(() => "A model is still running.");
+        hooks.AddCloseAccepted(() => closedCount++);
+
+        // Declined -> NotifyClosing is not called.
+        Assert.False(await hooks.AcceptCloseAsync(_ => Task.FromResult(false)));
+        Assert.Equal(0, closedCount);
+
+        // Dialog failure -> treated as keep running; NotifyClosing is not called.
+        Assert.False(await hooks.AcceptCloseAsync(_ => throw new InvalidOperationException("dialog open")));
+        Assert.Equal(0, closedCount);
+
+        // Accepted -> NotifyClosing runs synchronously before AcceptCloseAsync returns.
+        Assert.True(await hooks.AcceptCloseAsync(_ => Task.FromResult(true)));
+        Assert.Equal(1, closedCount);
+
+        // RunShutdownAsync also invokes NotifyClosing at entry.
+        await hooks.RunShutdownAsync((_, _) => { });
+        Assert.Equal(2, closedCount);
+    }
 }
