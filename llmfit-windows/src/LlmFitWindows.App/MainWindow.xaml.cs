@@ -95,8 +95,9 @@ public sealed partial class MainWindow : Window
 
     public void NavigateToStart() => Navigate(Routes.Start);
 
-    /// <summary>Opens a page. <paramref name="parameter"/> is the model name for <see cref="AppPage.ModelDetail"/> and
-    /// must be null for every other page. Help opens the documentation in the browser. False when it does not fit.</summary>
+    /// <summary>Opens a page. <paramref name="parameter"/> is a model name: required for <see cref="AppPage.ModelDetail"/>,
+    /// optional for Get models, Compare, Plan and Benchmark, and refused by every other page (see
+    /// <see cref="RouteParameter"/>). Help opens the documentation in the browser. False when it does not fit.</summary>
     public bool Navigate(AppPage page, string? parameter = null)
     {
         if (page == AppPage.Help) { _ = OpenHelpAsync(); return true; }
@@ -105,7 +106,8 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    /// <summary>Opens a route ("thispc", "modeldetail:&lt;model name&gt;"). False for an unknown route.</summary>
+    /// <summary>Opens a route ("thispc", "getmodels:&lt;model name&gt;", "modeldetail:&lt;model name&gt;"). False for an
+    /// unknown route or a parameter the route does not accept.</summary>
     public bool Navigate(string route)
     {
         if (!Routes.TryParse(route, out var args) || args is null) return false;

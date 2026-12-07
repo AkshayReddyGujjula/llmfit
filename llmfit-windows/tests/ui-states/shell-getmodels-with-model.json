@@ -1,0 +1,6 @@
+{
+  "name": "shell-getmodels-with-model",
+  "page": "GetModels",
+  "parameter": "meta-llama/Llama-3.1-8B-Instruct",
+  "description": "Get models opened with a model name, as Model detail does for its Download and Run buttons. The route parameter is optional for this page."
+}

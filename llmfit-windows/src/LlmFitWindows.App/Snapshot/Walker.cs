@@ -47,6 +47,7 @@ public static class Walker
         var states = new List<UiState>();
         var files = UiState.Files(UiState.Folder);
         if (files.Count == 0) failures.Add($"no UI state files in {UiState.Folder}");
+        foreach (var problem in Navigation.Routes.SelfCheck()) failures.Add($"routes: {problem}");
         foreach (var f in files)
         {
             try { states.Add(UiState.Load(f)); }

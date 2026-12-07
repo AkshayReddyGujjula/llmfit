@@ -60,6 +60,10 @@ public sealed class UiState
                 throw new InvalidDataException($"UI state file {file}: the {page} entry opens a browser and has no page to draw.");
             string? parameter = null;
             if (root.TryGetProperty("parameter", out var par) && par.ValueKind == JsonValueKind.String) parameter = par.GetString();
+            if (Navigation.Routes.For(page, parameter) is null)
+                throw new InvalidDataException(Navigation.Routes.Find(page)!.Parameter == Navigation.RouteParameter.Required
+                    ? $"UI state file {file}: {page} needs a \"parameter\" (the model name)."
+                    : $"UI state file {file}: {page} takes no \"parameter\".");
             string? description = null;
             if (root.TryGetProperty("description", out var d) && d.ValueKind == JsonValueKind.String) description = d.GetString();
             JsonElement? data = root.TryGetProperty("data", out var dt) && dt.ValueKind != JsonValueKind.Null ? dt.Clone() : null;
