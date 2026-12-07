@@ -7,9 +7,9 @@
   .NET or Windows App SDK install is needed), engine\llmfit.exe, engine\engine.json, llmfit's LICENSE and
   THIRD-PARTY-NOTICES.txt. The working published folder is replaced only after the new one has been checked:
   1. dotnet publish (Release, win-x64, self-contained, unpackaged, not trimmed) into a staging folder.
-  2. Adds the engine: engine\llmfit.exe and engine\engine.json from llmfit-windows\engine\ (made by
-     tools\build-engine.ps1). If they are not there yet, it copies target\release\llmfit.exe and warns that
-     engine.json is missing. If engine.json is there, the exe's sha256 must match it.
+  2. Adds the engine: engine\llmfit.exe, engine\engine.json and engine\LICENSE from llmfit-windows\engine\ (made by
+     tools\build-engine.ps1; run it first when engine\llmfit.exe is missing). The exe's sha256 must match engine.json.
+     Only when neither file is there, it copies target\release\llmfit.exe and warns that engine.json is missing.
   3. Adds LICENSE (llmfit's, from the repo root) and THIRD-PARTY-NOTICES.txt.
   4. Checks the staging folder: key runtime files, engine, licences; no ui-states\ folder, no settings.json, no logs\.
   5. Starts the staged exe once with --snapshot (its own temp data folder, off-screen) and checks exit code 0.
@@ -74,12 +74,15 @@ else {
 $license = Join-Path $repo 'LICENSE'
 if (-not (Test-Path -LiteralPath $license)) { Fail 'the llmfit LICENSE file is missing at the repo root.' }
 Copy-Item -LiteralPath $license -Destination (Join-Path $staging 'LICENSE')
-Copy-Item -LiteralPath $license -Destination (Join-Path $engineDir 'LICENSE')
+# engine\LICENSE is the one build-engine.ps1 copied beside the engine, else the same repo root file.
+$engineLicense = Join-Path $root 'engine\LICENSE'
+if (-not (Test-Path -LiteralPath $engineLicense)) { $engineLicense = $license }
+Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $engineDir 'LICENSE')
 Copy-Item -LiteralPath (Join-Path $root 'src\LlmFitWindows.App\THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $staging 'THIRD-PARTY-NOTICES.txt')
 
 # 4. Check the staging folder
 $problems = New-Object System.Collections.Generic.List[string]
-$mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico',
+$mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico', 'Assets\logo-light.png', 'Assets\logo-dark.png',
     'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
     'Microsoft.UI.Xaml.Controls.pri', 'coreclr.dll', 'hostfxr.dll',
     'engine\llmfit.exe', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt')
