@@ -105,6 +105,11 @@ public sealed record ModelDetailData
     // MoE & parallelism
     public required bool IsMoe { get; init; }
     public required string MoeOffloadedGbText { get; init; }
+
+    /// <summary>llmfit's "MoE Architecture" block lines, verbatim, from the text <c>info</c> call. Empty when
+    /// llmfit printed no usable block: the card hides it rather than showing app words in its place.</summary>
+    public required IReadOnlyList<string> MoeTextLines { get; init; }
+
     public required string SupportsTpText { get; init; }
     public required string TpSizeText { get; init; }
     public required string PpSizeText { get; init; }
@@ -174,7 +179,8 @@ public static class ModelDetailViewStateBuilder
         ErrorBody = "Choose a model on the Models page to see its fit, memory, speed and scores from llmfit.",
     };
 
-    public static ModelDetailViewState FromResult(string? requestedModel, LlmFitResult<FitDocument> result)
+    public static ModelDetailViewState FromResult(string? requestedModel, LlmFitResult<FitDocument> result,
+        string? moeText = null)
     {
         var req = requestedModel?.Trim() ?? "";
         if (string.IsNullOrEmpty(req)) return NoModelSelected();
@@ -192,7 +198,7 @@ public static class ModelDetailViewStateBuilder
                         ErrorBody = $"llmfit returned no model matching \"{req}\".",
                     };
                 }
-                return FromDocument(req, result.Value);
+                return FromDocument(req, result.Value, moeText);
 
             case LlmFitStatus.EngineMissing:
                 return new ModelDetailViewState
@@ -283,7 +289,7 @@ public static class ModelDetailViewStateBuilder
         }
     }
 
-    public static ModelDetailViewState FromDocument(string requestedModel, FitDocument document)
+    public static ModelDetailViewState FromDocument(string requestedModel, FitDocument document, string? moeText = null)
     {
         if (document.Models is not { Count: > 0 })
         {
@@ -300,7 +306,7 @@ public static class ModelDetailViewStateBuilder
         {
             Kind = ModelDetailStateKind.Ready,
             RequestedModel = requestedModel,
-            Model = BuildModel(document.Models[0]),
+            Model = BuildModel(document.Models[0], moeText),
             SystemSummary = FormatSystemSummary(document.System),
         };
     }
@@ -387,7 +393,13 @@ public static class ModelDetailViewStateBuilder
             try
             {
                 var doc = JsonSerializer.Deserialize<FitDocument>(infoEl.GetRawText(), LlmFitParsers.Options);
-                if (doc is not null) return FromDocument(req, doc);
+                if (doc is not null)
+                {
+                    var infoText = obj.TryGetProperty("infoText", out var textEl) && textEl.ValueKind == JsonValueKind.String
+                        ? textEl.GetString()
+                        : null;
+                    return FromDocument(req, doc, infoText);
+                }
             }
             catch (JsonException ex)
             {
@@ -404,7 +416,7 @@ public static class ModelDetailViewStateBuilder
         return NoModelSelected();
     }
 
-    public static ModelDetailData BuildModel(FitModel m)
+    public static ModelDetailData BuildModel(FitModel m, string? moeText = null)
     {
         var fitLevel = m.Fit;
         var fitLabel = !string.IsNullOrWhiteSpace(m.FitLabel)
@@ -434,7 +446,7 @@ public static class ModelDetailViewStateBuilder
 
         var estimatedTpsText = layoutRefusal is not null
             ? "- (layout refused)"
-            : LlmNumber.Show(m.EstimatedTps);
+            : LlmNumberText.Fixed(m.EstimatedTps, 1);
 
         var supportsTpText = m.SupportsTp is { Count: > 0 }
             ? string.Join(", ", m.SupportsTp.Select(n => n.Text))
@@ -476,25 +488,25 @@ public static class ModelDetailViewStateBuilder
             Runtime = runtime,
             RuntimeLabel = runtimeLabel,
 
-            ScoreText = LlmNumber.Show(m.Score),
+            ScoreText = LlmNumberText.Fixed(m.Score, 1),
             ScoreValue = m.Score?.Value,
-            QualityScoreText = LlmNumber.Show(m.ScoreComponents?.Quality),
+            QualityScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Quality, 0),
             QualityScoreValue = m.ScoreComponents?.Quality?.Value,
-            SpeedScoreText = LlmNumber.Show(m.ScoreComponents?.Speed),
+            SpeedScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Speed, 0),
             SpeedScoreValue = m.ScoreComponents?.Speed?.Value,
-            FitScoreText = LlmNumber.Show(m.ScoreComponents?.Fit),
+            FitScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Fit, 0),
             FitScoreValue = m.ScoreComponents?.Fit?.Value,
-            ContextScoreText = LlmNumber.Show(m.ScoreComponents?.Context),
+            ContextScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Context, 0),
             ContextScoreValue = m.ScoreComponents?.Context?.Value,
 
-            MemoryRequiredGbText = LlmNumber.Show(m.MemoryRequiredGb),
+            MemoryRequiredGbText = LlmNumberText.Fixed(m.MemoryRequiredGb, 1),
             MemoryRequiredGbValue = m.MemoryRequiredGb?.Value,
-            MemoryAvailableGbText = LlmNumber.Show(m.MemoryAvailableGb),
+            MemoryAvailableGbText = LlmNumberText.Fixed(m.MemoryAvailableGb, 1),
             MemoryAvailableGbValue = m.MemoryAvailableGb?.Value,
-            TotalMemoryGbText = LlmNumber.Show(m.TotalMemoryGb),
-            UtilizationPctText = LlmNumber.Show(m.UtilizationPct),
+            TotalMemoryGbText = LlmNumberText.Fixed(m.TotalMemoryGb, 1),
+            UtilizationPctText = LlmNumberText.Fixed(m.UtilizationPct, 1),
             UtilizationPctValue = m.UtilizationPct?.Value,
-            DiskSizeGbText = LlmNumber.Show(m.DiskSizeGb),
+            DiskSizeGbText = LlmNumberText.Fixed(m.DiskSizeGb, 1),
             BestQuantText = bestQuant ?? Missing,
             QuantizationText = TextOrMissing(m.Quantization),
 
@@ -506,14 +518,15 @@ public static class ModelDetailViewStateBuilder
             EstimatedTpsValue = layoutRefusal is not null ? null : m.EstimatedTps?.Value,
             EstimateConfidenceLabel = TextOrMissing(m.EstimateConfidenceLabel ?? m.EstimateConfidence),
             EstimateBasis = BuildEstimateBasis(m.EstimateBasis),
-            PrefillTpsText = LlmNumber.Show(m.PrefillTps),
-            TtftMsText = LlmNumber.Show(m.TtftMs),
+            PrefillTpsText = LlmNumberText.Fixed(m.PrefillTps, 0),
+            TtftMsText = LlmNumberText.Fixed(m.TtftMs, 0),
             VerifyCommand = TextOrNull(m.VerifyCommand),
             MeasuredTps = measured,
             LayoutRefusal = layoutRefusal,
 
             IsMoe = m.IsMoe == true,
-            MoeOffloadedGbText = LlmNumber.Show(m.MoeOffloadedGb),
+            MoeOffloadedGbText = LlmNumberText.Fixed(m.MoeOffloadedGb, 1),
+            MoeTextLines = MoeArchitectureText.ParseLines(moeText),
             SupportsTpText = supportsTpText,
             TpSizeText = LlmNumber.Show(m.TpSize),
             PpSizeText = LlmNumber.Show(m.PpSize),
@@ -545,11 +558,11 @@ public static class ModelDetailViewStateBuilder
         {
             MethodCode = method ?? Missing,
             MethodDescription = description,
-            GpuBandwidthGbpsText = LlmNumber.Show(b?.GpuBandwidthGbps),
-            DdrBandwidthGbpsText = LlmNumber.Show(b?.DdrBandwidthGbps),
-            EfficiencyText = LlmNumber.Show(b?.Efficiency),
+            GpuBandwidthGbpsText = LlmNumberText.Fixed(b?.GpuBandwidthGbps, 0),
+            DdrBandwidthGbpsText = LlmNumberText.Fixed(b?.DdrBandwidthGbps, 0),
+            EfficiencyText = LlmNumberText.Fixed(b?.Efficiency, 2),
             AssumedContextText = LlmNumber.Show(b?.AssumedContext),
-            LocalCalibrationText = LlmNumber.Show(b?.LocalCalibration),
+            LocalCalibrationText = LlmNumberText.Fixed(b?.LocalCalibration, 2),
         };
     }
 
@@ -558,7 +571,7 @@ public static class ModelDetailViewStateBuilder
         if (m is null) return null;
         return new MeasuredTpsView
         {
-            TokSText = LlmNumber.Show(m.TokS),
+            TokSText = LlmNumberText.Fixed(m.TokS, 1),
             SampleCountText = LlmNumber.Show(m.SampleCount),
             HardwareLabel = TextOrMissing(m.HardwareLabel),
             Source = TextOrMissing(m.Source),
@@ -616,12 +629,17 @@ public static class ModelDetailViewStateBuilder
         }
         if (sys.HasGpu == true && !string.IsNullOrWhiteSpace(sys.GpuName))
         {
-            var gpu = sys.GpuVramGb is { } vram
-                ? $"{sys.GpuName} ({vram.Text} GB{(sys.UnifiedMemory == true ? " shared" : " VRAM")})"
-                : sys.GpuName;
-            parts.Add(gpu);
+            var primary = sys.Gpus is { Count: > 0 } gpus ? gpus[0] : null;
+            parts.Add(LlmSystemText.GpuSummary(
+                primary?.Name ?? sys.GpuName,
+                primary?.VramGb ?? sys.GpuVramGb,
+                primary?.Count ?? sys.GpuCount,
+                primary?.Backend ?? sys.Backend,
+                primary?.UnifiedMemory ?? sys.UnifiedMemory,
+                sys.GpuAvailableGb,
+                primary?.FreeVramGb));
         }
-        if (!string.IsNullOrWhiteSpace(sys.Backend))
+        else if (!string.IsNullOrWhiteSpace(sys.Backend))
         {
             parts.Add(sys.Backend);
         }

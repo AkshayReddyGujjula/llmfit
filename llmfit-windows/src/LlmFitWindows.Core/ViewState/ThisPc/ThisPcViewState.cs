@@ -24,6 +24,7 @@ public enum ThisPcSectionState
     NotLoaded,
     Loading,
     Ready,
+    Cancelled,
     Error,
 }
 
@@ -59,6 +60,11 @@ public sealed record ThisPcSystemView
     public required string GpuCountText { get; init; }
     public required string GpuVramGbText { get; init; }
     public required string GpuAvailableGbText { get; init; }
+
+    /// <summary>llmfit's own GPU line for the primary group (llmfit-system text and TUI system bar wording), so a
+    /// per-card figure never reads as a pool: "name x2 (24.00 GB VRAM each = 48 GB total, CUDA)".</summary>
+    public required string GpuSummary { get; init; }
+
     public required IReadOnlyList<GpuGroupView> Gpus { get; init; }
     public required IReadOnlyList<ProviderStatusView> Providers { get; init; }
 }
@@ -163,6 +169,7 @@ public sealed record HardwareValidationView
     public required bool Ok { get; init; }
     public required string Summary { get; init; }
     public required IReadOnlyList<HardwareValidateItemView> Results { get; init; }
+    public ThisPcSectionState State { get; init; } = ThisPcSectionState.Ready;
 }
 
 public sealed record HardwareValidateItemView
@@ -176,6 +183,11 @@ public sealed record HardwareValidateItemView
 public sealed record DoctorView
 {
     public static readonly DoctorView NotLoaded = new() { State = ThisPcSectionState.NotLoaded };
+    public static readonly DoctorView Cancelled = new()
+    {
+        State = ThisPcSectionState.Cancelled,
+        ErrorMessage = "Stopped before llmfit finished the doctor report.",
+    };
 
     public required ThisPcSectionState State { get; init; }
     public string? Markdown { get; init; }
@@ -302,6 +314,7 @@ public static class ThisPcViewStateBuilder
         var s = doc.System ?? new SystemSpecs();
         var gpus = (s.Gpus ?? []).Select(BuildGpuGroup).ToList();
         var providers = BuildProviders(doc.Providers);
+        var primary = s.Gpus is { Count: > 0 } list ? list[0] : null;
 
         return new ThisPcSystemView
         {
@@ -319,6 +332,14 @@ public static class ThisPcViewStateBuilder
             GpuCountText = LlmNumber.Show(s.GpuCount),
             GpuVramGbText = LlmNumber.Show(s.GpuVramGb),
             GpuAvailableGbText = LlmNumber.Show(s.GpuAvailableGb),
+            GpuSummary = LlmSystemText.GpuSummary(
+                primary?.Name ?? s.GpuName,
+                primary?.VramGb ?? s.GpuVramGb,
+                primary?.Count ?? s.GpuCount,
+                primary?.Backend ?? s.Backend,
+                primary?.UnifiedMemory ?? s.UnifiedMemory,
+                s.GpuAvailableGb,
+                primary?.FreeVramGb),
             Gpus = gpus,
             Providers = providers,
         };
@@ -403,7 +424,7 @@ public static class ThisPcViewStateBuilder
         {
             return new HardwareProfilesView
             {
-                State = ThisPcSectionState.Error,
+                State = listResult.Status == LlmFitStatus.Cancelled ? ThisPcSectionState.Cancelled : ThisPcSectionState.Error,
                 ErrorMessage = listResult.Message,
                 ProfilesPath = path,
                 ProfilesPathExists = exists,
@@ -428,11 +449,13 @@ public static class ThisPcViewStateBuilder
         {
             Name = TextOrMissing(p.Name),
             Origin = TextOrMissing(p.Origin),
-            TotalRamGbText = LlmNumber.Show(p.TotalRamGb),
+            // llmfit hardware list prints RAM as whole GB and GPU bandwidth with no decimals
+            // (main.rs format_gb, "{b:.0} GB/s"); show the same rounding, not the JSON token.
+            TotalRamGbText = LlmNumberText.Fixed(p.TotalRamGb, 0),
             UnifiedMemoryText = BoolYesNo(p.UnifiedMemory),
-            GpuBandwidthGbpsText = LlmNumber.Show(p.GpuMemoryBandwidthGbps),
-            DdrBandwidthGbpsText = LlmNumber.Show(p.DdrBandwidthGbps),
-            GpuComputeTflopsFp16Text = LlmNumber.Show(p.GpuComputeTflopsFp16),
+            GpuBandwidthGbpsText = LlmNumberText.Fixed(p.GpuMemoryBandwidthGbps, 0),
+            DdrBandwidthGbpsText = LlmNumberText.Fixed(p.DdrBandwidthGbps, 0),
+            GpuComputeTflopsFp16Text = LlmNumberText.Fixed(p.GpuComputeTflopsFp16, 1),
             CalibrationEntriesText = LlmNumber.Show(p.CalibrationEntries),
         }).ToList();
 
@@ -469,11 +492,13 @@ public static class ThisPcViewStateBuilder
         var hwEntries = new List<KeyValueRow>();
         if (p.Hardware is not null)
         {
-            AddHardwareEntry(hwEntries, p.Hardware, "total_ram_gb", "Total RAM", " GB");
+            // llmfit hardware show prints these with main.rs's own formats: RAM {:.2}, GPU and DDR bandwidth {:.0},
+            // fp16 throughput {:.1}. Show llmfit's rounding, not the JSON token.
+            AddHardwareEntry(hwEntries, p.Hardware, "total_ram_gb", "Total RAM", " GB", 2);
             AddHardwareEntry(hwEntries, p.Hardware, "unified_memory", "Unified memory", "");
-            AddHardwareEntry(hwEntries, p.Hardware, "gpu_memory_bandwidth_gbps", "GPU bandwidth", " GB/s");
-            AddHardwareEntry(hwEntries, p.Hardware, "ddr_bandwidth_gbps", "DDR bandwidth", " GB/s");
-            AddHardwareEntry(hwEntries, p.Hardware, "gpu_compute_tflops_fp16", "GPU fp16 throughput", " TFLOP/s");
+            AddHardwareEntry(hwEntries, p.Hardware, "gpu_memory_bandwidth_gbps", "GPU bandwidth", " GB/s", 0);
+            AddHardwareEntry(hwEntries, p.Hardware, "ddr_bandwidth_gbps", "DDR bandwidth", " GB/s", 0);
+            AddHardwareEntry(hwEntries, p.Hardware, "gpu_compute_tflops_fp16", "GPU fp16 throughput", " TFLOP/s", 1);
             foreach (var (key, val) in p.Hardware)
             {
                 if (key is "total_ram_gb" or "unified_memory" or "gpu_memory_bandwidth_gbps" or "ddr_bandwidth_gbps" or "gpu_compute_tflops_fp16")
@@ -494,13 +519,13 @@ public static class ThisPcViewStateBuilder
                     {
                         foreach (var rm in prop.Value.EnumerateObject())
                         {
-                            estEntries.Add(new KeyValueRow($"Run mode factor ({rm.Name})", FormatJsonValue(rm.Value)));
+                            estEntries.Add(new KeyValueRow($"Run mode factor ({rm.Name})", FormatJsonValue(rm.Value, 2)));
                         }
                     }
                     else
                     {
                         var label = prop.Name == "efficiency" ? "Efficiency" : prop.Name;
-                        estEntries.Add(new KeyValueRow(label, FormatJsonValue(prop.Value)));
+                        estEntries.Add(new KeyValueRow(label, prop.Name == "efficiency" ? FormatJsonValue(prop.Value, 2) : FormatJsonValue(prop.Value)));
                     }
                 }
             }
@@ -515,7 +540,7 @@ public static class ThisPcViewStateBuilder
                         Model = ReadJsonString(item, "model") ?? Missing,
                         Quant = ReadJsonString(item, "quant") ?? Missing,
                         RunMode = ReadJsonString(item, "run_mode") is { } rm ? LlmFitTerms.ShowRunMode(rm) : Missing,
-                        MeasuredTpsText = ReadJsonNumber(item, "measured_tps") ?? Missing,
+                        MeasuredTpsText = item.TryGetProperty("measured_tps", out var tps) ? FormatJsonValue(tps, 1) : Missing,
                         Source = ReadJsonString(item, "source") ?? Missing,
                     });
                 }
@@ -536,11 +561,11 @@ public static class ThisPcViewStateBuilder
             CalibrationEntries = calEntries,
             Effective = new HardwareEffectiveView
             {
-                TotalRamGbText = LlmNumber.Show(eff?.TotalRamGb),
+                TotalRamGbText = LlmNumberText.Fixed(eff?.TotalRamGb, 2),
                 UnifiedMemoryText = BoolYesNo(eff?.UnifiedMemory),
-                GpuVramGbText = LlmNumber.Show(eff?.GpuVramGb),
-                GpuBandwidthGbpsText = LlmNumber.Show(eff?.GpuBandwidthGbps),
-                EfficiencyText = LlmNumber.Show(eff?.Efficiency),
+                GpuVramGbText = LlmNumberText.Fixed(eff?.GpuVramGb, 2),
+                GpuBandwidthGbpsText = LlmNumberText.Fixed(eff?.GpuBandwidthGbps, 0),
+                EfficiencyText = LlmNumberText.Fixed(eff?.Efficiency, 2),
             },
         };
     }
@@ -549,6 +574,17 @@ public static class ThisPcViewStateBuilder
         HardwareValidateDocument? parsed,
         LlmFitResult<HardwareValidateDocument> result)
     {
+        if (result.Status == LlmFitStatus.Cancelled)
+        {
+            return new HardwareValidationView
+            {
+                Ok = false,
+                Summary = "Stopped before llmfit finished validating this file.",
+                Results = [],
+                State = ThisPcSectionState.Cancelled,
+            };
+        }
+
         var doc = result.IsOk ? result.Value : parsed;
         if (doc?.Results is { Count: > 0 } entries)
         {
@@ -559,7 +595,7 @@ public static class ThisPcViewStateBuilder
                 Name = TextOrNull(e.Name),
                 Error = TextOrNull(e.Error),
             }).ToList();
-            var ok = doc.Ok == true && items.All(i => i.Ok);
+            var ok = doc.Ok == true;
             var summary = ok
                 ? $"Valid ({items.Count} file{(items.Count == 1 ? "" : "s")} passed)"
                 : !string.IsNullOrWhiteSpace(result.EngineError)
@@ -578,6 +614,7 @@ public static class ThisPcViewStateBuilder
             Ok = false,
             Summary = result.Message,
             Results = [],
+            State = ThisPcSectionState.Error,
         };
     }
 
@@ -588,6 +625,7 @@ public static class ThisPcViewStateBuilder
             State = ThisPcSectionState.Ready,
             Markdown = result.Value.Markdown,
         },
+        LlmFitStatus.Cancelled => DoctorView.Cancelled,
         _ => new DoctorView
         {
             State = ThisPcSectionState.Error,
@@ -731,7 +769,8 @@ public static class ThisPcViewStateBuilder
         IReadOnlyDictionary<string, JsonElement> dict,
         string key,
         string label,
-        string unitSuffix)
+        string unitSuffix,
+        int decimals = -1)
     {
         if (!dict.TryGetValue(key, out var val)) return;
         if (val.ValueKind == JsonValueKind.Null)
@@ -739,25 +778,22 @@ public static class ThisPcViewStateBuilder
             target.Add(new KeyValueRow(label, Missing));
             return;
         }
-        var formatted = FormatJsonValue(val);
+        var formatted = FormatJsonValue(val, decimals);
         target.Add(new KeyValueRow(label, formatted == Missing ? Missing : formatted + unitSuffix));
     }
 
-    private static string FormatJsonValue(JsonElement el) => el.ValueKind switch
+    private static string FormatJsonValue(JsonElement el, int decimals = -1) => el.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.Undefined => Missing,
         JsonValueKind.True => "Yes",
         JsonValueKind.False => "No",
-        JsonValueKind.Number => el.GetRawText(),
+        JsonValueKind.Number => decimals >= 0 ? LlmNumberText.Fixed(el.GetDouble(), decimals) : el.GetRawText(),
         JsonValueKind.String => TextOrMissing(el.GetString()),
         _ => el.GetRawText(),
     };
 
     private static string? ReadJsonString(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? TextOrNull(v.GetString()) : null;
-
-    private static string? ReadJsonNumber(JsonElement obj, string prop) =>
-        obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetRawText() : null;
 
     private static string BoolYesNo(bool? b) => b switch
     {

@@ -51,6 +51,11 @@ public static class ThisPcLoader
             return (ThisPcSectionState.Ready, ThisPcViewStateBuilder.BuildProfileDetailFromDocument(result.Value), null);
         }
 
+        if (result.Status == LlmFitStatus.Cancelled)
+        {
+            return (ThisPcSectionState.Cancelled, null, "Stopped before llmfit finished reading this profile.");
+        }
+
         return (ThisPcSectionState.Error, null, result.Message);
     }
 
