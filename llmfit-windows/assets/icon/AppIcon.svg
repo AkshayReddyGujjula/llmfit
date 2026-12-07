@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="tileBg" x1="128" y1="12" x2="128" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D3646"/>
+      <stop offset="48%" stop-color="#1D2430"/>
+      <stop offset="100%" stop-color="#141922"/>
+    </linearGradient>
+
+    <linearGradient id="tileBorder" x1="128" y1="12" x2="128" y2="244" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4D5B72"/>
+      <stop offset="100%" stop-color="#27303F"/>
+    </linearGradient>
+
+    <linearGradient id="arcAccent" x1="48" y1="196" x2="208" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0068BA"/>
+      <stop offset="50%" stop-color="#0E88E5"/>
+      <stop offset="100%" stop-color="#4CC2FF"/>
+    </linearGradient>
+
+    <linearGradient id="coreBlock" x1="128" y1="107" x2="128" y2="161" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#CFD9E6"/>
+    </linearGradient>
+
+    <filter id="coreShadow" x="86" y="96" width="84" height="88" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#070A0F" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <!-- Outer Windows 11 rounded-square tile -->
+  <rect x="12" y="12" width="232" height="232" rx="52" fill="url(#tileBg)"/>
+  <rect x="13.25" y="13.25" width="229.5" height="229.5" rx="50.75" stroke="url(#tileBorder)" stroke-width="2.5"/>
+
+  <!-- Capacity gauge track (260 degree sweep, 140 deg to 40 deg) -->
+  <path d="M 75.91 177.71 A 68 68 0 1 1 180.09 177.71"
+        stroke="#333E50"
+        stroke-width="22"
+        stroke-linecap="round"/>
+
+  <!-- Active fit level arc (205 degree sweep, ~79% fit) -->
+  <path d="M 75.91 177.71 A 68 68 0 1 1 193.68 116.40"
+        stroke="url(#arcAccent)"
+        stroke-width="22"
+        stroke-linecap="round"/>
+
+  <!-- Calibrated indicator point at active arc tip -->
+  <circle cx="193.68" cy="116.40" r="4.8" fill="#F8FAFC"/>
+
+  <!-- Centered fitted core block -->
+  <g filter="url(#coreShadow)">
+    <rect x="101" y="107" width="54" height="54" rx="14" fill="url(#coreBlock)"/>
+    <rect x="102" y="108" width="52" height="52" rx="13" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="1.5"/>
+  </g>
+</svg>
