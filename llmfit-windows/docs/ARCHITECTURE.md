@@ -57,7 +57,9 @@ if (r.IsOk) Show(r.Value!.Models); else ShowError(r.Message);
 | `StorageAsync(StorageOptions, g)` | `storage` | `StorageDocument` |
 | `HfSearchAsync(query, limit, g)` | `hf-search` | `HfSearchResult` (parsed from llmfit's text table) |
 
-(The last five rows land in the commit after the first one that adds this file.)
+`hf-search` exits 0 in every case, and offline it prints the same "No GGUF models found" line as a search with
+no hits (`HfSearchResult.NoResults`). `INetworkStatus` (`WindowsNetworkStatus`) gives Windows' own network
+state, an app state a page may show beside it and before download and update.
 
 ### What every call does
 

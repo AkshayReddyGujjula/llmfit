@@ -36,6 +36,22 @@ public static class LlmFitParsers
     public static readonly OutputParser<HardwarePathDocument> HardwarePath =
         Object<HardwarePathDocument>(d => d.Path is null ? "there is no \"path\"" : null);
 
+    public static readonly OutputParser<DiffDocument> Diff =
+        Object<DiffDocument>(d => d.Models is null ? "there is no \"models\" list" : null);
+
+    public static readonly OutputParser<PlanDocument> Plan =
+        Object<PlanDocument>(d => d.ModelName is null && d.RunPaths is null ? "this is not a plan" : null);
+
+    public static readonly OutputParser<ConcurrencyDocument> Concurrency =
+        Object<ConcurrencyDocument>(d => d.Estimate is null ? "there is no \"estimate\" object" : null);
+
+    public static readonly OutputParser<StorageDocument> Storage =
+        Object<StorageDocument>(d => d.Storage is null ? "there is no \"storage\" object" : null);
+
+    /// <summary><c>hf-search</c>: llmfit's text table (it ignores --json).</summary>
+    public static readonly OutputParser<HfSearchResult> HfSearch = async (stream, ct) =>
+        HfSearchResult.Parse(await Text(stream, ct).ConfigureAwait(false));
+
     /// <summary><c>list</c> and <c>search</c>: a bare array of catalogue entries, read one entry at a time.</summary>
     public static readonly OutputParser<IReadOnlyList<CatalogModel>> Catalog = async (stream, ct) =>
     {

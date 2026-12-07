@@ -54,4 +54,27 @@ public sealed class LlmFitClient(ILlmFitRunner runner)
     public Task<LlmFitResult<FitDocument>> RecommendAsync(RecommendOptions? o = null, GlobalOptions? g = null,
         CancellationToken ct = default) =>
         Runner.RunAsync(LlmFitCommands.Recommend(o, g), LlmFitParsers.Fit, ct);
+
+    /// <summary>Two models side by side, or llmfit's auto-compare of the top N when no models are given.</summary>
+    public Task<LlmFitResult<DiffDocument>> DiffAsync(DiffOptions? o = null, GlobalOptions? g = null, CancellationToken ct = default) =>
+        Runner.RunAsync(LlmFitCommands.Diff(o, g), LlmFitParsers.Diff, ct);
+
+    /// <summary>The hardware a model setup needs. llmfit's "no feasible run path" comes back as Failed with
+    /// <see cref="LlmFitResult{T}.ErrorKind"/> "plan".</summary>
+    public Task<LlmFitResult<PlanDocument>> PlanAsync(PlanOptions o, GlobalOptions? g = null, CancellationToken ct = default) =>
+        Runner.RunAsync(LlmFitCommands.Plan(o, g), LlmFitParsers.Plan, ct);
+
+    public Task<LlmFitResult<ConcurrencyDocument>> ConcurrencyAsync(ConcurrencyOptions o, GlobalOptions? g = null,
+        CancellationToken ct = default) =>
+        Runner.RunAsync(LlmFitCommands.Concurrency(o, g), LlmFitParsers.Concurrency, ct);
+
+    public Task<LlmFitResult<StorageDocument>> StorageAsync(StorageOptions? o = null, GlobalOptions? g = null,
+        CancellationToken ct = default) =>
+        Runner.RunAsync(LlmFitCommands.Storage(o, g), LlmFitParsers.Storage, ct);
+
+    /// <summary>Searches Hugging Face (needs the network). llmfit exits 0 even when offline; see
+    /// <see cref="HfSearchResult.NoResults"/>.</summary>
+    public Task<LlmFitResult<HfSearchResult>> HfSearchAsync(string query, int? limit = null, GlobalOptions? g = null,
+        CancellationToken ct = default) =>
+        Runner.RunAsync(LlmFitCommands.HfSearch(query, limit, g), LlmFitParsers.HfSearch, ct);
 }

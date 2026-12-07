@@ -113,6 +113,40 @@ public sealed class LiveEngineTests
 
     [Theory]
     [MemberData(nameof(Engines))]
+    public async Task PlanningCommands_KeepTheContract(string engine)
+    {
+        if (ExeFor(engine) is not { } exe) return;
+        using var runner = new Safe(exe);
+        const string m1 = "Qwen/Qwen2.5-7B-Instruct";
+        StageThreeContract.Diff(await RunMirrored(runner,
+            LlmFitCommands.Diff(new DiffOptions { ModelA = m1, ModelB = "meta-llama/Llama-3.2-1B-Instruct" }), LlmFitParsers.Diff));
+        StageThreeContract.Diff(await RunMirrored(runner, LlmFitCommands.Diff(new DiffOptions { Limit = 3 }), LlmFitParsers.Diff));
+        StageThreeContract.Diff(await RunMirrored(runner,
+            LlmFitCommands.Diff(new DiffOptions { ModelA = m1, ModelB = "meta-llama/Llama-3.1-405B-Instruct" }), LlmFitParsers.Diff));
+        StageThreeContract.Plan(await RunMirrored(runner, LlmFitCommands.Plan(new PlanOptions { Model = m1, Context = 4096 }), LlmFitParsers.Plan));
+        StageThreeContract.Plan(await RunMirrored(runner,
+            LlmFitCommands.Plan(new PlanOptions { Model = m1, Context = 8192, Quant = "Q4_K_M", KvQuant = "q8_0" }), LlmFitParsers.Plan));
+        StageThreeContract.Concurrency(await RunMirrored(runner,
+            LlmFitCommands.Concurrency(new ConcurrencyOptions { Model = m1 }), LlmFitParsers.Concurrency));
+        StageThreeContract.Concurrency(await RunMirrored(runner,
+            LlmFitCommands.Concurrency(new ConcurrencyOptions { Model = m1, Users = 4, Context = 4096 }), LlmFitParsers.Concurrency));
+        StageThreeContract.Storage(await RunMirrored(runner, LlmFitCommands.Storage(), LlmFitParsers.Storage));
+        StageThreeContract.Storage(await RunMirrored(runner,
+            LlmFitCommands.Storage(new StorageOptions { Keep = 5, Selection = "largest", Scratch = "20G" }), LlmFitParsers.Storage));
+
+        var client = new LlmFitClient(runner);
+        var infeasible = await client.PlanAsync(new PlanOptions { Model = m1, Context = 8192, Quant = "Q4_K_M", TargetTps = 20 });
+        Assert.Equal(LlmFitStatus.Failed, infeasible.Status);
+        Assert.Equal("plan", infeasible.ErrorKind);
+
+        // hf-search needs the network; llmfit exits 0 and prints its text either way.
+        var hf = await client.HfSearchAsync("qwen", 3);
+        Assert.True(hf.IsOk, hf.Message);
+        StageThreeContract.HfSearch(hf.Value!);
+    }
+
+    [Theory]
+    [MemberData(nameof(Engines))]
     public async Task FullList_StreamsFromTheRealPipe(string engine)
     {
         if (ExeFor(engine) is not { } exe) return;
@@ -172,6 +206,10 @@ public sealed class LiveEngineTests
             LlmFitCommands.HardwarePath(), LlmFitCommands.Fit(new FitOptions { Limit = 20 }),
             LlmFitCommands.Fit(new FitOptions { Limit = 20, Codes = true }), LlmFitCommands.Info("Qwen/Qwen2.5-7B-Instruct"),
             LlmFitCommands.Recommend(new RecommendOptions { Limit = 10 }), LlmFitCommands.Search("Qwen2.5-7B"),
+            LlmFitCommands.Diff(new DiffOptions { Limit = 3 }),
+            LlmFitCommands.Plan(new PlanOptions { Model = "Qwen/Qwen2.5-7B-Instruct", Context = 4096 }),
+            LlmFitCommands.Concurrency(new ConcurrencyOptions { Model = "Qwen/Qwen2.5-7B-Instruct" }),
+            LlmFitCommands.Storage(new StorageOptions { Keep = 5 }),
         };
         foreach (var inv in invocations)
         {

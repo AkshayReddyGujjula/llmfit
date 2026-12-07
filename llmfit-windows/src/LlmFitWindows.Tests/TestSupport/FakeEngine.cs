@@ -34,6 +34,7 @@ public sealed class FakeEngine : IDisposable
         AssertIsFake(TestPaths.FakeExe);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_SCENARIO", null);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_FIXTURES", TestPaths.Fixtures);
+        ClearFixtureModeVariables();
     }
 
     /// <summary>The fake's exe, checked to be the fake.</summary>
@@ -66,6 +67,49 @@ public sealed class FakeEngine : IDisposable
     {
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_VERSION", versionLine);
         return this;
+    }
+
+    /// <summary>Plays one fixture by id ("download/success", "fit-n5"), whatever the arguments.</summary>
+    public FakeEngine Case(string? caseId)
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_CASE", caseId);
+        return this;
+    }
+
+    /// <summary>Delay between stdout lines (slow progress), overriding the fixture's own.</summary>
+    public FakeEngine LineDelay(int ms)
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_LINE_DELAY_MS", ms.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return this;
+    }
+
+    /// <summary>After playing the fixture, wait to be killed (a hang, or a server that keeps running).</summary>
+    public FakeEngine HangAfter(bool on = true)
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_HANG", on ? "1" : null);
+        return this;
+    }
+
+    /// <summary>Start a sleeping child first, so tests can check that Stop and Cancel kill the whole tree.</summary>
+    public FakeEngine SpawnChild(bool on = true)
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_SPAWN_CHILD", on ? "1" : null);
+        return this;
+    }
+
+    /// <summary>Log arguments and PIDs to <see cref="LogFile"/> in fixture mode.</summary>
+    public FakeEngine Log()
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_LOG", LogFile);
+        return this;
+    }
+
+    private static readonly string[] FixtureModeVariables =
+        ["FAKE_LLMFIT_CASE", "FAKE_LLMFIT_LINE_DELAY_MS", "FAKE_LLMFIT_HANG", "FAKE_LLMFIT_SPAWN_CHILD", "FAKE_LLMFIT_LOG"];
+
+    private static void ClearFixtureModeVariables()
+    {
+        foreach (var v in FixtureModeVariables) Environment.SetEnvironmentVariable(v, null);
     }
 
     /// <summary>A runner bound to the fake by explicit path (never the env override or the bundled path).</summary>
@@ -144,6 +188,7 @@ public sealed class FakeEngine : IDisposable
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_SCENARIO", _oldScenario);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_FIXTURES", _oldFixtures);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_VERSION", _oldVersion);
+        ClearFixtureModeVariables();
     }
 
     /// <summary>The laptop guard: long-command tests must never start a real llmfit.</summary>

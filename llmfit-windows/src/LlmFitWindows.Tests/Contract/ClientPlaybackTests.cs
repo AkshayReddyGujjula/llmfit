@@ -48,6 +48,35 @@ public sealed class ClientPlaybackTests
         var search = await c.SearchAsync("Qwen2.5-7B");
         Assert.True(search.IsOk, search.Message);
         Assert.NotEmpty(search.Value!);
+
+        const string m1 = "Qwen/Qwen2.5-7B-Instruct";
+        Assert.True((await c.DiffAsync(new DiffOptions { ModelA = m1, ModelB = "meta-llama/Llama-3.2-1B-Instruct" })).IsOk);
+        Assert.True((await c.DiffAsync(new DiffOptions { Limit = 3 })).IsOk);
+        Assert.True((await c.PlanAsync(new PlanOptions { Model = m1, Context = 4096 })).IsOk);
+        Assert.True((await c.PlanAsync(new PlanOptions { Model = m1, Context = 8192, Quant = "Q4_K_M" })).IsOk);
+        Assert.True((await c.PlanAsync(new PlanOptions { Model = m1, Context = 4096, TargetTps = 5 })).IsOk);
+        Assert.True((await c.ConcurrencyAsync(new ConcurrencyOptions { Model = m1 })).IsOk);
+        Assert.True((await c.ConcurrencyAsync(new ConcurrencyOptions { Model = m1, Context = 4096, Users = 4 })).IsOk);
+        Assert.True((await c.StorageAsync()).IsOk);
+        Assert.True((await c.StorageAsync(new StorageOptions { Keep = 5, Selection = "largest" })).IsOk);
+        var hf = await c.HfSearchAsync("qwen", 3);
+        Assert.True(hf.IsOk, hf.Message);
+        Assert.NotEmpty(hf.Value!.Rows);
+
+        var infeasible = await c.PlanAsync(new PlanOptions { Model = m1, Context = 8192, Quant = "Q4_K_M", TargetTps = 20 });
+        Assert.Equal("plan", infeasible.ErrorKind);
+    }
+
+    [Theory]
+    [InlineData("hf-search/no-network")]
+    [InlineData("hf-search/no-results")]
+    public async Task HfSearch_OfflineAndEmpty_AreOkWithNoResults(string caseId)
+    {
+        using var fake = new FakeEngine().Fixtures().Case(caseId);
+        using var runner = fake.Runner();
+        var r = await new LlmFitClient(runner).HfSearchAsync("qwen2.5 gguf");
+        Assert.True(r.IsOk, r.Message);
+        Assert.True(r.Value!.NoResults);
     }
 
     [Fact]
