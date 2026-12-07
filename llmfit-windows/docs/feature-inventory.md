@@ -189,11 +189,11 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-key-esc | Esc | tui-key | left-out | - | Terminal navigation; clears search, closes a view or goes back. |
 | tui-key-f | f | tui-key | app | Models | via `fit --perfect --json --no-dashboard`. All uses `fit`. Runnable top picks use `recommend --min-fit marginal`. Exact comparison levels use `diff --fit` on Compare. |
 | tui-key-fit-tq | f (TQ+ Fit) | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-key-shift-f | F | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-key-shift-f | F | tui-key | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
 | tui-key-filter-ranges | F parameter and memory ranges | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-key-sort-direction | Space in F sort direction | tui-key | app | Models | via `fit --sort score --json --no-dashboard`. Sorts returned values in either direction as presentation. |
-| tui-key-a | a | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-key-shift-t | T | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-key-a | a | tui-key | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
+| tui-key-shift-t | T | tui-key | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
 | tui-key-s | s | tui-key | app | Models | via `fit --sort tps --json --no-dashboard`. Uses llmfit's sort keys. |
 | tui-key-v | v | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-key-shift-v | V | tui-key | left-out | - | Terminal column selection. Each filter and sort action has its own row. |
@@ -256,9 +256,9 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-view-provider-popup | provider popup | tui-view | app | Models | via `fit --providers <providers> --json --no-dashboard`. Picks providers for the fit filter. |
 | tui-view-use-case-popup | use-case popup | tui-view | app | Models | via `recommend --use-case <category> --json --no-dashboard`. Picks one use case for recommendations. |
 | tui-view-capability-popup | capability popup | tui-view | app | Models | via `recommend --capability <caps> --json --no-dashboard`. Picks required capabilities for recommendations. |
-| tui-view-quant-popup | quantization popup | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-view-run-mode-popup | run-mode popup | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-view-params-bucket-popup | parameter bucket popup | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-view-quant-popup | quantization popup | tui-view | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
+| tui-view-run-mode-popup | run-mode popup | tui-view | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
+| tui-view-params-bucket-popup | parameter bucket popup | tui-view | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
 | tui-view-license-popup | license popup | tui-view | app | Models | via `recommend --license <licenses> --json --no-dashboard`. Picks supported license filters for recommendations. |
 | tui-view-runtime-popup | runtime popup | tui-view | app | Models | via `recommend --runtime <runtime> --json --no-dashboard`. Picks one runtime for recommendations. |
 | tui-view-download-provider-popup | download provider popup | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
@@ -278,7 +278,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-view-inference-bench-detail | Inference Bench model detail | tui-view | app | Benchmark | via `bench <model> --quality --json --no-dashboard`. Shows per-role and per-test results. |
 | tui-view-routing-matrix | Routing matrix | tui-view | app | Benchmark | via `bench --all --routing --json --no-dashboard`. Shows the engine's routing and runner-up data. |
 | tui-view-bench-cache | Inference Bench cache and resume | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-view-filter-popup | filter popup | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-view-filter-popup | filter popup | tui-view | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
 | tui-view-status-bar | status bar | tui-view | left-out | - | Terminal mode labels and key hints. |
 | tui-view-themes | terminal colour themes | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-view-boot | Terminal boot screen | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
