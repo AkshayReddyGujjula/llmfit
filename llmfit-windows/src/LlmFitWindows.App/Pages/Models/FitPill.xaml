@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- llmfit's fit level as a pill: the word llmfit printed, an icon, and the fit level colours from the tokens (never
+     colour alone). One pill per level, so the theme brushes follow light and dark by themselves. -->
+<UserControl
+    x:Class="LlmFitWindows.App.Pages.Models.FitPill"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+    <Grid>
+        <Border x:Name="PerfectPill" Style="{StaticResource PillBorderStyle}" Background="{ThemeResource PositiveSolidBrush}"
+                BorderBrush="{ThemeResource PositiveSolidBrush}" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE930;" FontSize="12" Foreground="{ThemeResource OnPositiveSolidBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="PerfectText" FontSize="12" LineHeight="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{ThemeResource OnPositiveSolidBrush}" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="GoodPill" Style="{StaticResource PillBorderStyle}" Background="{ThemeResource PositiveFillBrush}"
+                BorderBrush="{ThemeResource PositiveTextBrush}" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource PositiveTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="GoodText" FontSize="12" LineHeight="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{ThemeResource PositiveTextBrush}" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="MarginalPill" Style="{StaticResource PillBorderStyle}" Background="{ThemeResource CautionFillBrush}"
+                BorderBrush="{ThemeResource CautionTextBrush}" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource CautionTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="MarginalText" FontSize="12" LineHeight="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{ThemeResource CautionTextBrush}" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="TightPill" Style="{StaticResource PillBorderStyle}" Background="{ThemeResource CriticalFillBrush}"
+                BorderBrush="{ThemeResource CriticalTextBrush}" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource CriticalTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="TightText" FontSize="12" LineHeight="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{ThemeResource CriticalTextBrush}" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="OtherPill" Style="{StaticResource PillBorderStyle}" Background="{ThemeResource SurfaceAltBrush}"
+                BorderBrush="{ThemeResource StrokeStrongBrush}" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE8D8;" FontSize="12" Foreground="{ThemeResource TextSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="OtherText" FontSize="12" LineHeight="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{ThemeResource TextSecondaryBrush}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>
