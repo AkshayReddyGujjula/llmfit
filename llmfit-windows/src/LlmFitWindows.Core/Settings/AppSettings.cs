@@ -15,8 +15,9 @@ public enum ThemeChoice
 /// <summary>
 /// Everything the app remembers in <c>settings.json</c>: the app's light/dark theme plus the llmfit options that
 /// the Settings page manages (<c>--llama-cpp-path</c> and llmfit's environment variables). Blank or null means
-/// unset (llmfit uses its own default or inherits the system environment). Unknown fields in the file are ignored,
-/// so a newer file still loads.
+/// unset (llmfit uses its own default or inherits the system environment). The LM Studio API key is kept decrypted
+/// only in memory and is always encrypted with Windows DPAPI (<c>lmStudioApiKeyProtected</c>) when written to disk.
+/// Unknown fields in the file are ignored, so a newer file still loads.
 /// </summary>
 public sealed record AppSettings
 {
@@ -43,8 +44,17 @@ public sealed record AppSettings
     /// <summary><c>LMSTUDIO_HOST</c>.</summary>
     public string? LmStudioHost { get; init; }
 
-    /// <summary><c>LMSTUDIO_API_KEY</c>.</summary>
+    /// <summary><c>LMSTUDIO_API_KEY</c> (in-memory only; never written in plain text to settings.json).</summary>
+    [JsonIgnore]
     public string? LmStudioApiKey { get; init; }
+
+    /// <summary>DPAPI-encrypted base64 form of <see cref="LmStudioApiKey"/> persisted in settings.json.</summary>
+    public string? LmStudioApiKeyProtected { get; init; }
+
+    /// <summary>True when <c>settings.json</c> contained an encrypted LM Studio key that could not be decrypted on
+    /// this PC or Windows account (for example from a portable USB copy). Not persisted.</summary>
+    [JsonIgnore]
+    public bool LmStudioApiKeyUnreadable { get; init; }
 
     /// <summary><c>DOCKER_MODEL_RUNNER_HOST</c>.</summary>
     public string? DockerModelRunnerHost { get; init; }
@@ -104,6 +114,48 @@ public sealed record AppSettings
     }
 }
 
+/// <summary>Read-only DTO for deserializing <c>settings.json</c>, including the legacy plain-text
+/// <c>lmStudioApiKey</c> field so it can be migrated once to DPAPI and removed from disk.</summary>
+internal sealed record SettingsFileReadDto
+{
+    public int Version { get; init; } = 1;
+    public ThemeChoice Theme { get; init; } = ThemeChoice.System;
+    public string? LlamaCppPath { get; init; }
+    public string? LlamaServerHost { get; init; }
+    public string? LlamaServerPort { get; init; }
+    public string? CustomModelsPath { get; init; }
+    public string? OllamaHost { get; init; }
+    public string? LmStudioHost { get; init; }
+    public string? LmStudioApiKey { get; init; }
+    public string? LmStudioApiKeyProtected { get; init; }
+    public string? DockerModelRunnerHost { get; init; }
+    public string? VllmHost { get; init; }
+    public string? VllmPort { get; init; }
+    public string? MlxLmHost { get; init; }
+    public string? RamaLamaHost { get; init; }
+    public string? FerrumHost { get; init; }
+}
+
+/// <summary>Write-only DTO for serializing <c>settings.json</c>. Deliberately omits any plain-text API key field.</summary>
+internal sealed record SettingsFileWriteDto
+{
+    public int Version { get; init; } = 1;
+    public ThemeChoice Theme { get; init; } = ThemeChoice.System;
+    public string? LlamaCppPath { get; init; }
+    public string? LlamaServerHost { get; init; }
+    public string? LlamaServerPort { get; init; }
+    public string? CustomModelsPath { get; init; }
+    public string? OllamaHost { get; init; }
+    public string? LmStudioHost { get; init; }
+    public string? LmStudioApiKeyProtected { get; init; }
+    public string? DockerModelRunnerHost { get; init; }
+    public string? VllmHost { get; init; }
+    public string? VllmPort { get; init; }
+    public string? MlxLmHost { get; init; }
+    public string? RamaLamaHost { get; init; }
+    public string? FerrumHost { get; init; }
+}
+
 [JsonSourceGenerationOptions(
     WriteIndented = true,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -111,5 +163,6 @@ public sealed record AppSettings
     UseStringEnumConverter = true,
     ReadCommentHandling = System.Text.Json.JsonCommentHandling.Skip,
     AllowTrailingCommas = true)]
-[JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(SettingsFileReadDto))]
+[JsonSerializable(typeof(SettingsFileWriteDto))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
