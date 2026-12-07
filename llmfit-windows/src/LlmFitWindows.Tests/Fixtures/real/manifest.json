@@ -197,6 +197,21 @@
       "stdout": "fit-providers-n2.json"
     },
     {
+      "name": "fit-incompatible-mixed",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--show-incompatible",
+        "--providers=rednote-hilab,openmose,mapika,fractalgpt",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-incompatible-mixed.json",
+      "note": "runnable rows, rows too large to run (runnable false) and unsupported-runtime rows"
+    },
+    {
       "name": "list",
       "kind": "List",
       "args": [
@@ -338,6 +353,21 @@
       "exit": 0,
       "format": "json",
       "stdout": "recommend-llamacpp.json"
+    },
+    {
+      "name": "recommend-llamacpp-n5",
+      "kind": "Recommend",
+      "args": [
+        "--no-dashboard",
+        "recommend",
+        "--limit=5",
+        "--output-llamacpp",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "recommend-llamacpp-n5.json",
+      "note": "at least one llamacpp_command is set on the capture machine"
     },
     {
       "name": "recommend-bad-usecase",

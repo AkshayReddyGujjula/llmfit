@@ -43,6 +43,8 @@ FIXTURES = [
     ("fit-profile-n3", "Fit", ["--profile=nvidia-rtx-4090", "fit", "--limit=3", "--json"], "json", ""),
     ("fit-incompatible-n3", "Fit", ["fit", "--show-incompatible", "--limit=3", "--sort=tps", "--json"], "json", ""),
     ("fit-providers-n2", "Fit", ["fit", "--providers=unsloth,bartowski", "--limit=2", "--json"], "json", ""),
+    ("fit-incompatible-mixed", "Fit", ["fit", "--show-incompatible", "--providers=rednote-hilab,openmose,mapika,fractalgpt",
+                                      "--json"], "json", "runnable rows, rows too large to run (runnable false) and unsupported-runtime rows"),
     ("list", "List", ["list", "--json"], "json-list-trimmed", f"first {LIST_KEEP} entries of the full output"),
     ("search-qwen", "Search", ["search", "--json", "--", "Qwen2.5-7B"], "json", ""),
     ("search-none", "Search", ["search", "--json", "--", NONE], "json", ""),
@@ -53,6 +55,8 @@ FIXTURES = [
     ("recommend", "Recommend", ["recommend", "--limit=5", "--json"], "json", ""),
     ("recommend-coding", "Recommend", ["recommend", "--limit=3", "--use-case=coding", "--min-fit=good", "--json"], "json", ""),
     ("recommend-llamacpp", "Recommend", ["recommend", "--limit=2", "--output-llamacpp", "--json"], "json", ""),
+    ("recommend-llamacpp-n5", "Recommend", ["recommend", "--limit=5", "--output-llamacpp", "--json"], "json",
+     "at least one llamacpp_command is set on the capture machine"),
     ("recommend-bad-usecase", "Recommend", ["recommend", "--use-case=nonsense", "--json"], "json", "exit 1, stderr only"),
     ("diff-two", "Diff", ["diff", "--json", "--", M1, M2], "json", ""),
     ("diff-top3", "Diff", ["diff", "--limit=3", "--json"], "json", ""),
@@ -142,6 +146,9 @@ def main():
     exe, raw_dir = sys.argv[1], sys.argv[2]
     committed = sys.argv[3] if len(sys.argv) > 3 else None
     full_runs = os.environ.get("CAPTURE_FULL", "0") == "1"
+    # CAPTURE_ONLY=name1,name2 captures just those fixtures and merges them into the existing manifest, so the
+    # others keep their committed bytes.
+    only = {n for n in os.environ.get("CAPTURE_ONLY", "").split(",") if n}
     os.makedirs(raw_dir, exist_ok=True)
     version = subprocess.run([exe, "--no-dashboard", "--version"], capture_output=True, timeout=60).stdout.decode().strip()
     with open(os.path.join(raw_dir, "version.txt"), "w", encoding="utf-8") as f:
@@ -149,6 +156,8 @@ def main():
     scrub = scrubber()
     entries = []
     for name, kind, args, fmt, note in FIXTURES:
+        if only and name not in only:
+            continue
         full, code, out, err = run(exe, args)
         ext = "txt" if fmt == "text" else "json"
         with open(os.path.join(raw_dir, f"{name}.{ext}"), "wb") as f:
@@ -181,7 +190,18 @@ def main():
             with open(os.path.join(raw_dir, f"{name}.json"), "wb") as f:
                 f.write(out)
             print(f"{name:28} exit {code}  {len(out)} bytes")
-    if committed:
+    if committed and only:
+        path = os.path.join(committed, "manifest.json")
+        with open(path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        names = [e["name"] for e in entries]
+        kept = [e for e in manifest["fixtures"] if e["name"] not in names]
+        order = [name for name, *_ in FIXTURES]
+        manifest["fixtures"] = sorted(kept + entries, key=lambda e: order.index(e["name"]) if e["name"] in order else len(order))
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(manifest, f, indent=2)
+            f.write("\n")
+    elif committed:
         manifest = {
             "engine": version,
             "source": "Captured from the engine built on branch windows-gui (v1.1.22 plus the PR 1307 fix) on an Intel "
