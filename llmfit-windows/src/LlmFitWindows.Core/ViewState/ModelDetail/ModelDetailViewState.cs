@@ -110,6 +110,15 @@ public sealed record ModelDetailData
     /// llmfit printed no usable block: the card hides it rather than showing app words in its place.</summary>
     public required IReadOnlyList<string> MoeTextLines { get; init; }
 
+    /// <summary>The MoE card's JSON memory rows, labelled by llmfit's own JSON fields (never Active VRAM or Full
+    /// model, which exist only in llmfit's text output shown verbatim below).</summary>
+    public IReadOnlyList<(string Label, string Value)> MoeMemoryRows =>
+    [
+        ("Memory required", LlmNumberText.WithUnit(MemoryRequiredGbText, " GB")),
+        ("Required plus offloaded", LlmNumberText.WithUnit(TotalMemoryGbText, " GB")),
+        ("Offloaded in RAM", LlmNumberText.WithUnit(MoeOffloadedGbText, " GB")),
+    ];
+
     public required string SupportsTpText { get; init; }
     public required string TpSizeText { get; init; }
     public required string PpSizeText { get; init; }
@@ -441,12 +450,13 @@ public static class ModelDetailViewStateBuilder
 
         var isLlamaCpp = runtime == Runtime.LlamaCpp;
         var isGguf = string.Equals(m.Format, "gguf", StringComparison.OrdinalIgnoreCase);
-        var canDownload = ggufSources.Count > 0 || (isLlamaCpp && isGguf && m.Runnable == true && bestQuant is not null);
+        // Download resolves a GGUF repo independently of fit (main.rs:2766); only Run requires runnable.
+        var canDownload = ggufSources.Count > 0 || (isLlamaCpp && isGguf && bestQuant is not null);
         var canRun = m.Runnable == true && isLlamaCpp && layoutRefusal is null;
 
         var estimatedTpsText = layoutRefusal is not null
             ? "- (layout refused)"
-            : LlmNumberText.Fixed(m.EstimatedTps, 1);
+            : LlmNumber.Show(m.EstimatedTps);
 
         var supportsTpText = m.SupportsTp is { Count: > 0 }
             ? string.Join(", ", m.SupportsTp.Select(n => n.Text))
@@ -488,25 +498,26 @@ public static class ModelDetailViewStateBuilder
             Runtime = runtime,
             RuntimeLabel = runtimeLabel,
 
-            ScoreText = LlmNumberText.Fixed(m.Score, 1),
+            // Keep llmfit's exact JSON precision without re-rounding, so a rounded JSON value is never double-rounded.
+            ScoreText = LlmNumber.Show(m.Score),
             ScoreValue = m.Score?.Value,
-            QualityScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Quality, 0),
+            QualityScoreText = LlmNumber.Show(m.ScoreComponents?.Quality),
             QualityScoreValue = m.ScoreComponents?.Quality?.Value,
-            SpeedScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Speed, 0),
+            SpeedScoreText = LlmNumber.Show(m.ScoreComponents?.Speed),
             SpeedScoreValue = m.ScoreComponents?.Speed?.Value,
-            FitScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Fit, 0),
+            FitScoreText = LlmNumber.Show(m.ScoreComponents?.Fit),
             FitScoreValue = m.ScoreComponents?.Fit?.Value,
-            ContextScoreText = LlmNumberText.Fixed(m.ScoreComponents?.Context, 0),
+            ContextScoreText = LlmNumber.Show(m.ScoreComponents?.Context),
             ContextScoreValue = m.ScoreComponents?.Context?.Value,
 
-            MemoryRequiredGbText = LlmNumberText.Fixed(m.MemoryRequiredGb, 1),
+            MemoryRequiredGbText = LlmNumber.Show(m.MemoryRequiredGb),
             MemoryRequiredGbValue = m.MemoryRequiredGb?.Value,
-            MemoryAvailableGbText = LlmNumberText.Fixed(m.MemoryAvailableGb, 1),
+            MemoryAvailableGbText = LlmNumber.Show(m.MemoryAvailableGb),
             MemoryAvailableGbValue = m.MemoryAvailableGb?.Value,
-            TotalMemoryGbText = LlmNumberText.Fixed(m.TotalMemoryGb, 1),
-            UtilizationPctText = LlmNumberText.Fixed(m.UtilizationPct, 1),
+            TotalMemoryGbText = LlmNumber.Show(m.TotalMemoryGb),
+            UtilizationPctText = LlmNumber.Show(m.UtilizationPct),
             UtilizationPctValue = m.UtilizationPct?.Value,
-            DiskSizeGbText = LlmNumberText.Fixed(m.DiskSizeGb, 1),
+            DiskSizeGbText = LlmNumber.Show(m.DiskSizeGb),
             BestQuantText = bestQuant ?? Missing,
             QuantizationText = TextOrMissing(m.Quantization),
 
@@ -518,14 +529,14 @@ public static class ModelDetailViewStateBuilder
             EstimatedTpsValue = layoutRefusal is not null ? null : m.EstimatedTps?.Value,
             EstimateConfidenceLabel = TextOrMissing(m.EstimateConfidenceLabel ?? m.EstimateConfidence),
             EstimateBasis = BuildEstimateBasis(m.EstimateBasis),
-            PrefillTpsText = LlmNumberText.Fixed(m.PrefillTps, 0),
-            TtftMsText = LlmNumberText.Fixed(m.TtftMs, 0),
+            PrefillTpsText = LlmNumber.Show(m.PrefillTps),
+            TtftMsText = LlmNumber.Show(m.TtftMs),
             VerifyCommand = TextOrNull(m.VerifyCommand),
             MeasuredTps = measured,
             LayoutRefusal = layoutRefusal,
 
             IsMoe = m.IsMoe == true,
-            MoeOffloadedGbText = LlmNumberText.Fixed(m.MoeOffloadedGb, 1),
+            MoeOffloadedGbText = LlmNumber.Show(m.MoeOffloadedGb),
             MoeTextLines = MoeArchitectureText.ParseLines(moeText),
             SupportsTpText = supportsTpText,
             TpSizeText = LlmNumber.Show(m.TpSize),
@@ -558,11 +569,11 @@ public static class ModelDetailViewStateBuilder
         {
             MethodCode = method ?? Missing,
             MethodDescription = description,
-            GpuBandwidthGbpsText = LlmNumberText.Fixed(b?.GpuBandwidthGbps, 0),
-            DdrBandwidthGbpsText = LlmNumberText.Fixed(b?.DdrBandwidthGbps, 0),
-            EfficiencyText = LlmNumberText.Fixed(b?.Efficiency, 2),
+            GpuBandwidthGbpsText = LlmNumber.Show(b?.GpuBandwidthGbps),
+            DdrBandwidthGbpsText = LlmNumber.Show(b?.DdrBandwidthGbps),
+            EfficiencyText = LlmNumber.Show(b?.Efficiency),
             AssumedContextText = LlmNumber.Show(b?.AssumedContext),
-            LocalCalibrationText = LlmNumberText.Fixed(b?.LocalCalibration, 2),
+            LocalCalibrationText = LlmNumber.Show(b?.LocalCalibration),
         };
     }
 
@@ -571,7 +582,7 @@ public static class ModelDetailViewStateBuilder
         if (m is null) return null;
         return new MeasuredTpsView
         {
-            TokSText = LlmNumberText.Fixed(m.TokS, 1),
+            TokSText = LlmNumber.Show(m.TokS),
             SampleCountText = LlmNumber.Show(m.SampleCount),
             HardwareLabel = TextOrMissing(m.HardwareLabel),
             Source = TextOrMissing(m.Source),

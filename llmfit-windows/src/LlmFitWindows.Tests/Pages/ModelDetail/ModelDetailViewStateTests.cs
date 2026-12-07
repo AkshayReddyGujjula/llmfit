@@ -2,6 +2,7 @@ using System.Text.Json;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.ModelDetail;
+using LlmFitWindows.Core.ViewState.Plan;
 using LlmFitWindows.Core.Wire;
 using LlmFitWindows.Tests.TestSupport;
 
@@ -37,13 +38,13 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal(Runtime.LlamaCpp, m.Runtime);
         Assert.Equal("llama.cpp", m.RuntimeLabel);
         Assert.Equal("67.7", m.ScoreText);
-        Assert.Equal("82", m.QualityScoreText);
-        Assert.Equal("29", m.SpeedScoreText);
-        Assert.Equal("100", m.FitScoreText);
-        Assert.Equal("100", m.ContextScoreText);
-        Assert.Equal("8.9", m.MemoryRequiredGbText);
-        Assert.Equal("18.0", m.MemoryAvailableGbText);
-        Assert.Equal("8.9", m.TotalMemoryGbText);
+        Assert.Equal("81.5", m.QualityScoreText);
+        Assert.Equal("28.9", m.SpeedScoreText);
+        Assert.Equal("100.0", m.FitScoreText);
+        Assert.Equal("100.0", m.ContextScoreText);
+        Assert.Equal("8.93", m.MemoryRequiredGbText);
+        Assert.Equal("17.98", m.MemoryAvailableGbText);
+        Assert.Equal("8.93", m.TotalMemoryGbText);
         Assert.Equal("49.7", m.UtilizationPctText);
         Assert.Equal("8.0", m.DiskSizeGbText);
         Assert.Equal("Q8_0", m.BestQuantText);
@@ -71,7 +72,7 @@ public sealed class ModelDetailViewStateTests
     }
 
     [Fact]
-    public async Task Real_info_huge_fixture_shows_too_tight_and_disables_download_and_run()
+    public async Task Real_info_huge_fixture_shows_too_tight_allows_gguf_download_and_disables_run()
     {
         var path = Path.Combine(TestPaths.RealFixtures, "info-huge.json");
         var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit, path);
@@ -82,12 +83,40 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal("meta-llama/Llama-3.1-405B-Instruct", m.Name);
         Assert.Equal(FitLevel.TooTight, m.FitLevel);
         Assert.Equal("Too Tight", m.FitLabel);
-        Assert.Equal("239.8", m.MemoryRequiredGbText);
+        Assert.Equal("239.83", m.MemoryRequiredGbText);
         Assert.Equal("1333.7", m.UtilizationPctText);
         Assert.Equal("0", m.UsableContextText);
         Assert.False(m.Runnable);
-        Assert.False(m.CanDownload);
+        // Download resolves a llama.cpp GGUF repo independently of fit; only Run requires runnable.
+        Assert.True(m.CanDownload);
         Assert.False(m.CanRun);
+    }
+
+    [Fact]
+    public void Download_is_disabled_without_gguf_sources_when_not_gguf_or_no_best_quant()
+    {
+        var nonGguf = ModelDetailViewStateBuilder.BuildModel(new FitModel
+        {
+            Name = "example/mlx-only",
+            Runtime = "mlx",
+            Format = "mlx",
+            BestQuant = "mlx-4bit",
+            Runnable = false,
+            GgufSources = [],
+        });
+        Assert.False(nonGguf.CanDownload);
+        Assert.False(nonGguf.CanRun);
+
+        var noQuant = ModelDetailViewStateBuilder.BuildModel(new FitModel
+        {
+            Name = "example/no-quant",
+            Runtime = "llama.cpp",
+            Format = "gguf",
+            BestQuant = null,
+            Runnable = false,
+            GgufSources = [],
+        });
+        Assert.False(noQuant.CanDownload);
     }
 
     [Fact]
@@ -149,9 +178,9 @@ public sealed class ModelDetailViewStateTests
         Assert.Null(data.EstimatedTpsValue);
         Assert.False(data.CanRun);
         Assert.True(data.IsMoe);
-        Assert.Equal("15.5", data.MemoryRequiredGbText);
-        Assert.Equal("28.0", data.TotalMemoryGbText);
-        Assert.Equal("12.5", data.MoeOffloadedGbText);
+        Assert.Equal("15.50", data.MemoryRequiredGbText);
+        Assert.Equal("28.00", data.TotalMemoryGbText);
+        Assert.Equal("12.50", data.MoeOffloadedGbText);
         Assert.Empty(data.MoeTextLines);
         Assert.NotNull(data.MeasuredTps);
         Assert.Equal("42.5", data.MeasuredTps!.TokSText);
@@ -295,9 +324,16 @@ public sealed class ModelDetailViewStateTests
 
         var m = state.Model!;
         Assert.True(m.IsMoe);
-        Assert.Equal("15.5", m.MemoryRequiredGbText);
-        Assert.Equal("15.5", m.TotalMemoryGbText);
+        Assert.Equal("15.51", m.MemoryRequiredGbText);
+        Assert.Equal("15.51", m.TotalMemoryGbText);
         Assert.Equal("-", m.MoeOffloadedGbText);
+        Assert.Equal(
+            [
+                ("Memory required", "15.51 GB"),
+                ("Required plus offloaded", "15.51 GB"),
+                ("Offloaded in RAM", "-"),
+            ],
+            m.MoeMemoryRows);
         Assert.Equal(new[] { "Experts: 2 active / 4 total per token", "Active VRAM: 7.5 GB (vs 12.4 GB full model)" },
             m.MoeTextLines);
     }
@@ -342,31 +378,70 @@ public sealed class ModelDetailViewStateTests
     [InlineData("Qwen/Qwen2.5-7B-Instruct", "plan:Qwen/Qwen2.5-7B-Instruct")]
     [InlineData("  meta-llama/Llama-3.1-8B-Instruct  ", "plan:meta-llama/Llama-3.1-8B-Instruct")]
     [InlineData("org/model:Q4_K_M", "plan:org/model:Q4_K_M")]
-    public void Plan_route_text_is_the_registry_form(string model, string route)
+    public void Plan_button_route_prefills_plan_page_including_colons(string model, string route)
     {
+        // Confirm the XAML button and click handler wire directly through ModelDetailRoutes.Plan.
+        var appPages = Path.Combine(TestPaths.AppRoot, "src", "LlmFitWindows.App", "Pages");
+        var xaml = File.ReadAllText(Path.Combine(appPages, "ModelDetailPage.xaml"));
+        var code = File.ReadAllText(Path.Combine(appPages, "ModelDetailPage.xaml.cs"));
+        Assert.Contains("Click=\"PlanButton_Click\"", xaml);
+        Assert.Contains("ModelDetailRoutes.Plan(model.Name)", code);
+
         Assert.Equal(route, ModelDetailRoutes.Plan(model));
 
-        // Routes.TryParse splits at the first ':' only, so the Plan page receives the model name unchanged.
+        // Routes.TryParse splits at the first ':' only, then PlanPage passes that parameter into PlanLoader.FromStateData.
         var colon = route.IndexOf(':');
         Assert.Equal("plan", route[..colon]);
-        Assert.Equal(model.Trim(), route[(colon + 1)..]);
+        var routeModel = route[(colon + 1)..];
+        var planState = PlanLoader.FromStateData(null, routeModel);
+        Assert.Equal(model.Trim(), planState.Model);
+        Assert.Equal(model.Trim(), planState.PlanRequest.Model);
+        Assert.Equal(model.Trim(), planState.SessionsRequest.Model);
     }
 
     [Fact]
-    public async Task Text_formats_follow_llmfits_own_rounding()
+    public async Task Json_numbers_are_never_rerounded_across_a_midpoint()
     {
         var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit,
             Path.Combine(TestPaths.RealFixtures, "info.json"));
         var m = ModelDetailViewStateBuilder.BuildModel(doc.Models![0]);
 
-        // llmfit info prints "Overall Score: 67.7", "Quality: 82", "Memory Utilization: 49.7% (8.9 / 18.0 GB)".
+        // llmfit info --json prints quality 81.5, memory_required_gb 8.93, memory_available_gb 17.98.
         Assert.Equal("67.7", m.ScoreText);
-        Assert.Equal("82", m.QualityScoreText);
-        Assert.Equal("8.9", m.MemoryRequiredGbText);
-        Assert.Equal("18.0", m.MemoryAvailableGbText);
+        Assert.Equal("81.5", m.QualityScoreText);
+        Assert.Equal("8.93", m.MemoryRequiredGbText);
+        Assert.Equal("17.98", m.MemoryAvailableGbText);
         Assert.Equal("0.55", m.EstimateBasis.EfficiencyText);
 
-        // The same rounding rules as Rust's {:.N}: half to even, invariant, exactly N digits.
+        // Values on a rounding midpoint (for example raw 81.49 -> JSON 81.5, raw 8.949 -> JSON 8.95, raw 4.649 -> JSON 4.65)
+        // must keep their JSON text verbatim and never double-round to 82, 9.0 or 4.6/4.7.
+        var midpoint = ModelDetailViewStateBuilder.BuildModel(new FitModel
+        {
+            Name = "example/midpoint",
+            Score = new LlmNumber("67.5"),
+            ScoreComponents = new ScoreComponents
+            {
+                Quality = new LlmNumber("81.5"),
+                Speed = new LlmNumber("28.5"),
+                Fit = new LlmNumber("99.5"),
+                Context = new LlmNumber("50.5"),
+            },
+            MemoryRequiredGb = new LlmNumber("8.95"),
+            MemoryAvailableGb = new LlmNumber("17.95"),
+            TotalMemoryGb = new LlmNumber("8.95"),
+            DiskSizeGb = new LlmNumber("4.65"),
+            UtilizationPct = new LlmNumber("49.5"),
+            EstimatedTps = new LlmNumber("11.5"),
+        });
+        Assert.Equal("81.5", midpoint.QualityScoreText);
+        Assert.Equal("28.5", midpoint.SpeedScoreText);
+        Assert.Equal("99.5", midpoint.FitScoreText);
+        Assert.Equal("50.5", midpoint.ContextScoreText);
+        Assert.Equal("8.95", midpoint.MemoryRequiredGbText);
+        Assert.Equal("17.95", midpoint.MemoryAvailableGbText);
+        Assert.Equal("4.65", midpoint.DiskSizeGbText);
+
+        // LlmNumberText helpers used by hardware profile tables still follow Rust's {:.N} half-to-even rounding.
         Assert.Equal("17.98", LlmNumberText.Fixed(new LlmNumber("17.98202751159668"), 2));
         Assert.Equal("90", LlmNumberText.Fixed(new LlmNumber("89.6"), 0));
         Assert.Equal("82", LlmNumberText.Fixed(new LlmNumber("81.5"), 0));
@@ -375,5 +450,32 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal("-", LlmNumberText.Fixed(null, 2));
         Assert.Equal("-", LlmNumberText.WithUnit(LlmNumber.Missing, " GB"));
         Assert.Equal("32768 tokens", LlmNumberText.WithUnit("32768", " tokens"));
+    }
+
+    [Fact]
+    public async Task Moe_text_call_honours_cancellation_and_runner_shutdown()
+    {
+        using var fake = new FakeEngine().Log();
+        fake.Scenario(new
+        {
+            steps = new object[] { new { @out = "MoE Architecture:\n  Experts: 2 active / 4 total per token\n" } },
+            exit = 0,
+        });
+
+        using var runner = fake.Runner();
+        var client = new LlmFitClient(runner);
+
+        // Pre-cancelled page token never launches the child process.
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var cancelledResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null, EngineDefaults.None, cancelled.Token);
+        Assert.Null(cancelledResult);
+        Assert.Empty(fake.LogLines());
+
+        // Runner shutdown (Dispose) prevents launching the child process.
+        runner.Dispose();
+        var closedResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null, EngineDefaults.None);
+        Assert.Null(closedResult);
+        Assert.Empty(fake.LogLines());
     }
 }

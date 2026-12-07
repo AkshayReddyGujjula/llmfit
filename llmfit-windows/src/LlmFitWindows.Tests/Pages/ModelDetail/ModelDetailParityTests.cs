@@ -25,17 +25,9 @@ public sealed class ModelDetailParityTests
         using var rawDoc = JsonDocument.Parse(rawJson);
         var rawModel = rawDoc.RootElement.GetProperty("models")[0];
 
-        // 2. llmfit info as text: the numbers and words llmfit prints, with llmfit's rounding.
+        // 2. llmfit info as text: labels and lines llmfit prints alongside its JSON.
         var text = await RunRawAsync(exe, ["--no-dashboard", "info", TestModel]);
-        var overall = Number(Require(text, "Overall Score"), "Overall Score");
-        var parts = Regex.Match(text, @"Quality:\s*(\d+)\s+Speed:\s*(\d+)\s+Fit:\s*(\d+)\s+Context:\s*(\d+)");
-        Assert.True(parts.Success, "llmfit's score breakdown line is missing from its text output.");
-        var memory = Regex.Match(text, @"Memory Utilization:\s*([\d.]+)%\s*\(([\d.]+) / ([\d.]+) GB\)");
-        Assert.True(memory.Success, "llmfit's memory utilization line is missing from its text output.");
-        var disk = Regex.Match(text, @"Disk \(est\):\s*([\d.]+) GB");
-        Assert.True(disk.Success, "llmfit's disk line is missing from its text output.");
-        var baseline = Regex.Match(text, @"Baseline Est\. Speed:\s*([\d.]+) tok/s");
-        Assert.True(baseline.Success, "llmfit's baseline speed line is missing from its text output.");
+        var rawScores = rawModel.GetProperty("score_components");
 
         // 3. The app's own loader against the same engine.
         using var runner = new LlmFitRunner(exe);
@@ -55,17 +47,18 @@ public sealed class ModelDetailParityTests
         Assert.Equal(RawString(rawModel, "runtime_label") ?? RawString(rawModel, "runtime"), m.RuntimeLabel);
         Assert.StartsWith(m.RuntimeLabel, Require(text, "Runtime"));
 
-        // Every number the page shows is llmfit's printed number, not the raw JSON token.
-        Assert.Equal(overall, m.ScoreText);
-        Assert.Equal(parts.Groups[1].Value, m.QualityScoreText);
-        Assert.Equal(parts.Groups[2].Value, m.SpeedScoreText);
-        Assert.Equal(parts.Groups[3].Value, m.FitScoreText);
-        Assert.Equal(parts.Groups[4].Value, m.ContextScoreText);
-        Assert.Equal(memory.Groups[2].Value, m.MemoryRequiredGbText);
-        Assert.Equal(memory.Groups[3].Value, m.MemoryAvailableGbText);
-        Assert.Equal(memory.Groups[1].Value, m.UtilizationPctText);
-        Assert.Equal(disk.Groups[1].Value, m.DiskSizeGbText);
-        Assert.Equal(baseline.Groups[1].Value, m.EstimatedTpsText);
+        // Every number the page shows preserves llmfit info --json's exact token without re-rounding.
+        Assert.Equal(RawNumber(rawModel, "score"), m.ScoreText);
+        Assert.Equal(RawNumber(rawScores, "quality"), m.QualityScoreText);
+        Assert.Equal(RawNumber(rawScores, "speed"), m.SpeedScoreText);
+        Assert.Equal(RawNumber(rawScores, "fit"), m.FitScoreText);
+        Assert.Equal(RawNumber(rawScores, "context"), m.ContextScoreText);
+        Assert.Equal(RawNumber(rawModel, "memory_required_gb"), m.MemoryRequiredGbText);
+        Assert.Equal(RawNumber(rawModel, "memory_available_gb"), m.MemoryAvailableGbText);
+        Assert.Equal(RawNumber(rawModel, "total_memory_gb"), m.TotalMemoryGbText);
+        Assert.Equal(RawNumber(rawModel, "utilization_pct"), m.UtilizationPctText);
+        Assert.Equal(RawNumber(rawModel, "disk_size_gb"), m.DiskSizeGbText);
+        Assert.Equal(RawNumber(rawModel, "estimated_tps"), m.EstimatedTpsText);
         Assert.Equal(RawString(rawModel, "best_quant") ?? "-", m.BestQuantText);
         Assert.Equal(Require(text, "Best Quant"), m.BestQuantText);
         Assert.Equal(RawString(rawModel, "quantization") ?? "-", m.QuantizationText);
@@ -93,9 +86,15 @@ public sealed class ModelDetailParityTests
     {
         var exe = AppEngine.Require();
 
+        var rawJson = await RunRawAsync(exe, ["--no-dashboard", "info", MoeModel, "--json"]);
+        using var rawDoc = JsonDocument.Parse(rawJson);
+        var rawModel = rawDoc.RootElement.GetProperty("models")[0];
+
         var text = await RunRawAsync(exe, ["--no-dashboard", "info", MoeModel]);
-        var expectedLines = MoeArchitectureText.ParseLines(text);
+        // Extract the MoE Architecture block independently (without calling MoeArchitectureText.ParseLines).
+        var expectedLines = ExtractSectionLines(StripAnsi(text), "MoE Architecture:");
         Assert.NotEmpty(expectedLines);
+        Assert.Contains(expectedLines, l => l.StartsWith("Experts:", StringComparison.Ordinal));
 
         using var runner = new LlmFitRunner(exe);
         var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(runner), MoeModel);
@@ -105,14 +104,22 @@ public sealed class ModelDetailParityTests
         Assert.True(m.IsMoe);
         Assert.Equal(expectedLines, m.MoeTextLines);
 
-        var memory = Regex.Match(text, @"Memory Utilization:\s*([\d.]+)%\s*\(([\d.]+) / ([\d.]+) GB\)");
-        Assert.True(memory.Success);
-        Assert.Equal(memory.Groups[2].Value, m.MemoryRequiredGbText);
-        Assert.Equal(memory.Groups[3].Value, m.MemoryAvailableGbText);
-        Assert.Equal(memory.Groups[1].Value, m.UtilizationPctText);
+        Assert.Equal(RawNumber(rawModel, "memory_required_gb"), m.MemoryRequiredGbText);
+        Assert.Equal(RawNumber(rawModel, "memory_available_gb"), m.MemoryAvailableGbText);
+        Assert.Equal(RawNumber(rawModel, "total_memory_gb"), m.TotalMemoryGbText);
+        Assert.Equal(RawNumber(rawModel, "utilization_pct"), m.UtilizationPctText);
 
-        // The text block's Active VRAM and the JSON memory_required_gb are different numbers, so the card must
-        // never label memory_required_gb with llmfit's Active VRAM term.
+        // Verify the actual labels rendered by the MoE card: never Active VRAM or Full model for JSON fields.
+        Assert.Equal(
+            ["Memory required", "Required plus offloaded", "Offloaded in RAM"],
+            m.MoeMemoryRows.Select(r => r.Label).ToArray());
+        Assert.Equal(m.MemoryRequiredGbText + " GB", m.MoeMemoryRows[0].Value);
+        Assert.Equal(m.TotalMemoryGbText + " GB", m.MoeMemoryRows[1].Value);
+        Assert.DoesNotContain(m.MoeMemoryRows, r =>
+            r.Label.Contains("Active VRAM", StringComparison.OrdinalIgnoreCase)
+            || r.Label.Contains("Full model", StringComparison.OrdinalIgnoreCase));
+
+        // The text block's Active VRAM and the JSON memory_required_gb are different numbers.
         var activeVram = expectedLines.FirstOrDefault(l => l.StartsWith("Active VRAM:", StringComparison.Ordinal));
         if (activeVram is not null)
         {
@@ -193,4 +200,21 @@ public sealed class ModelDetailParityTests
 
     private static string RawNumber(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetRawText() : LlmNumber.Missing;
+
+    private static string StripAnsi(string text) => Regex.Replace(text, @"\x1B\[[0-9;]*[A-Za-z]", "");
+
+    private static IReadOnlyList<string> ExtractSectionLines(string text, string heading)
+    {
+        var all = Lines(text).ToList();
+        var start = all.FindIndex(l => string.Equals(l.Trim(), heading, StringComparison.Ordinal));
+        if (start < 0) return [];
+        var result = new List<string>();
+        for (var i = start + 1; i < all.Count; i++)
+        {
+            var trimmed = all[i].Trim();
+            if (trimmed.Length == 0 || trimmed.EndsWith(':')) break;
+            result.Add(trimmed);
+        }
+        return result;
+    }
 }

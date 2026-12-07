@@ -19,6 +19,7 @@ namespace LlmFitWindows.App.Pages;
 public sealed partial class ModelDetailPage : AppPageBase
 {
     private CancellationTokenSource? _loadCts;
+    private int _loadGen;
     private ModelDetailViewState? _state;
     private bool _loaded;
     private int _metricsCols = -1;
@@ -79,6 +80,7 @@ public sealed partial class ModelDetailPage : AppPageBase
 
     private void CancelInFlight()
     {
+        _loadGen++;
         try { _loadCts?.Cancel(); } catch (ObjectDisposedException) { }
         _loadCts?.Dispose();
         _loadCts = null;
@@ -107,6 +109,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
 
         ApplyState(ModelDetailViewStateBuilder.Loading(modelName));
+        var gen = ++_loadGen;
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         var client = EngineHost.Shared.Client;
@@ -115,12 +118,12 @@ public sealed partial class ModelDetailPage : AppPageBase
         {
             var loaded = await ModelDetailLoader.LoadAsync(
                 client, modelName, defaults: EngineHost.Shared.Defaults, ct: cts.Token);
-            if (!_loaded || cts.IsCancellationRequested) return;
+            if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
             ApplyState(loaded);
         }
         catch (OperationCanceledException)
         {
-            if (!_loaded) return;
+            if (!_loaded || gen != _loadGen) return;
             ApplyState(new ModelDetailViewState
             {
                 Kind = ModelDetailStateKind.Cancelled,
@@ -131,12 +134,13 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (!_loaded || gen != _loadGen) return;
             ErrorReporter.Report(ex, "Model detail: load");
         }
         finally
         {
             if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
-            if (_loaded) IsReady = true;
+            if (_loaded && gen == _loadGen) IsReady = true;
         }
     }
 
@@ -558,16 +562,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             return;
         }
         MoeContent.Children.Add(SectionHeading("MoE architecture"));
-        MoeContent.Children.Add(BuildKvGrid(
-        [
-            // These are the JSON fields by what llmfit says they are: memory_required_gb is the memory llmfit
-            // requires, total_memory_gb is required plus moe_offloaded_gb (serve_shared.rs fit_to_json), and
-            // moe_offloaded_gb is the inactive experts llmfit would put in RAM. Not Active VRAM and Full model:
-            // those exist only in llmfit's text output, shown verbatim below.
-            ("Memory required", WithUnit(m.MemoryRequiredGbText, " GB")),
-            ("Required plus offloaded", WithUnit(m.TotalMemoryGbText, " GB")),
-            ("Offloaded in RAM", WithUnit(m.MoeOffloadedGbText, " GB")),
-        ]));
+        MoeContent.Children.Add(BuildKvGrid(m.MoeMemoryRows));
 
         if (m.MoeTextLines.Count > 0)
         {
