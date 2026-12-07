@@ -18,10 +18,19 @@ https://github.com/dotnet/runtime
 Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
 
 ------------------------------------------------------------------------------
-Windows App SDK (Microsoft.WindowsAppSDK.WinUI, Microsoft.WindowsAppSDK.Runtime 2.7.0)
+Windows App SDK 2.7.0 (Microsoft.WindowsAppSDK.WinUI, .Foundation, .InteractiveExperiences, .Runtime)
 ------------------------------------------------------------------------------
 https://github.com/microsoft/WindowsAppSDK
-Copyright (c) Microsoft Corporation. Licensed under the MIT License.
+Copyright (c) Microsoft Corporation. Redistributed under the Microsoft Software License Terms for the Windows App
+SDK, not the MIT License. The full terms are in licenses\WindowsAppSDK-license.txt and its third-party notices in
+licenses\WindowsAppSDK-NOTICE.txt.
+
+------------------------------------------------------------------------------
+Microsoft Edge WebView2 SDK 1.0.3719.77 (Microsoft.Web.WebView2, brought in by the Windows App SDK)
+------------------------------------------------------------------------------
+https://aka.ms/webview2
+Copyright (C) Microsoft Corporation. Licensed under a BSD-style licence: the full text is in
+licenses\WebView2-LICENSE.txt and its notices in licenses\WebView2-NOTICE.txt.
 
 ------------------------------------------------------------------------------
 CommunityToolkit.Mvvm 8.4.2
@@ -30,7 +39,8 @@ https://github.com/CommunityToolkit/dotnet
 Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
 
 ------------------------------------------------------------------------------
-Microsoft.Extensions.Hosting 10.0.0 and its Microsoft.Extensions.* dependencies
+Microsoft.Extensions.Hosting 10.0.0, its Microsoft.Extensions.* dependencies 10.0.0 and
+System.Diagnostics.EventLog 10.0.0
 ------------------------------------------------------------------------------
 https://github.com/dotnet/runtime
 Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
@@ -41,7 +51,7 @@ Microsoft.Windows.SDK.BuildTools 10.0.28000.2957 and Microsoft.Windows.SDK.Build
 Used only while building. Nothing from these packages is shipped in this folder.
 
 ------------------------------------------------------------------------------
-The MIT License (as used by the projects above)
+The MIT License (as used by llmfit, .NET, CommunityToolkit.Mvvm and Microsoft.Extensions)
 ------------------------------------------------------------------------------
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation

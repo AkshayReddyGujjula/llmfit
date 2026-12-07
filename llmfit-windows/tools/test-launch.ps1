@@ -6,8 +6,11 @@
 
 .DESCRIPTION
   By default the app is started with --quiet: its window opens behind other windows without taking focus, so the
-  test never pops over your work. -Activate starts it the normal way instead. Each run gets its own data folder under
-  %TEMP%\llmfit-windows-run\shell\, so nothing is written into the published folder.
+  test never pops over your work. -Activate starts it the normal way instead.
+  The run from the published folder gets its own data folder under %TEMP%\llmfit-windows-run\shell\, so nothing
+  new is written into the published folder (checked). The run from the copy uses the real launch path with no data
+  folder given: single-instance on, and the portable data folder beside the exe, so it checks that logs\ appears
+  beside the copy's exe and that the log names the Portable data folder.
   Run it through the shared build lock from outside (it does not take the lock itself):
     & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\test-launch.ps1')
 
@@ -41,16 +44,19 @@ function Get-ProcessesUnder([string]$dir) {
         $_.ExecutablePath -and $_.ExecutablePath.StartsWith($full, [StringComparison]::OrdinalIgnoreCase) })
 }
 
-function Test-Launch([string]$dir, [string]$label) {
+function Test-Launch([string]$dir, [string]$label, [bool]$ownDataFolder) {
     $exe = Join-Path $dir $exeName
     $data = Join-Path $runRoot ('launch-data-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+    $hadSettings = Test-Path -LiteralPath (Join-Path $dir 'settings.json')
+    $hadLogs = Test-Path -LiteralPath (Join-Path $dir 'logs')
     $before = @(Get-ProcessesUnder $dir)
     if ($before.Count -gt 0) { Write-Host "FAIL ($label): $($before.Count) process(es) already running from $dir."; return $false }
     # Start-Process does not quote arguments with spaces, so quote them here.
-    $argList = @('--data-dir', "`"$data`"")
+    $argList = @()
+    if ($ownDataFolder) { $argList += @('--data-dir', "`"$data`"") }
     if (-not $Activate) { $argList += '--quiet' }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process -FilePath $exe -ArgumentList $argList -PassThru
+    $p = if ($argList.Count -gt 0) { Start-Process -FilePath $exe -ArgumentList $argList -PassThru } else { Start-Process -FilePath $exe -PassThru }
     try {
         while ($p.MainWindowHandle -eq 0 -and $sw.Elapsed.TotalSeconds -lt $WindowTimeoutSec -and -not $p.HasExited) {
             Start-Sleep -Milliseconds 200
@@ -72,8 +78,15 @@ function Test-Launch([string]$dir, [string]$label) {
             Write-Host "FAIL ($label): left running: $(($left | ForEach-Object { "$($_.Name) ($($_.ProcessId))" }) -join ', ')"
             return $false
         }
-        foreach ($bad in 'settings.json', 'logs') {
-            if (Test-Path -LiteralPath (Join-Path $dir $bad)) { Write-Host "FAIL ($label): the run wrote $bad into the app folder."; return $false }
+        if ($ownDataFolder) {
+            if (-not $hadSettings -and (Test-Path -LiteralPath (Join-Path $dir 'settings.json'))) { Write-Host "FAIL ($label): the run wrote settings.json into the app folder."; return $false }
+            if (-not $hadLogs -and (Test-Path -LiteralPath (Join-Path $dir 'logs'))) { Write-Host "FAIL ($label): the run wrote logs into the app folder."; return $false }
+        }
+        else {
+            $log = @(Get-ChildItem -LiteralPath (Join-Path $dir 'logs') -Filter 'app-*.log' -ErrorAction SilentlyContinue)
+            if ($log.Count -eq 0) { Write-Host "FAIL ($label): no log beside the exe (the portable data folder was not used)."; return $false }
+            if (-not (Select-String -LiteralPath $log[0].FullName -Pattern '(Portable)' -SimpleMatch -Quiet)) { Write-Host "FAIL ($label): the log does not name the Portable data folder."; return $false }
+            Write-Host "${label}: portable data folder used (log beside the exe)."
         }
         Write-Host "${label}: no process left."
         return $true
@@ -86,7 +99,7 @@ function Test-Launch([string]$dir, [string]$label) {
 }
 
 New-Item -ItemType Directory -Force -Path $runRoot | Out-Null
-$ok = Test-Launch $Folder 'published folder'
+$ok = Test-Launch $Folder 'published folder' $true
 
 if ($ok -and -not $NoSpacesCopy) {
     $copyParent = Join-Path $runRoot 'run with spaces'
@@ -94,7 +107,7 @@ if ($ok -and -not $NoSpacesCopy) {
     if (Test-Path -LiteralPath $copyParent) { Remove-Item -LiteralPath $copyParent -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $copyParent | Out-Null
     Copy-Item -LiteralPath $Folder -Destination $copy -Recurse
-    try { $ok = Test-Launch $copy 'copy in a path with spaces' }
+    try { $ok = Test-Launch $copy 'copy in a path with spaces (real launch path)' $false }
     finally { Remove-Item -LiteralPath $copyParent -Recurse -Force -ErrorAction SilentlyContinue }
 }
 

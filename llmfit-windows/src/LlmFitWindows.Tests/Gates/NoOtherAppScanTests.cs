@@ -95,6 +95,33 @@ public sealed class NoOtherAppScanTests
         Assert.True(hits.Count == 0, $"{hits.Count} file(s) hold personal data:\n" + string.Join("\n", hits.Take(50)));
     }
 
+    /// <summary>The published app holds no user or machine name (a pdb or a dll's debug entry would carry the build
+    /// path). engine\llmfit.exe is left out here, by name: a Rust build embeds its cargo registry paths, which hold the
+    /// builder's user name, and only the engine build can remove them (a path remap). Remove this exception once the
+    /// engine is built that way.</summary>
+    [Fact]
+    public void Published_app_holds_no_user_or_machine_name()
+    {
+        var folder = Path.Combine(ProjectRoot(), "publish", ProductInfo.ProductName);
+        if (!Directory.Exists(folder)) return;
+        var names = new[] { Environment.UserName, Environment.MachineName }
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length >= 3).Select(n => n.ToLowerInvariant()).Distinct().ToList();
+        var engineExe = Path.Combine("engine", "llmfit.exe");
+        var hits = new List<string>();
+        foreach (var f in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(folder, f);
+            if (string.Equals(rel, engineExe, StringComparison.OrdinalIgnoreCase)) continue;
+            var bytes = File.ReadAllBytes(f);
+            foreach (var n in names)
+            {
+                if (IndexOfWord(bytes, n, 1) >= 0) hits.Add($"{rel}: a user or machine name (UTF-8)");
+                if (IndexOfWord(bytes, n, 2) >= 0) hits.Add($"{rel}: a user or machine name (UTF-16LE)");
+            }
+        }
+        Assert.True(hits.Count == 0, $"{hits.Count} published file(s) hold personal data:\n" + string.Join("\n", hits.Take(50)));
+    }
+
     [Fact]
     public void The_scanner_finds_planted_needles()
     {

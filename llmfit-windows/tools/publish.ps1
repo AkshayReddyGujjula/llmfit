@@ -10,7 +10,8 @@
   2. Adds the engine: engine\llmfit.exe, engine\engine.json and engine\LICENSE from llmfit-windows\engine\ (made by
      tools\build-engine.ps1; run it first when engine\llmfit.exe is missing). The exe's sha256 must match engine.json.
      Only when neither file is there, it copies target\release\llmfit.exe and warns that engine.json is missing.
-  3. Adds LICENSE (llmfit's, from the repo root) and THIRD-PARTY-NOTICES.txt.
+  3. Adds LICENSE (llmfit's, from the repo root), THIRD-PARTY-NOTICES.txt and licenses\ (the Windows App SDK and
+     WebView2 licence and notice files, from the NuGet cache). No pdb files and no debug paths are published.
   4. Checks the staging folder: key runtime files, engine, licences; no ui-states\ folder, no settings.json, no logs\.
   5. Starts the staged exe once with --snapshot (its own temp data folder, off-screen) and checks exit code 0.
   6. Swaps the staging folder in, then writes <product name>.zip beside it.
@@ -46,7 +47,8 @@ function Get-Sha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm
 New-Item -ItemType Directory -Force -Path $publishRoot | Out-Null
 foreach ($d in $staging, $old) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" -nodeReuse:false -nologo -v:q -o $staging
+# No debug information in the published build: a pdb and the dll's debug entry would carry this PC's build path.
+& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" -p:DebugType=none -p:DebugSymbols=false -nodeReuse:false -nologo -v:q -o $staging
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed. The published app was not changed.' }
 Write-Host ("publish: dotnet publish took {0:N1} s" -f $sw.Elapsed.TotalSeconds)
 
@@ -79,14 +81,31 @@ $engineLicense = Join-Path $root 'engine\LICENSE'
 if (-not (Test-Path -LiteralPath $engineLicense)) { $engineLicense = $license }
 Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $engineDir 'LICENSE')
 Copy-Item -LiteralPath (Join-Path $root 'src\LlmFitWindows.App\THIRD-PARTY-NOTICES.txt') -Destination (Join-Path $staging 'THIRD-PARTY-NOTICES.txt')
+# The licence and notice files of the packages that ship under their own terms, from the NuGet cache.
+$nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
+$licDir = Join-Path $staging 'licenses'
+New-Item -ItemType Directory -Force -Path $licDir | Out-Null
+$licFiles = [ordered]@{
+    'WindowsAppSDK-license.txt' = 'microsoft.windowsappsdk.winui\2.7.0\license.txt'
+    'WindowsAppSDK-NOTICE.txt'  = 'microsoft.windowsappsdk.winui\2.7.0\NOTICE.txt'
+    'WebView2-LICENSE.txt'      = 'microsoft.web.webview2\1.0.3719.77\LICENSE.txt'
+    'WebView2-NOTICE.txt'       = 'microsoft.web.webview2\1.0.3719.77\NOTICE.txt'
+}
+foreach ($name in $licFiles.Keys) {
+    $src = Join-Path $nuget $licFiles[$name]
+    if (-not (Test-Path -LiteralPath $src)) { Fail "the licence file $src is missing (restore the packages first)." }
+    Copy-Item -LiteralPath $src -Destination (Join-Path $licDir $name)
+}
 
 # 4. Check the staging folder
 $problems = New-Object System.Collections.Generic.List[string]
 $mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico', 'Assets\logo-light.png', 'Assets\logo-dark.png',
     'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
     'Microsoft.UI.Xaml.Controls.pri', 'coreclr.dll', 'hostfxr.dll',
-    'engine\llmfit.exe', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt')
+    'engine\llmfit.exe', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
+    'licenses\WindowsAppSDK-license.txt', 'licenses\WindowsAppSDK-NOTICE.txt', 'licenses\WebView2-LICENSE.txt', 'licenses\WebView2-NOTICE.txt')
 foreach ($m in $mustHave) { if (-not (Test-Path -LiteralPath (Join-Path $staging $m))) { $problems.Add("$m (missing)") } }
+if (@(Get-ChildItem -LiteralPath $staging -Filter '*.pdb' -Recurse).Count -gt 0) { $problems.Add('*.pdb files must not be published') }
 foreach ($bad in 'ui-states', 'settings.json', 'logs') {
     if (Test-Path -LiteralPath (Join-Path $staging $bad)) { $problems.Add("$bad must not be in the published folder") }
 }
