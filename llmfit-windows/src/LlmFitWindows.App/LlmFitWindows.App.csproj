@@ -36,7 +36,8 @@
     <Content Include="$(AppIconFile)" Link="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(LlmFitWindowsRoot)\assets\icon\logo-light.png" Link="Assets\logo-light.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(LlmFitWindowsRoot)\assets\icon\logo-dark.png" Link="Assets\logo-dark.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <!-- Beside the exe in a build so About can show it; tools\publish.ps1 copies it into the published folder itself. -->
+    <None Include="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>

@@ -39,8 +39,8 @@ https://github.com/CommunityToolkit/dotnet
 Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
 
 ------------------------------------------------------------------------------
-Microsoft.Extensions.Hosting 10.0.0, its Microsoft.Extensions.* dependencies 10.0.0 and
-System.Diagnostics.EventLog 10.0.0
+Microsoft.Extensions.Hosting 10.0.0, its Microsoft.Extensions.* dependencies 10.0.0,
+System.Diagnostics.EventLog 10.0.0 and System.Security.Cryptography.ProtectedData 10.0.0
 ------------------------------------------------------------------------------
 https://github.com/dotnet/runtime
 Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
