@@ -52,7 +52,7 @@ public sealed class BenchmarkSessionTests
     [InlineData("bench/provider-not-running", BenchProblem.ProviderNotRunning)]
     [InlineData("bench/ollama-not-running", BenchProblem.ProviderNotRunning)]
     [InlineData("bench/lmstudio-not-running", BenchProblem.ProviderNotRunning)]
-    [InlineData("bench/all-no-providers", BenchProblem.ProviderNotRunning)]
+    [InlineData("bench/all-no-providers", BenchProblem.Other)]
     [InlineData("bench/model-not-found", BenchProblem.ModelNotFound)]
     [InlineData("bench/bad-arguments", BenchProblem.BadOptions)]
     [InlineData("bench/warmup-failed", BenchProblem.Other)]
@@ -109,7 +109,6 @@ public sealed class BenchmarkSessionTests
         await Wait.Started(session.StartAsync(new BenchmarkRequest { Model = "m" }));
         await Task.Delay(300);
         Assert.Equal(BenchPhase.Running, session.State.Phase);
-        Assert.NotNull(session.State.StartedAt);
         Assert.NotNull(session.State.Busy);
         await Wait.UntilAsync(() => session.State.Phase != BenchPhase.Running);
         Assert.Equal(BenchPhase.Done, session.State.Phase);
@@ -118,7 +117,9 @@ public sealed class BenchmarkSessionTests
     [Fact]
     public async Task Cancel_KillsTheTree_AndShowsCancelled()
     {
-        using var fake = new FakeEngine().Fixtures().Case("bench/cancel").HangAfter().SpawnChild().Log();
+        // bench --json prints no live progress before cancellation.
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, spawn_child = true, steps = new object[] { new { hang = true } }, exit = 0 });
         using var host = fake.Host();
         var session = new BenchmarkSession(host);
         await Wait.Started(session.StartAsync(new BenchmarkRequest { Model = "m" }));
@@ -128,6 +129,119 @@ public sealed class BenchmarkSessionTests
         Assert.Equal(BenchPhase.Cancelled, session.State.Phase);
         foreach (var pid in fake.LoggedPids("PID").Concat(fake.LoggedPids("CHILD")))
             Assert.True(FakeEngine.WaitGone(pid, TimeSpan.FromSeconds(5)), $"process {pid} was left running");
+    }
+
+    [Fact]
+    public async Task Cancel_DuringColdVersionCheck_PreventsLaunch()
+    {
+        using var fake = new FakeEngine().VersionDelay(3000);
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host();
+        var session = new BenchmarkSession(host);
+        var startTask = session.StartAsync(new BenchmarkRequest { Model = "m" });
+        await Wait.UntilAsync(() => session.State.Phase == BenchPhase.Running);
+        session.Cancel();
+        var start = await startTask;
+        Assert.False(start.Started);
+        Assert.Equal(BenchPhase.Cancelled, session.State.Phase);
+        Assert.DoesNotContain(fake.LogLines(), l => l.Contains("bench", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DelayedEventsFromEarlierRun_DoNotOverwriteNextBenchmark()
+    {
+        var docPath = Path.Combine(TestPaths.ModelledFixtures, "bench", "success-ollama.stdout.json");
+        using var fake = new FakeEngine().Scenario(new
+        {
+            steps = new object[]
+            {
+                new { sleep_ms = 200 },
+                new { err = "Results saved locally\n" },
+                new { out_file = docPath },
+            },
+            exit = 0,
+        });
+        using var host = fake.Host();
+        var session = new BenchmarkSession(host);
+        var barrierEntered = new ManualResetEventSlim(false);
+        var releaseBarrier = new ManualResetEventSlim(false);
+
+        var first = await session.StartAsync(new BenchmarkRequest { Model = "m1" });
+        Assert.True(first.Started, first.Reason);
+        // Stall the single-reader delivery loop on OutputLineEvent BEFORE EndedEvent reaches BenchmarkSession.OnEvent.
+        first.Command!.Event += e =>
+        {
+            if (e is OutputLineEvent && !barrierEntered.IsSet)
+            {
+                barrierEntered.Set();
+                releaseBarrier.Wait(TimeSpan.FromSeconds(10));
+            }
+        };
+        await first.Command.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(barrierEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        fake.Scenario(new
+        {
+            steps = new object[]
+            {
+                new { sleep_ms = 400 },
+                new { @out = "{\"model\":\"m2\",\"provider\":\"llamacpp\",\"verdict\":\"ok\",\"passed\":1,\"attempts\":[\"ok\"]}\n" },
+            },
+            exit = 0,
+        });
+        var second = await session.StartAsync(new BenchmarkRequest { Mode = BenchMode.ToolCalls, Model = "m2" });
+        Assert.True(second.Started, second.Reason);
+        Assert.Equal(BenchPhase.Running, session.State.Phase);
+
+        releaseBarrier.Set();
+        await Task.Delay(100);
+        Assert.Equal(BenchPhase.Running, session.State.Phase);
+
+        await Wait.UntilAsync(() => session.State.Phase != BenchPhase.Running);
+        Assert.Equal(BenchPhase.Done, session.State.Phase);
+        Assert.Equal("m2", session.State.Document?.Model);
+    }
+
+    [Fact]
+    public async Task QualityAndRouting_ThroughFakeEngine_ParsesDocumentAndAssertsArgv()
+    {
+        var qualityJson = """
+        {
+          "quality_results": [
+            {
+              "model": "qwen2.5:7b",
+              "provider": "ollama",
+              "overall_quality": 8.6,
+              "overall_speed": 42.3,
+              "overall_composite": 8.4,
+              "roles": [
+                { "role": "coding", "quality": 8.6, "speed": 42.3, "composite": 8.4, "test_count": 2 }
+              ]
+            }
+          ],
+          "routing": [
+            { "role": "coding", "model": "qwen2.5:7b", "quality": 8.6, "speed": 42.3, "composite": 8.4 }
+          ],
+          "runner_ups": []
+        }
+        """;
+        using var fake = new FakeEngine();
+        var log = Path.Combine(fake.Dir, "args.txt");
+        fake.Scenario(new { log, steps = new object[] { new { @out = qualityJson + "\n" } }, exit = 0 });
+        using var host = fake.Host();
+        var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest
+        {
+            Mode = BenchMode.Quality,
+            All = true,
+            Routing = true,
+            Roles = ["coding"],
+            Skip = ["tiny"],
+        });
+        Assert.Equal(BenchPhase.Done, s.Phase);
+        Assert.Single(s.Document!.QualityResults!);
+        Assert.Equal("8.6", LlmNumber.Show(s.Document.QualityResults![0].OverallQuality));
+        Assert.Single(s.Document.Routing!);
+        Assert.Contains("ARGS --no-dashboard|bench|--all|--quality|--routing|--roles=coding|--skip=tiny|--json", File.ReadAllText(log));
     }
 
     [Fact]
@@ -172,15 +286,24 @@ public sealed class BenchmarkSessionTests
         string Args(BenchmarkRequest r) => string.Join(' ', r.ToInvocation().ToArgumentList());
 
         Assert.Equal("--no-dashboard bench --json -- qwen", Args(new BenchmarkRequest { Model = "qwen", Provider = "auto" }));
+        // Auto provider ignores --url, so the app omits it.
+        Assert.Equal("--no-dashboard bench --json -- qwen", Args(new BenchmarkRequest { Model = "qwen", Provider = "auto", Url = "http://h:1" }));
         Assert.Equal("--no-dashboard bench --provider=lmstudio --url=http://h:1 --runs=2 --json -- q",
             Args(new BenchmarkRequest { Model = "q", Provider = "lmstudio", Url = "http://h:1", Runs = 2 }));
-        Assert.Equal("--no-dashboard bench --all --json", Args(new BenchmarkRequest { All = true, Model = "ignored" }));
+        // Throughput --all ignores --skip, --provider and --url.
+        Assert.Equal("--no-dashboard bench --all --json",
+            Args(new BenchmarkRequest { All = true, Model = "ignored", Provider = "ollama", Url = "http://h:1", Skip = ["big"] }));
+        // Quality --all uses --skip and omits --provider, --url, --runs and LLMFIT_BENCH_STORE.
+        var qualityAll = new BenchmarkRequest
+        {
+            Mode = BenchMode.Quality, All = true, Routing = true, Roles = ["coding", " chat "],
+            QualityConfig = @"C:\q.yaml", Skip = ["big", "huge"],
+            Provider = "ollama", Url = "http://h:1", Runs = 5, ResultsDir = @"D:\bench",
+        };
+        var qualityInv = qualityAll.ToInvocation();
         Assert.Equal("--no-dashboard bench --all --quality --routing --roles=coding,chat --quality-config=C:\\q.yaml --skip=big,huge --json",
-            Args(new BenchmarkRequest
-            {
-                Mode = BenchMode.Quality, All = true, Routing = true, Roles = ["coding", " chat "],
-                QualityConfig = @"C:\q.yaml", Skip = ["big", "huge"],
-            }));
+            string.Join(' ', qualityInv.ToArgumentList()));
+        Assert.False(qualityInv.Environment.ContainsKey("LLMFIT_BENCH_STORE"));
         Assert.Equal("--no-dashboard bench --quality --json -- q", Args(new BenchmarkRequest { Mode = BenchMode.Quality, Model = "q", Skip = ["x"] }));
         Assert.Equal("--no-dashboard bench --runs=4 --tool-calls --json -- q",
             Args(new BenchmarkRequest { Mode = BenchMode.ToolCalls, Model = "q", Runs = 4, All = true, Routing = true }));
@@ -188,13 +311,32 @@ public sealed class BenchmarkSessionTests
     }
 
     [Fact]
-    public async Task ToolCalls_NeedAModel()
+    public void Classify_ModelDiscoveryErrors_AreNotMislabelledAsServerOutage()
+    {
+        Assert.Equal(BenchProblem.Other, BenchmarkSession.Classify(1, ["No providers or models found. Start Ollama, vLLM, Ferrum, LM Studio, MLX, or llama-server first."]));
+        Assert.Equal(BenchProblem.Other, BenchmarkSession.Classify(1, ["Error: could not detect model from llama-server at http://localhost:8080. Use --model"]));
+    }
+
+    [Fact]
+    public async Task ToolCalls_WithoutModel_LetsLlmfitDetectTheServedModel()
     {
         using var fake = new FakeEngine();
+        var log = Path.Combine(fake.Dir, "args.txt");
+        fake.Scenario(new
+        {
+            log,
+            steps = new object[]
+            {
+                new { @out = "{\"model\":\"qwen2.5-7b\",\"provider\":\"llamacpp\",\"verdict\":\"ok\",\"passed\":2,\"attempts\":[\"ok\",\"ok\"]}\n" },
+            },
+            exit = 0,
+        });
         using var host = fake.Host();
-        var start = await new BenchmarkSession(host).StartAsync(new BenchmarkRequest { Mode = BenchMode.ToolCalls });
-        Assert.False(start.Started);
-        Assert.Contains("one model", start.Reason);
+        var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest { Mode = BenchMode.ToolCalls, Provider = "llamacpp", Runs = 2 });
+        Assert.Equal(BenchPhase.Done, s.Phase);
+        Assert.Equal("ok", s.Document?.Verdict);
+        Assert.Equal("qwen2.5-7b", s.Document?.Model);
+        Assert.Contains("ARGS --no-dashboard|bench|--provider=llamacpp|--runs=2|--tool-calls|--json", File.ReadAllText(log));
     }
 
     [Fact]

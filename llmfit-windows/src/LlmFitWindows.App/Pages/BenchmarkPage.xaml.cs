@@ -1,6 +1,7 @@
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.ViewState.Benchmark;
+using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.Wire;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -13,16 +14,16 @@ namespace LlmFitWindows.App.Pages;
 /// <summary>
 /// The Benchmark page: <c>llmfit bench --json</c> (speed, quality by role with the routing matrix, or the tool-call
 /// probe) against servers that already run, with Cancel. llmfit prints its document only at the end, so the running
-/// state shows how long it has run, not a percent. The work lives in <see cref="BenchmarkSession.Shared"/>.
+/// state shows indeterminate progress. The work lives in <see cref="BenchmarkSession.Shared"/>.
 /// In UI walk runs the page draws <see cref="AppPageBase.StateData"/> and never runs llmfit.
 /// </summary>
 public sealed partial class BenchmarkPage : AppPageBase
 {
     private BenchmarkSession? _session;
     private BenchmarkViewState _last = new();
-    private DispatcherQueueTimer? _timer;
     private bool _loaded;
     private bool _prefilled;
+    private int _renderQueued;
     private int _tileColumns;
 
     public BenchmarkPage()
@@ -51,10 +52,6 @@ public sealed partial class BenchmarkPage : AppPageBase
             var live = _session.State;
             Prefill(live.Request);
             Render(live);
-            _timer = DispatcherQueue.CreateTimer();
-            _timer.Interval = TimeSpan.FromSeconds(1);
-            _timer.Tick += (_, _) => { if (_last.Phase == BenchPhase.Running) ShowElapsed(_last); };
-            _timer.Start();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -66,18 +63,21 @@ public sealed partial class BenchmarkPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        _timer?.Stop();
-        _timer = null;
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _session = null;
     }
 
     private void OnSessionChanged()
     {
-        DispatcherQueue.TryEnqueue(() =>
+        if (Interlocked.Exchange(ref _renderQueued, 1) != 0) return;
+        if (!DispatcherQueue.TryEnqueue(() =>
         {
+            Volatile.Write(ref _renderQueued, 0);
             if (_loaded && _session is { } s) Render(s.State);
-        });
+        }))
+        {
+            Volatile.Write(ref _renderQueued, 0);
+        }
     }
 
     public override bool HandleShortcut(AppShortcut shortcut)
@@ -101,7 +101,8 @@ public sealed partial class BenchmarkPage : AppPageBase
         var idx = r.Provider is null ? 0 : providers.FindIndex(p => p.Equals(r.Provider, StringComparison.OrdinalIgnoreCase));
         ProviderBox.SelectedIndex = idx < 0 ? 0 : idx;
         UrlBox.Text = r.Url ?? "";
-        if (r.Runs is { } runs) RunsBox.Value = runs;
+        RunsBox.Text = r.RunsU32?.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            ?? r.Runs?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
         RolesBox.Text = string.Join(",", r.Roles);
         ConfigBox.Text = r.QualityConfig ?? "";
         SkipBox.Text = string.Join(",", r.Skip);
@@ -117,13 +118,20 @@ public sealed partial class BenchmarkPage : AppPageBase
     {
         var mode = Mode;
         var all = AllBox.IsChecked == true && mode != BenchMode.ToolCalls;
+        var provider = ProviderBox.SelectedItem as string;
+        var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
+            && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
         AllBox.Visibility = Vis(mode != BenchMode.ToolCalls);
         ModelPanel.Visibility = Vis(!all);
+        ProviderPanel.Visibility = Vis(!all);
+        UrlPanel.Visibility = Vis(!all);
+        UrlBox.IsEnabled = explicitProvider;
+        UrlHint.Visibility = Vis(!all && !explicitProvider);
         RunsPanel.Visibility = Vis(mode != BenchMode.Quality);
         RolesPanel.Visibility = Vis(mode == BenchMode.Quality);
         ConfigPanel.Visibility = Vis(mode == BenchMode.Quality);
         RoutingBox.Visibility = Vis(mode == BenchMode.Quality);
-        SkipPanel.Visibility = Vis(all);
+        SkipPanel.Visibility = Vis(all && mode == BenchMode.Quality);
         StorePanel.Visibility = Vis(mode == BenchMode.Throughput);
         Relayout(PageColumn.ActualWidth);
     }
@@ -132,23 +140,39 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     private void AllBox_Changed(object sender, RoutedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
 
+    private void ProviderBox_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
+
     private static IReadOnlyList<string> CommaList(string text) =>
         text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
 
-    private BenchmarkRequest Request() => new()
+    private bool TryBuildRequest(out BenchmarkRequest? request, out string? error)
     {
-        Mode = Mode,
-        All = AllBox.IsChecked == true,
-        Model = ModelBox.Text,
-        Provider = ProviderBox.SelectedItem as string,
-        Url = UrlBox.Text,
-        Runs = IntOf(RunsBox),
-        Routing = RoutingBox.IsChecked == true,
-        Roles = CommaList(RolesBox.Text),
-        QualityConfig = ConfigBox.Text,
-        Skip = CommaList(SkipBox.Text),
-        ResultsDir = StoreBox.Text,
-    };
+        request = null;
+        error = null;
+        var mode = Mode;
+        var all = AllBox.IsChecked == true && mode != BenchMode.ToolCalls;
+        var provider = all ? null : ProviderBox.SelectedItem as string;
+        var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
+            && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        ulong? runs = null;
+        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Counted runs (--runs)"))
+            return false;
+        request = new BenchmarkRequest
+        {
+            Mode = mode,
+            All = all,
+            Model = all ? null : ModelBox.Text,
+            Provider = provider,
+            Url = explicitProvider ? UrlBox.Text : null,
+            RunsU32 = runs is { } r ? (uint)r : null,
+            Routing = mode == BenchMode.Quality && RoutingBox.IsChecked == true,
+            Roles = mode == BenchMode.Quality ? CommaList(RolesBox.Text) : [],
+            QualityConfig = mode == BenchMode.Quality ? ConfigBox.Text : null,
+            Skip = all && mode == BenchMode.Quality ? CommaList(SkipBox.Text) : [],
+            ResultsDir = mode == BenchMode.Throughput ? StoreBox.Text : null,
+        };
+        return true;
+    }
 
     private void Relayout(double width)
     {
@@ -178,9 +202,10 @@ public sealed partial class BenchmarkPage : AppPageBase
         StartButton.IsEnabled = s.Busy is null;
         ToolTipService.SetToolTip(StartButton, s.Busy);
         CancelButton.Visibility = Vis(running);
+        if (!string.IsNullOrEmpty(s.StartNotice)) StartBar.Show(NoticeKind.Warning, "The benchmark did not start", s.StartNotice);
+        else StartBar.Hide();
 
         RunningCard.Visibility = Vis(running);
-        if (running) ShowElapsed(s);
 
         CommandText.Text = s.CommandText is null ? "" : "llmfit command: " + s.CommandText;
         CommandText.Visibility = Vis(s.CommandText is not null);
@@ -206,31 +231,17 @@ public sealed partial class BenchmarkPage : AppPageBase
         }
     }
 
-    private void ShowElapsed(BenchmarkViewState s)
-    {
-        if (s.StartedAt is not { } at) { ElapsedText.Text = ""; return; }
-        var t = DateTimeOffset.Now - at;
-        ElapsedText.Text = t.TotalMinutes >= 1
-            ? $"Running for {(int)t.TotalMinutes} min {t.Seconds} s. Cancel stops llmfit and loses the runs so far."
-            : $"Running for {t.Seconds} s. Cancel stops llmfit and loses the runs so far.";
-    }
-
     private void ShowProblem(BenchmarkViewState s)
     {
         (ProblemView.Glyph, ProblemView.Title) = s.Problem switch
         {
-            BenchProblem.ProviderNotRunning => ("\uE774", "No model server answered"),
+            BenchProblem.ProviderNotRunning => ("\uE774", "Model server unavailable"),
             BenchProblem.ModelNotFound => ("\uE721", "The server does not have that model"),
             BenchProblem.BadOptions => ("\uE783", "llmfit did not accept these options"),
             BenchProblem.NoResults => ("\uE9D9", "llmfit returned no results"),
             _ => ("\uE783", "The benchmark did not finish"),
         };
-        ProblemView.Body = s.Problem switch
-        {
-            BenchProblem.ProviderNotRunning => "Start the server first (for example Ollama or LM Studio), then try again. llmfit said:",
-            BenchProblem.NoResults => s.Message ?? "",
-            _ => "llmfit said:",
-        };
+        ProblemView.Body = s.Problem == BenchProblem.NoResults ? s.Message ?? "" : "llmfit said:";
         ProblemView.Visibility = Visibility.Visible;
         var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : s.Problem == BenchProblem.NoResults ? "" : s.Message ?? "";
         ProblemText.Text = lines;
@@ -426,12 +437,12 @@ public sealed partial class BenchmarkPage : AppPageBase
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun || _session is not { } s) return;
-        StartBar.Hide();
-        try
+        if (!TryBuildRequest(out var request, out var error))
         {
-            var start = await s.StartAsync(Request());
-            if (!start.Started && _loaded) StartBar.Show(NoticeKind.Warning, "The benchmark did not start", start.Reason);
+            s.SetStartNotice(error);
+            return;
         }
+        try { await s.StartAsync(request!); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Benchmark: start"); }
     }
 

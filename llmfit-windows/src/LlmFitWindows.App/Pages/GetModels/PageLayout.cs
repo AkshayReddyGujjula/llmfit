@@ -68,11 +68,6 @@ internal static class PageLayout
 
     public static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
-    /// <summary>A NumberBox value as an int, or null when it is empty.</summary>
-    public static int? IntOf(NumberBox box) => double.IsNaN(box.Value) ? null : (int)Math.Round(box.Value);
-
-    public static double? DoubleOf(NumberBox box) => double.IsNaN(box.Value) ? null : box.Value;
-
     /// <summary>Asks Windows for a folder. Null when the user cancels.</summary>
     public static async Task<string?> PickFolderAsync()
     {

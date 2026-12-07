@@ -29,6 +29,8 @@ public sealed record BenchmarkRequest
     public string? Provider { get; init; }
     public string? Url { get; init; }
     public int? Runs { get; init; }
+    /// <summary>Full <c>u32</c> run count when provided (takes precedence over <see cref="Runs"/>).</summary>
+    public uint? RunsU32 { get; init; }
     /// <summary><c>--routing</c> (quality mode).</summary>
     public bool Routing { get; init; }
     public IReadOnlyList<string> Roles { get; init; } = [];
@@ -37,27 +39,35 @@ public sealed record BenchmarkRequest
     /// <summary><c>LLMFIT_BENCH_STORE</c> for this run: where llmfit saves throughput results.</summary>
     public string? ResultsDir { get; init; }
 
-    /// <summary>The llmfit command line. llmfit itself rejects combinations it does not allow (exit code 2).</summary>
+    /// <summary>The llmfit command line. Omits options that llmfit ignores for the chosen mode; llmfit itself
+    /// validates the remaining combinations (exit code 2).</summary>
     public LlmFitInvocation ToInvocation()
     {
         static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         var quality = Mode == BenchMode.Quality;
-        var provider = Clean(Provider);
+        var all = All && Mode != BenchMode.ToolCalls;
+        var provider = all ? null : Clean(Provider);
+        var explicitProvider = provider is not null && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? provider
+            : null;
+        int? runs = quality ? null : RunsU32 is { } u && u <= int.MaxValue ? (int)u : RunsU32 is null ? Runs : null;
         var inv = LlmFitCommands.Bench(new BenchOptions
         {
-            Model = All && Mode != BenchMode.ToolCalls ? null : Clean(Model),
-            Provider = provider is null || provider.Equals("auto", StringComparison.OrdinalIgnoreCase) ? null : provider,
-            Url = Clean(Url),
-            Runs = Runs,
-            All = All && Mode != BenchMode.ToolCalls,
+            Model = all ? null : Clean(Model),
+            Provider = explicitProvider,
+            Url = explicitProvider is null ? null : Clean(Url),
+            Runs = runs,
+            All = all,
             Quality = quality,
             Routing = quality && Routing,
             ToolCalls = Mode == BenchMode.ToolCalls,
             Roles = quality ? Roles.Select(r => r.Trim()).Where(r => r.Length > 0).ToList() : [],
             QualityConfig = quality ? Clean(QualityConfig) : null,
-            Skip = All ? Skip.Select(r => r.Trim()).Where(r => r.Length > 0).ToList() : [],
+            Skip = quality && all ? Skip.Select(r => r.Trim()).Where(r => r.Length > 0).ToList() : [],
         });
-        var dir = Clean(ResultsDir);
+        if (!quality && RunsU32 is { } bigRuns && bigRuns > int.MaxValue)
+            inv = CliNumber.WithFlag(inv, "--runs", bigRuns.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var dir = Mode == BenchMode.Throughput ? Clean(ResultsDir) : null;
         return dir is null
             ? inv
             : inv with { Environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["LLMFIT_BENCH_STORE"] = dir } };
@@ -90,7 +100,6 @@ public sealed record BenchmarkViewState
     public BenchmarkRequest Request { get; init; } = new();
     /// <summary>The command line as run, for the "llmfit command" line under the result.</summary>
     public string? CommandText { get; init; }
-    public DateTimeOffset? StartedAt { get; init; }
     /// <summary>The <c>bench --json</c> document, exactly as llmfit printed it.</summary>
     [JsonIgnore] public BenchDocument? Document { get; init; }
     public BenchProblem Problem { get; init; }
@@ -101,6 +110,8 @@ public sealed record BenchmarkViewState
     public string? SavedNote { get; init; }
     /// <summary>Why Start is off: another long task runs. Null when it may be used.</summary>
     public string? Busy { get; init; }
+    /// <summary>Start refusal or option error, kept in state so queued renders never hide it.</summary>
+    public string? StartNotice { get; init; }
 }
 
 /// <summary>
@@ -116,13 +127,15 @@ public sealed class BenchmarkSession
     private readonly Lock _gate = new();
     private BenchmarkViewState _state = new();
     private LongCommand? _cmd;
+    private CancellationTokenSource? _startCts;
+    private object? _benchOp;
 
     public static BenchmarkSession Shared => s_shared.Value;
 
     public BenchmarkSession(EngineHost host)
     {
         _host = host;
-        _host.Long.RunningChanged += _ => RaiseChanged();
+        _host.Long.BusyChanged += RaiseChanged;
     }
 
     public event Action? Changed;
@@ -137,19 +150,38 @@ public sealed class BenchmarkSession
         }
     }
 
+    /// <summary>Stores a start refusal or option error in state so queued renders never hide it.</summary>
+    public void SetStartNotice(string? message)
+    {
+        lock (_gate) _state = _state with { StartNotice = message };
+        RaiseChanged();
+    }
+
     public string? BusyReason()
     {
-        if (_host.Long.Current is not { IsRunning: true } c) return null;
-        return $"llmfit is busy with a {GetModelsSession.Word(c.Kind)}. Wait for it to finish, or stop it, before starting another.";
+        if (Volatile.Read(ref _starting) == 1) return GetModelsSession.StartingMessage;
+        if (_host.Long.BusyKind is not { } kind) return null;
+        return $"llmfit is busy with a {GetModelsSession.Word(kind)}. Wait for it to finish, or stop it, before starting another.";
     }
 
     /// <summary>Starts <c>bench --json</c>, waiting (without blocking) for the engine's version check. Refused with
     /// a reason when another long task runs or the engine is missing.</summary>
     public async Task<LongStart> StartAsync(BenchmarkRequest r, CancellationToken ct = default)
     {
-        if (r.Mode == BenchMode.ToolCalls && string.IsNullOrWhiteSpace(r.Model))
-            return new LongStart(false, null, "The tool-call probe needs one model name.");
-        if (Interlocked.CompareExchange(ref _starting, 1, 0) != 0) return new LongStart(false, null, GetModelsSession.StartingMessage);
+        if (_host.Long.BusyKind is { } busyKind)
+        {
+            var why = LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind));
+            SetStartNotice(why);
+            return new LongStart(false, null, why);
+        }
+        if (Interlocked.CompareExchange(ref _starting, 1, 0) != 0)
+        {
+            SetStartNotice(GetModelsSession.StartingMessage);
+            return new LongStart(false, null, GetModelsSession.StartingMessage);
+        }
+        RaiseChanged();
+        var op = new object();
+        var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
             var inv = r.ToInvocation();
@@ -158,38 +190,107 @@ public sealed class BenchmarkSession
                 Phase = BenchPhase.Running,
                 Request = r,
                 CommandText = "llmfit " + string.Join(' ', inv.ToArgumentList().Select(Quote)),
-                StartedAt = DateTimeOffset.Now,
             };
             BenchmarkViewState before;
-            lock (_gate) { before = _state; _state = running; }
+            object? prevOp;
+            lock (_gate)
+            {
+                before = _state;
+                prevOp = _benchOp;
+                _benchOp = op;
+                _startCts = startCts;
+                _state = running;
+            }
             RaiseChanged();
-            var start = await _host.Long.TryStartAsync(inv, OnEvent, ct).ConfigureAwait(false);
-            if (start.Started) lock (_gate) _cmd = start.Command;
+            LongStart start;
+            try
+            {
+                start = await _host.Long.TryStartAsync(inv, e => OnEvent(op, e), startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_startCts, startCts)) _startCts = null;
+                    if (ReferenceEquals(_benchOp, op))
+                    {
+                        _benchOp = null;
+                        _state = running with
+                        {
+                            Phase = BenchPhase.Cancelled,
+                            Message = "Benchmark stopped. llmfit prints no result when it is stopped.",
+                        };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
+                return new LongStart(false, null, LlmFitMessages.Cancelled);
+            }
+            if (start.Started)
+            {
+                bool cancelNow;
+                lock (_gate)
+                {
+                    _cmd = start.Command;
+                    cancelNow = startCts.IsCancellationRequested;
+                    if (ReferenceEquals(_startCts, startCts)) _startCts = null;
+                }
+                if (cancelNow) start.Command!.Cancel();
+            }
             else
             {
-                lock (_gate) if (ReferenceEquals(_state, running)) _state = before;
-                RaiseChanged();
+                var updated = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_startCts, startCts)) _startCts = null;
+                    if (ReferenceEquals(_benchOp, op))
+                    {
+                        _benchOp = prevOp;
+                        _state = before with { StartNotice = start.Reason };
+                        updated = true;
+                    }
+                }
+                if (updated) RaiseChanged();
             }
             return start;
         }
-        finally { Volatile.Write(ref _starting, 0); }
+        finally
+        {
+            lock (_gate) if (ReferenceEquals(_startCts, startCts)) _startCts = null;
+            startCts.Dispose();
+            Volatile.Write(ref _starting, 0);
+            RaiseChanged();
+        }
     }
 
     private int _starting;
 
-    /// <summary>Cancels the running benchmark (kills llmfit's process tree). llmfit prints nothing when killed.</summary>
+    /// <summary>Cancels the running benchmark (including during the version check): kills llmfit's process tree.</summary>
     public void Cancel()
     {
         LongCommand? c;
-        lock (_gate) c = _cmd;
+        lock (_gate)
+        {
+            _startCts?.Cancel();
+            c = _cmd;
+        }
         if (c is { IsRunning: true }) c.Cancel();
     }
 
-    private void OnEvent(LongCommandEvent e)
+    private void OnEvent(object op, LongCommandEvent e)
     {
         if (e is not EndedEvent { Outcome: var o }) return;
-        lock (_gate) _state = Finish(_state, o);
-        RaiseChanged();
+        var updated = false;
+        lock (_gate)
+        {
+            if (ReferenceEquals(_benchOp, op))
+            {
+                _state = Finish(_state, o);
+                updated = true;
+            }
+        }
+        if (updated) RaiseChanged();
     }
 
     /// <summary>The state after llmfit ended.</summary>
@@ -232,8 +333,8 @@ public sealed class BenchmarkSession
         if (exitCode == 2) return BenchProblem.BadOptions;
         var t = string.Join("\n", errorLines);
         bool Has(string s) => t.Contains(s, StringComparison.OrdinalIgnoreCase);
-        if (Has("No inference provider found") || Has("No providers or models found") || Has("actively refused")
-            || Has("Connection refused") || Has("did not identify as") || Has("could not detect model from llama-server")
+        if (Has("No inference provider found") || Has("actively refused")
+            || Has("Connection refused") || Has("did not identify as")
             || Has("error sending request") || Has("os error 10061"))
             return BenchProblem.ProviderNotRunning;
         if ((Has("Model '") && Has("not found")) || Has("No models installed") || Has("model name required"))

@@ -47,7 +47,8 @@
                     AutomationProperties.AutomationId="Benchmark_Running">
                 <StackPanel Spacing="12">
                     <controls:LoadingBlock x:Name="RunningBlock" Text="llmfit is benchmarking. It shows the result when every run is done." />
-                    <TextBlock x:Name="ElapsedText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                               Text="Cancel stops llmfit and loses the runs so far." />
                 </StackPanel>
             </Border>
 
@@ -83,6 +84,7 @@
                         <StackPanel x:Name="ProviderPanel" Spacing="4">
                             <TextBlock Text="Server (--provider)" Style="{StaticResource FieldLabelStyle}" />
                             <ComboBox x:Name="ProviderBox" SelectedIndex="0" HorizontalAlignment="Stretch"
+                                      SelectionChanged="ProviderBox_SelectionChanged"
                                       AutomationProperties.Name="Server" AutomationProperties.AutomationId="Benchmark_Provider">
                                 <x:String>auto</x:String>
                                 <x:String>ollama</x:String>
@@ -97,11 +99,13 @@
                             <TextBlock Text="Server address (--url, optional)" Style="{StaticResource FieldLabelStyle}" />
                             <TextBox x:Name="UrlBox" PlaceholderText="The server's default"
                                      AutomationProperties.Name="Server address" AutomationProperties.AutomationId="Benchmark_Url" />
+                            <TextBlock x:Name="UrlHint" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                                       Text="Choose a specific server above to override its address." Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel x:Name="RunsPanel" Spacing="4">
                             <TextBlock Text="Counted runs (--runs)" Style="{StaticResource FieldLabelStyle}" />
-                            <NumberBox x:Name="RunsBox" Minimum="1" Maximum="100" SpinButtonPlacementMode="Hidden" PlaceholderText="3"
-                                       AutomationProperties.Name="Counted runs" AutomationProperties.AutomationId="Benchmark_Runs" />
+                            <TextBox x:Name="RunsBox" PlaceholderText="3"
+                                     AutomationProperties.Name="Counted runs" AutomationProperties.AutomationId="Benchmark_Runs" />
                         </StackPanel>
                         <StackPanel x:Name="RolesPanel" Spacing="4">
                             <TextBlock Text="Roles (--roles, comma list, optional)" Style="{StaticResource FieldLabelStyle}" />
