@@ -30,8 +30,6 @@ public sealed class BenchmarkFeatures : IPageFeatureSet
         "tui-key-bench-routing",
         "tui-key-bench-detail",
         "tui-key-bench-stop",
-        "tui-key-bench-offer-confirm",
-        "tui-view-bench-offer-popup",
         "tui-view-inference-bench",
         "tui-view-inference-bench-detail",
         "tui-view-routing-matrix",

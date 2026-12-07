@@ -216,7 +216,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-key-bench-pending | c (in the inference bench) | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-key-bench-detail | Enter (Inference Bench) | tui-key | app | Benchmark | via `bench <model> --quality --json --no-dashboard`. Shows per-test results such as TTFT, speed and latency. |
 | tui-key-bench-stop | q or Esc, then q or y (Inference Bench) | tui-key | app | Benchmark | via `bench --all --quality --json --no-dashboard`. Cancel stops the child process. CLI quality JSON arrives only at completion. |
-| tui-key-bench-offer-confirm | Enter (benchmark offer) | tui-key | app | Benchmark | via `bench <model> --runs 3 --json --no-dashboard`. Starts a throughput benchmark. |
+| tui-key-bench-offer-confirm | Enter (benchmark offer) | tui-key | left-out | - | No selected-model offer popup from the model list; run benchmarks from the Benchmark page. |
 | tui-key-bench-offer-share | Space or s (benchmark offer) | tui-key | left-out | - | Toggles uploading benchmark results. Long run. |
 | tui-key-bench-offer-dismiss | Esc, q, n or Enter (benchmark offer dismiss) | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-key-h | h | tui-key | left-out | - | Terminal keybinding help popup. |
@@ -273,7 +273,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-view-download-delete-confirm | Download Manager delete confirmation | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-view-community-leaderboard | community leaderboard | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-view-bench-hw-picker | leaderboard hardware picker | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
-| tui-view-bench-offer-popup | benchmark offer popup | tui-view | app | Benchmark | via `bench <model> --runs 3 --json --no-dashboard`. Offers a local throughput benchmark for the chosen served model. |
+| tui-view-bench-offer-popup | benchmark offer popup | tui-view | left-out | - | No selected-model offer popup from the model list; run benchmarks from the Benchmark page. |
 | tui-view-inference-bench | inference bench view | tui-view | app | Benchmark | via `bench --all --quality --json --no-dashboard`. Shows finished role and test results. Use `--routing` for the matrix. |
 | tui-view-inference-bench-detail | Inference Bench model detail | tui-view | app | Benchmark | via `bench <model> --quality --json --no-dashboard`. Shows per-role and per-test results. |
 | tui-view-routing-matrix | Routing matrix | tui-view | app | Benchmark | via `bench --all --routing --json --no-dashboard`. Shows the engine's routing and runner-up data. |
