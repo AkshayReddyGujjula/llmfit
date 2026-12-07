@@ -1,0 +1,113 @@
+{
+  "models": [
+    {
+      "best_quant": "Q8_0",
+      "capabilities": [
+        "tool_use"
+      ],
+      "capability_ids": [
+        "tool_use"
+      ],
+      "category": "Chat",
+      "context_length": 32768,
+      "disk_size_gb": 8.0,
+      "effective_context_length": 8192,
+      "estimate_basis": {
+        "assumed_context": 8192,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": null,
+        "local_calibration": null,
+        "method": "backend_constant"
+      },
+      "estimate_confidence": "estimated",
+      "estimate_confidence_label": "estimated",
+      "estimated_tps": 11.6,
+      "fit_label": "Perfect",
+      "fit_level": "perfect",
+      "format": "gguf",
+      "gguf_sources": [
+        {
+          "provider": "bartowski",
+          "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF"
+        },
+        {
+          "provider": "mradermacher",
+          "repo": "mradermacher/Qwen2.5-7B-Instruct-GGUF"
+        }
+      ],
+      "installed": false,
+      "is_moe": false,
+      "layout_refusal": null,
+      "license": "apache-2.0",
+      "measured_tps": null,
+      "memory_available_gb": 17.98,
+      "memory_required_gb": 8.93,
+      "moe_offloaded_gb": null,
+      "name": "Qwen/Qwen2.5-7B-Instruct",
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)",
+        "Unified memory: GPU and CPU share the same pool",
+        "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+        "Baseline estimated speed: 11.6 tok/s"
+      ],
+      "ollama_name": "qwen2.5:7b",
+      "parameter_count": "7.6B",
+      "params_b": 7.62,
+      "pp_size": null,
+      "prefill_tps": null,
+      "provider": "Alibaba",
+      "quantization": "Q4_K_M",
+      "release_date": "2025-12-09",
+      "run_mode": "gpu",
+      "run_mode_label": "GPU",
+      "runnable": true,
+      "runtime": "llamacpp",
+      "runtime_label": "llama.cpp",
+      "score": 67.7,
+      "score_components": {
+        "context": 100.0,
+        "fit": 100.0,
+        "quality": 81.5,
+        "speed": 28.9
+      },
+      "supports_tp": [
+        1,
+        2,
+        4
+      ],
+      "total_memory_gb": 8.93,
+      "tp_size": null,
+      "ttft_ms": null,
+      "usable_context": 32768,
+      "use_case": "Instruction following, chat",
+      "utilization_pct": 49.7,
+      "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    }
+  ],
+  "system": {
+    "available_ram_gb": 11.89,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+      {
+        "backend": "SYCL",
+        "count": 1,
+        "free_vram_gb": null,
+        "memory_bandwidth_gbps": null,
+        "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "pcie_links": [],
+        "unified_memory": true,
+        "vram_gb": 17.98
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+  }
+}

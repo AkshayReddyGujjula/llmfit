@@ -1,0 +1,25 @@
+{
+  "estimate": {
+    "kv_budget_gb": 9.485630173996679,
+    "kv_quant": "fp16",
+    "ladder": [
+      {
+        "clamped": false,
+        "effective_context": 4096,
+        "max_sessions": 43,
+        "per_session_kv_gb": 0.21875,
+        "requested_context": 4096
+      }
+    ],
+    "native_context": 32768,
+    "per_session_recurrent_gb": 0.0,
+    "pool_gb": 17.98202751159668,
+    "quant": "Q8_0",
+    "weights_resident_gb": 8.496397337600001
+  },
+  "fit_level": "Perfect",
+  "max_context_for_target": 4096,
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "run_mode": "Gpu",
+  "target_users": 4
+}

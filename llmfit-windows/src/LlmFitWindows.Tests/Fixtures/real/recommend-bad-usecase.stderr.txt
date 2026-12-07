@@ -1,0 +1,1 @@
+Unknown --use-case 'nonsense'. Valid options: general, coding, reasoning, chat, multimodal, embedding

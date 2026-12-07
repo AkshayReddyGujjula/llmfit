@@ -1,0 +1,104 @@
+{
+  "models": [
+    {
+      "best_quant": "Q4_K_M",
+      "capabilities": [
+        "Tool Use"
+      ],
+      "capability_ids": [
+        "tool_use"
+      ],
+      "category": "Chat",
+      "context_length": 131072,
+      "disk_size_gb": 235.39,
+      "effective_context_length": 8192,
+      "estimate_basis": {
+        "assumed_context": 8192,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": null,
+        "local_calibration": null,
+        "method": "backend_constant"
+      },
+      "estimate_confidence": "estimated",
+      "estimate_confidence_label": "estimated",
+      "estimated_tps": 0.3,
+      "fit_label": "Too Tight",
+      "fit_level": "Too Tight",
+      "format": "gguf",
+      "gguf_sources": [],
+      "installed": false,
+      "is_moe": false,
+      "layout_refusal": null,
+      "license": "llama3.1",
+      "measured_tps": null,
+      "memory_available_gb": 17.98,
+      "memory_required_gb": 239.83,
+      "moe_offloaded_gb": null,
+      "name": "meta-llama/Llama-3.1-405B-Instruct",
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+        "Unified memory: GPU and CPU share the same pool",
+        "Baseline estimated speed: 0.3 tok/s"
+      ],
+      "ollama_name": "llama3.1:405b",
+      "parameter_count": "405.9B",
+      "params_b": 405.85,
+      "pp_size": null,
+      "prefill_tps": null,
+      "provider": "Meta",
+      "quantization": "Q4_K_M",
+      "release_date": "2024-07-16",
+      "run_mode": "GPU",
+      "run_mode_label": "GPU",
+      "runnable": false,
+      "runtime": "llama.cpp",
+      "runtime_label": "llama.cpp",
+      "score": 49.6,
+      "score_components": {
+        "context": 100.0,
+        "fit": 0.0,
+        "quality": 98.3,
+        "speed": 0.8
+      },
+      "supports_tp": [
+        1,
+        2,
+        4,
+        8
+      ],
+      "total_memory_gb": 239.83,
+      "tp_size": null,
+      "ttft_ms": null,
+      "usable_context": 0,
+      "use_case": "Instruction following, chat",
+      "utilization_pct": 1333.7,
+      "verify_command": "llama-bench -m <path-to-Q4_K_M-gguf> -ngl 99 -p 512 -n 128"
+    }
+  ],
+  "system": {
+    "available_ram_gb": 11.89,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+      {
+        "backend": "SYCL",
+        "count": 1,
+        "free_vram_gb": null,
+        "memory_bandwidth_gbps": null,
+        "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "pcie_links": [],
+        "unified_memory": true,
+        "vram_gb": 17.98
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+  }
+}

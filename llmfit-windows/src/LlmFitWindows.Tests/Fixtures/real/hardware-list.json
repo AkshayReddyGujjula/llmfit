@@ -1,0 +1,35 @@
+{
+  "errors": [],
+  "profiles": [
+    {
+      "calibration_entries": 0,
+      "ddr_bandwidth_gbps": 400.0,
+      "gpu_compute_tflops_fp16": null,
+      "gpu_memory_bandwidth_gbps": 400.0,
+      "name": "apple-m3-max-128gb",
+      "origin": "bundled",
+      "total_ram_gb": 128.0,
+      "unified_memory": true
+    },
+    {
+      "calibration_entries": 0,
+      "ddr_bandwidth_gbps": 89.6,
+      "gpu_compute_tflops_fp16": 165.2,
+      "gpu_memory_bandwidth_gbps": 1008.0,
+      "name": "nvidia-rtx-4090",
+      "origin": "bundled",
+      "total_ram_gb": 64.0,
+      "unified_memory": false
+    },
+    {
+      "calibration_entries": 1,
+      "ddr_bandwidth_gbps": 256.0,
+      "gpu_compute_tflops_fp16": 29.7,
+      "gpu_memory_bandwidth_gbps": 256.0,
+      "name": "ryzen-ai-max-plus-395",
+      "origin": "bundled",
+      "total_ram_gb": 128.0,
+      "unified_memory": true
+    }
+  ]
+}

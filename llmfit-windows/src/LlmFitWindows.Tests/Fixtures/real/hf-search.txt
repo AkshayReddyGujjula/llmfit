@@ -1,0 +1,10 @@
+Searching HuggingFace for GGUF models matching 'qwen'...
+
+Repository                                         Type
+-----------------------------------------------------------------
+Qwen/Qwen4-35B-A3B                                 image-text-to-text
+unsloth/Qwen4-35B-A3B-GGUF                         image-text-to-text
+AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF           image-text-to-text
+
+To download: llmfit download <repository>
+To list files: llmfit download <repository> --list

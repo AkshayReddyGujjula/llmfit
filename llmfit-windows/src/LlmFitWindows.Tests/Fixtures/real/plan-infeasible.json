@@ -1,0 +1,6 @@
+{
+  "error": {
+    "kind": "plan",
+    "message": "No feasible run path found for this configuration"
+  }
+}

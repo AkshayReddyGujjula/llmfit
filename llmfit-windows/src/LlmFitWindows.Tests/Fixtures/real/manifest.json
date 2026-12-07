@@ -1,0 +1,641 @@
+{
+  "engine": "llmfit 1.1.22",
+  "source": "Captured from the engine built on branch windows-gui (v1.1.22 plus the PR 1307 fix) on an Intel Core Ultra 7 258V laptop with Arc 140V integrated graphics. User name, home path and machine name scrubbed; Vulkan device and driver UUIDs zeroed.",
+  "fixtures": [
+    {
+      "name": "system",
+      "kind": "System",
+      "args": [
+        "--no-dashboard",
+        "system",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "system.json"
+    },
+    {
+      "name": "system-memory-8g",
+      "kind": "System",
+      "args": [
+        "--no-dashboard",
+        "--memory=8G",
+        "system",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "system-memory-8g.json"
+    },
+    {
+      "name": "hardware-list",
+      "kind": "HardwareList",
+      "args": [
+        "--no-dashboard",
+        "hardware",
+        "list",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "hardware-list.json"
+    },
+    {
+      "name": "hardware-show",
+      "kind": "HardwareShow",
+      "args": [
+        "--no-dashboard",
+        "hardware",
+        "show",
+        "--json",
+        "--",
+        "nvidia-rtx-4090"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "hardware-show.json"
+    },
+    {
+      "name": "hardware-show-unknown",
+      "kind": "HardwareShow",
+      "args": [
+        "--no-dashboard",
+        "hardware",
+        "show",
+        "--json",
+        "--",
+        "no-such-profile"
+      ],
+      "exit": 1,
+      "format": "json",
+      "stderr": "hardware-show-unknown.stderr.txt",
+      "note": "exit 1, stderr only"
+    },
+    {
+      "name": "hardware-path",
+      "kind": "HardwarePath",
+      "args": [
+        "--no-dashboard",
+        "hardware",
+        "path",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "hardware-path.json",
+      "note": "path scrubbed"
+    },
+    {
+      "name": "doctor",
+      "kind": "Doctor",
+      "args": [
+        "--no-dashboard",
+        "doctor",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "text",
+      "stdout": "doctor.txt",
+      "note": "Markdown even with --json"
+    },
+    {
+      "name": "fit-n5",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--limit=5",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-n5.json"
+    },
+    {
+      "name": "fit-n5-codes",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--limit=5",
+        "--codes",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-n5-codes.json"
+    },
+    {
+      "name": "fit-perfect-n3",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--perfect",
+        "--limit=3",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-perfect-n3.json"
+    },
+    {
+      "name": "fit-memory-8g-n3",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "--memory=8G",
+        "fit",
+        "--limit=3",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-memory-8g-n3.json"
+    },
+    {
+      "name": "fit-profile-n3",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "--profile=nvidia-rtx-4090",
+        "fit",
+        "--limit=3",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-profile-n3.json"
+    },
+    {
+      "name": "fit-incompatible-n3",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--show-incompatible",
+        "--limit=3",
+        "--sort=tps",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-incompatible-n3.json"
+    },
+    {
+      "name": "fit-providers-n2",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--providers=unsloth,bartowski",
+        "--limit=2",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "fit-providers-n2.json"
+    },
+    {
+      "name": "list",
+      "kind": "List",
+      "args": [
+        "--no-dashboard",
+        "list",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "list.json",
+      "trimmed": true,
+      "note": "first 20 entries of the full output"
+    },
+    {
+      "name": "search-qwen",
+      "kind": "Search",
+      "args": [
+        "--no-dashboard",
+        "search",
+        "--json",
+        "--",
+        "Qwen2.5-7B"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "search-qwen.json"
+    },
+    {
+      "name": "search-none",
+      "kind": "Search",
+      "args": [
+        "--no-dashboard",
+        "search",
+        "--json",
+        "--",
+        "zzzz-no-such-model-zzzz"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "search-none.json"
+    },
+    {
+      "name": "info",
+      "kind": "Info",
+      "args": [
+        "--no-dashboard",
+        "info",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "info.json"
+    },
+    {
+      "name": "info-codes",
+      "kind": "Info",
+      "args": [
+        "--no-dashboard",
+        "info",
+        "--codes",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "info-codes.json"
+    },
+    {
+      "name": "info-huge",
+      "kind": "Info",
+      "args": [
+        "--no-dashboard",
+        "info",
+        "--json",
+        "--",
+        "meta-llama/Llama-3.1-405B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "info-huge.json",
+      "note": "Too Tight"
+    },
+    {
+      "name": "info-unknown",
+      "kind": "Info",
+      "args": [
+        "--no-dashboard",
+        "info",
+        "--json",
+        "--",
+        "zzzz-no-such-model-zzzz"
+      ],
+      "exit": 1,
+      "format": "json",
+      "stdout": "info-unknown.json",
+      "note": "exit 1, JSON error document"
+    },
+    {
+      "name": "recommend",
+      "kind": "Recommend",
+      "args": [
+        "--no-dashboard",
+        "recommend",
+        "--limit=5",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "recommend.json"
+    },
+    {
+      "name": "recommend-coding",
+      "kind": "Recommend",
+      "args": [
+        "--no-dashboard",
+        "recommend",
+        "--limit=3",
+        "--use-case=coding",
+        "--min-fit=good",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "recommend-coding.json"
+    },
+    {
+      "name": "recommend-llamacpp",
+      "kind": "Recommend",
+      "args": [
+        "--no-dashboard",
+        "recommend",
+        "--limit=2",
+        "--output-llamacpp",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "recommend-llamacpp.json"
+    },
+    {
+      "name": "recommend-bad-usecase",
+      "kind": "Recommend",
+      "args": [
+        "--no-dashboard",
+        "recommend",
+        "--use-case=nonsense",
+        "--json"
+      ],
+      "exit": 1,
+      "format": "json",
+      "stderr": "recommend-bad-usecase.stderr.txt",
+      "note": "exit 1, stderr only"
+    },
+    {
+      "name": "diff-two",
+      "kind": "Diff",
+      "args": [
+        "--no-dashboard",
+        "diff",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct",
+        "meta-llama/Llama-3.2-1B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "diff-two.json"
+    },
+    {
+      "name": "diff-top3",
+      "kind": "Diff",
+      "args": [
+        "--no-dashboard",
+        "diff",
+        "--limit=3",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "diff-top3.json"
+    },
+    {
+      "name": "diff-huge",
+      "kind": "Diff",
+      "args": [
+        "--no-dashboard",
+        "diff",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct",
+        "meta-llama/Llama-3.1-405B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "diff-huge.json",
+      "note": "TooTight in Rust spelling"
+    },
+    {
+      "name": "plan",
+      "kind": "Plan",
+      "args": [
+        "--no-dashboard",
+        "plan",
+        "--context=4096",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "plan.json"
+    },
+    {
+      "name": "plan-quant",
+      "kind": "Plan",
+      "args": [
+        "--no-dashboard",
+        "plan",
+        "--context=8192",
+        "--quant=Q4_K_M",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "plan-quant.json"
+    },
+    {
+      "name": "plan-target-tps",
+      "kind": "Plan",
+      "args": [
+        "--no-dashboard",
+        "plan",
+        "--context=4096",
+        "--target-tps=5",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "plan-target-tps.json"
+    },
+    {
+      "name": "plan-infeasible",
+      "kind": "Plan",
+      "args": [
+        "--no-dashboard",
+        "plan",
+        "--context=8192",
+        "--quant=Q4_K_M",
+        "--target-tps=20",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 1,
+      "format": "json",
+      "stdout": "plan-infeasible.json",
+      "note": "exit 1, JSON error document"
+    },
+    {
+      "name": "plan-huge",
+      "kind": "Plan",
+      "args": [
+        "--no-dashboard",
+        "plan",
+        "--context=4096",
+        "--json",
+        "--",
+        "meta-llama/Llama-3.1-405B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "plan-huge.json"
+    },
+    {
+      "name": "concurrency",
+      "kind": "Concurrency",
+      "args": [
+        "--no-dashboard",
+        "concurrency",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "concurrency.json"
+    },
+    {
+      "name": "concurrency-users",
+      "kind": "Concurrency",
+      "args": [
+        "--no-dashboard",
+        "concurrency",
+        "--context=4096",
+        "--users=4",
+        "--json",
+        "--",
+        "Qwen/Qwen2.5-7B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "concurrency-users.json"
+    },
+    {
+      "name": "concurrency-huge",
+      "kind": "Concurrency",
+      "args": [
+        "--no-dashboard",
+        "concurrency",
+        "--json",
+        "--",
+        "meta-llama/Llama-3.1-405B-Instruct"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "concurrency-huge.json"
+    },
+    {
+      "name": "storage",
+      "kind": "Storage",
+      "args": [
+        "--no-dashboard",
+        "storage",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "storage.json"
+    },
+    {
+      "name": "storage-keep5-largest",
+      "kind": "Storage",
+      "args": [
+        "--no-dashboard",
+        "storage",
+        "--keep=5",
+        "--selection=largest",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "storage-keep5-largest.json"
+    },
+    {
+      "name": "storage-none",
+      "kind": "Storage",
+      "args": [
+        "--no-dashboard",
+        "storage",
+        "--search=zzzz-no-such-model-zzzz",
+        "--json"
+      ],
+      "exit": 0,
+      "format": "json",
+      "stdout": "storage-none.json",
+      "note": "no models match"
+    },
+    {
+      "name": "hf-search",
+      "kind": "HfSearch",
+      "args": [
+        "--no-dashboard",
+        "hf-search",
+        "--limit=3",
+        "--json",
+        "--",
+        "qwen"
+      ],
+      "exit": 0,
+      "format": "text",
+      "stdout": "hf-search.txt",
+      "note": "text even with --json; needs the network"
+    },
+    {
+      "name": "hf-search-none",
+      "kind": "HfSearch",
+      "args": [
+        "--no-dashboard",
+        "hf-search",
+        "--limit=3",
+        "--json",
+        "--",
+        "zzzzqqqq-no-such-model-zzzz"
+      ],
+      "exit": 0,
+      "format": "text",
+      "stdout": "hf-search-none.txt"
+    },
+    {
+      "name": "usage-error",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "fit",
+        "--bogus-flag",
+        "--json"
+      ],
+      "exit": 2,
+      "format": "json",
+      "stderr": "usage-error.stderr.txt",
+      "note": "exit 2, clap usage error"
+    },
+    {
+      "name": "profile-memory-conflict",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "--memory=8G",
+        "--profile=nvidia-rtx-4090",
+        "fit",
+        "--limit=1",
+        "--json"
+      ],
+      "exit": 2,
+      "format": "json",
+      "stderr": "profile-memory-conflict.stderr.txt",
+      "note": "exit 2"
+    },
+    {
+      "name": "bad-memory-value",
+      "kind": "Fit",
+      "args": [
+        "--no-dashboard",
+        "--memory=lots",
+        "fit",
+        "--limit=1",
+        "--json"
+      ],
+      "exit": 2,
+      "format": "json",
+      "stderr": "bad-memory-value.stderr.txt",
+      "note": "exit 2"
+    }
+  ]
+}

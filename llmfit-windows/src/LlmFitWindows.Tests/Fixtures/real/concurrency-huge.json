@@ -1,0 +1,67 @@
+{
+  "estimate": {
+    "kv_budget_gb": 0.0,
+    "kv_quant": "fp16",
+    "ladder": [
+      {
+        "clamped": false,
+        "effective_context": 4096,
+        "max_sessions": 0,
+        "per_session_kv_gb": 1.96875,
+        "requested_context": 4096
+      },
+      {
+        "clamped": false,
+        "effective_context": 8192,
+        "max_sessions": 0,
+        "per_session_kv_gb": 3.9375,
+        "requested_context": 8192
+      },
+      {
+        "clamped": false,
+        "effective_context": 16384,
+        "max_sessions": 0,
+        "per_session_kv_gb": 7.875,
+        "requested_context": 16384
+      },
+      {
+        "clamped": false,
+        "effective_context": 32768,
+        "max_sessions": 0,
+        "per_session_kv_gb": 15.75,
+        "requested_context": 32768
+      },
+      {
+        "clamped": false,
+        "effective_context": 65536,
+        "max_sessions": 0,
+        "per_session_kv_gb": 31.5,
+        "requested_context": 65536
+      },
+      {
+        "clamped": false,
+        "effective_context": 131072,
+        "max_sessions": 0,
+        "per_session_kv_gb": 63.0,
+        "requested_context": 131072
+      },
+      {
+        "clamped": true,
+        "effective_context": 131072,
+        "max_sessions": 0,
+        "per_session_kv_gb": 63.0,
+        "requested_context": 262144
+      }
+    ],
+    "native_context": 131072,
+    "per_session_recurrent_gb": 0.0,
+    "pool_gb": 17.98202751159668,
+    "quant": "Q4_K_M",
+    "weights_resident_gb": 235.894965504
+  },
+  "fit_level": "TooTight",
+  "max_context_for_target": null,
+  "model": "meta-llama/Llama-3.1-405B-Instruct",
+  "run_mode": "Gpu",
+  "target_users": null
+}

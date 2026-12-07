@@ -1,0 +1,5 @@
+error: the argument '--memory <SIZE>' cannot be used with '--profile <NAME|PATH>'
+
+Usage: llmfit.exe --no-dashboard --memory <SIZE>
+
+For more information, try '--help'.

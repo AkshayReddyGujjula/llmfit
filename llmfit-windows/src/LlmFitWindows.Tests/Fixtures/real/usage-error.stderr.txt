@@ -1,0 +1,5 @@
+error: unexpected argument '--bogus-flag' found
+
+Usage: llmfit.exe fit [OPTIONS]
+
+For more information, try '--help'.

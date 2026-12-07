@@ -1,0 +1,6 @@
+{
+  "error": {
+    "kind": "model_not_found",
+    "message": "No model found matching 'zzzz-no-such-model-zzzz'"
+  }
+}

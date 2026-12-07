@@ -1,0 +1,205 @@
+{
+  "system": {
+    "total_ram_gb": 31.54741668701172,
+    "available_ram_gb": 12.85445785522461,
+    "total_cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "has_gpu": true,
+    "gpu_vram_gb": 17.98202751159668,
+    "total_gpu_vram_gb": 17.98202751159668,
+    "gpu_available_gb": null,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_count": 1,
+    "unified_memory": true,
+    "backend": "Sycl",
+    "gpus": [
+      {
+        "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "vram_gb": 17.98202751159668,
+        "backend": "Sycl",
+        "count": 1,
+        "unified_memory": true,
+        "free_vram_gb": null
+      }
+    ],
+    "cluster_mode": false,
+    "cluster_node_count": 0
+  },
+  "models": [
+    {
+      "model": {
+        "name": "Qwen/Qwen2.5-7B-Instruct",
+        "provider": "Alibaba",
+        "parameter_count": "7.6B",
+        "parameters_raw": 7615616512,
+        "min_ram_gb": 4.3,
+        "recommended_ram_gb": 7.1,
+        "min_vram_gb": 3.9,
+        "quantization": "Q4_K_M",
+        "context_length": 32768,
+        "use_case": "Instruction following, chat",
+        "is_moe": false,
+        "num_experts": null,
+        "active_experts": null,
+        "active_parameters": null,
+        "release_date": "2025-12-09",
+        "gguf_sources": [
+          {
+            "repo": "bartowski/Qwen2.5-7B-Instruct-GGUF",
+            "provider": "bartowski"
+          },
+          {
+            "repo": "mradermacher/Qwen2.5-7B-Instruct-GGUF",
+            "provider": "mradermacher"
+          }
+        ],
+        "capabilities": [
+          "tool_use"
+        ],
+        "languages": [
+          "en"
+        ],
+        "format": "gguf",
+        "num_attention_heads": 28,
+        "num_key_value_heads": 4,
+        "num_hidden_layers": 28,
+        "head_dim": 128,
+        "attention_layout": null,
+        "license": "apache-2.0",
+        "hidden_size": 3584,
+        "moe_intermediate_size": 18944,
+        "vocab_size": 152064,
+        "shared_expert_intermediate_size": null,
+        "architecture": "qwen2"
+      },
+      "fit_level": "Perfect",
+      "run_mode": "Gpu",
+      "memory_required_gb": 8.933897337600001,
+      "memory_available_gb": 17.98202751159668,
+      "utilization_pct": 49.68236942045882,
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)",
+        "Unified memory: GPU and CPU share the same pool",
+        "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+        "Baseline estimated speed: 11.6 tok/s"
+      ],
+      "moe_offloaded_gb": null,
+      "score": 67.7,
+      "score_components": {
+        "quality": 81.5,
+        "speed": 28.888009218077602,
+        "fit": 100.0,
+        "context": 100.0
+      },
+      "estimated_tps": 11.555203687231042,
+      "best_quant": "Q8_0",
+      "use_case": "Chat",
+      "runtime": "LlamaCpp",
+      "installed": false,
+      "fits_with_turboquant": false,
+      "effective_context_length": 8192,
+      "usable_context": 32768,
+      "estimate_basis": {
+        "method": "backend_constant",
+        "gpu_bandwidth_gbps": null,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "assumed_context": 8192,
+        "local_calibration": null
+      },
+      "measured_tps": null,
+      "tp_size": null,
+      "pp_size": null,
+      "layout_refusal": null,
+      "estimate_confidence": "estimated",
+      "prefill_tps": null,
+      "ttft_ms": null
+    },
+    {
+      "model": {
+        "name": "meta-llama/Llama-3.1-405B-Instruct",
+        "provider": "Meta",
+        "parameter_count": "405.9B",
+        "parameters_raw": 405853388800,
+        "min_ram_gb": 226.8,
+        "recommended_ram_gb": 378.0,
+        "min_vram_gb": 207.9,
+        "quantization": "Q4_K_M",
+        "context_length": 131072,
+        "use_case": "Instruction following, chat",
+        "is_moe": false,
+        "num_experts": null,
+        "active_experts": null,
+        "active_parameters": null,
+        "release_date": "2024-07-16",
+        "gguf_sources": [],
+        "capabilities": [
+          "tool_use"
+        ],
+        "languages": [
+          "en",
+          "de",
+          "fr",
+          "it",
+          "pt",
+          "hi",
+          "es",
+          "th"
+        ],
+        "format": "gguf",
+        "num_attention_heads": 128,
+        "num_key_value_heads": 8,
+        "num_hidden_layers": 126,
+        "head_dim": 128,
+        "attention_layout": null,
+        "license": "llama3.1",
+        "hidden_size": 16384,
+        "moe_intermediate_size": 53248,
+        "vocab_size": 128256,
+        "shared_expert_intermediate_size": null,
+        "architecture": "llama"
+      },
+      "fit_level": "TooTight",
+      "run_mode": "Gpu",
+      "memory_required_gb": 239.832465504,
+      "memory_available_gb": 17.98202751159668,
+      "utilization_pct": 1333.7342819063706,
+      "notes": [
+        "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+        "Unified memory: GPU and CPU share the same pool",
+        "Baseline estimated speed: 0.3 tok/s"
+      ],
+      "moe_offloaded_gb": null,
+      "score": 49.6,
+      "score_components": {
+        "quality": 98.3,
+        "speed": 0.7792222726908028,
+        "fit": 0.0,
+        "context": 100.0
+      },
+      "estimated_tps": 0.31168890907632113,
+      "best_quant": "Q4_K_M",
+      "use_case": "Chat",
+      "runtime": "LlamaCpp",
+      "installed": false,
+      "fits_with_turboquant": false,
+      "effective_context_length": 8192,
+      "usable_context": 0,
+      "estimate_basis": {
+        "method": "backend_constant",
+        "gpu_bandwidth_gbps": null,
+        "ddr_bandwidth_gbps": null,
+        "efficiency": 0.55,
+        "assumed_context": 8192,
+        "local_calibration": null
+      },
+      "measured_tps": null,
+      "tp_size": null,
+      "pp_size": null,
+      "layout_refusal": null,
+      "estimate_confidence": "estimated",
+      "prefill_tps": null,
+      "ttft_ms": null
+    }
+  ]
+}

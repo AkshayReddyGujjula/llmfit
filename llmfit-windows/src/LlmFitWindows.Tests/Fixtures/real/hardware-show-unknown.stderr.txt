@@ -1,0 +1,1 @@
+Error: unknown hardware profile 'no-such-profile'. Available: apple-m3-max-128gb, nvidia-rtx-4090, ryzen-ai-max-plus-395

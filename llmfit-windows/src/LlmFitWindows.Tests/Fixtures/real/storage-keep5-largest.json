@@ -1,0 +1,94 @@
+{
+  "system": {
+    "available_ram_gb": 12.47,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+      {
+        "backend": "SYCL",
+        "count": 1,
+        "free_vram_gb": null,
+        "memory_bandwidth_gbps": null,
+        "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "pcie_links": [],
+        "unified_memory": true,
+        "vram_gb": 17.98
+      }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+  },
+  "storage": {
+    "selection": "largest",
+    "keep_requested": 5,
+    "selected_count": 5,
+    "eligible_count": 13738,
+    "perfect": false,
+    "models": [
+      {
+        "name": "varjosoft/Qwen3.6-35B-A3B-TQ-apex3",
+        "best_quant": "Q8_0",
+        "fit_level": "Marginal",
+        "runtime": "LlamaCpp",
+        "score": 71.0,
+        "disk_size_gb": 16.97014368,
+        "effective_context_length": 4096
+      },
+      {
+        "name": "rdtand/Qwen3.6-35B-A3B-PrismaQuant-4.75bit-vllm",
+        "best_quant": "Q6_K",
+        "fit_level": "Marginal",
+        "runtime": "LlamaCpp",
+        "score": 71.4,
+        "disk_size_gb": 16.899971336,
+        "effective_context_length": 8192
+      },
+      {
+        "name": "nightmedia/Qwen3.6-35B-A3B-Qwable-Holo3-Qwopus",
+        "best_quant": "Q3_K_M",
+        "fit_level": "Marginal",
+        "runtime": "LlamaCpp",
+        "score": 68.0,
+        "disk_size_gb": 16.870327841279998,
+        "effective_context_length": 8192
+      },
+      {
+        "name": "nameistoken/Qwen3.6-35B-A3B-Quark-W8A8-INT8",
+        "best_quant": "Q3_K_M",
+        "fit_level": "Marginal",
+        "runtime": "LlamaCpp",
+        "score": 68.0,
+        "disk_size_gb": 16.86686723328,
+        "effective_context_length": 8192
+      },
+      {
+        "name": "RedHatAI/Qwen3.6-35B-A3B-FP8-dynamic",
+        "best_quant": "Q3_K_M",
+        "fit_level": "Marginal",
+        "runtime": "LlamaCpp",
+        "score": 68.0,
+        "disk_size_gb": 16.86665987328,
+        "effective_context_length": 8192
+      }
+    ],
+    "library_gb": 84.47396996384,
+    "os_reserve_gb": 100.0,
+    "scratch_policy": {
+      "mode": "auto"
+    },
+    "download_scratch_gb": 16.97014368,
+    "headroom_percent": 15,
+    "need_gb": 201.44411364384,
+    "target_capacity_gb": 236.9930748751059,
+    "minimum_ssd_gb": 256,
+    "suggested_ssd_gb": 256,
+    "estimate_notice": "Estimated weights in decimal GB for one library copy used sequentially. Actual artifacts, auxiliary files, and runtime caches may differ. Automatic scratch covers one additional download as large as the largest selected model. Reserve and free headroom are planning allowances; current disk usage is not measured.",
+    "warnings": []
+  }
+}

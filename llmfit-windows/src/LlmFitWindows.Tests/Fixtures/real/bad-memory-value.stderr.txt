@@ -1,0 +1,3 @@
+error: invalid value 'lots' for '--memory <SIZE>': expected a size like 32G, 32000M or 1.5T
+
+For more information, try '--help'.
