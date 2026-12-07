@@ -12,7 +12,24 @@ namespace LlmFitWindows.Core.Features;
 /// <item>the terminal UI's keys and popups: fit filter, availability, tensor parallel, quantisation, run mode, size,
 /// params and Mem % ranges (its own rule from tui_app.rs apply_filters on llmfit's rows), sort and direction,
 /// installed first, refresh (installed detection), provider picker, all providers;</item>
-/// <item>llmfit's measured speeds (tick) and installed marks in the rows.</item>
+/// <item>llmfit's measured speeds (tick), the estimate label and basis (row tooltip) and installed marks in the rows.</item>
+/// </list>
+/// Known limits of llmfit's JSON, for the inventory's Reason column:
+/// <list type="bullet">
+/// <item>tui-view-params-bucket-popup: buckets use llmfit's raw parameter count from <c>list --json</c>
+/// (<c>parameters_raw</c>), read once when Size is first used; if <c>list</c> cannot be read the page says so and uses
+/// <c>fit --json</c>'s <c>params_b</c>, rounded to 2 dp.</item>
+/// <item>tui-key-shift-f (params and Mem % ranges): the page filters llmfit's printed <c>params_b</c> (2 dp) and
+/// <c>utilization_pct</c> (1 dp); the terminal UI compares the unrounded values, so a row within that rounding of a
+/// bound can fall on the other side.</item>
+/// <item>tui-view-quant-popup: <c>fit --json</c> clears <c>best_quant</c> for native low-precision repos
+/// (serve_shared.rs:129-140; three rows on the test laptop), so a quantisation filter never matches them, while the
+/// terminal UI compares its internal value.</item>
+/// <item>tui-key-sort-direction: llmfit's ascending comparator (fit.rs:2042-2178) is exact for Score, Context, Date,
+/// Use, Provider and Params (raw counts); tok/s and Mem % are printed rounded, so ties within that rounding keep
+/// llmfit's returned order in blocks.</item>
+/// <item>tui-key-slash: llmfit <c>search</c> matches name, provider and parameter size only (the box says so); the
+/// terminal UI also matches use case, capabilities, licence and GGUF sources.</item>
 /// </list>
 /// </summary>
 public sealed class ModelsFeatures : IPageFeatureSet
