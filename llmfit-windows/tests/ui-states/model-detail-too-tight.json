@@ -2,7 +2,7 @@
   "name": "model-detail-too-tight",
   "page": "ModelDetail",
   "parameter": "meta-llama/Llama-3.1-405B-Instruct",
-  "description": "Model detail page for a Too Tight, non-runnable model where Download and Run buttons are hidden.",
+  "description": "Model detail page for a Too Tight, non-runnable model: Run is hidden, Download stays because llmfit can download a GGUF repo whatever the fit.",
   "data": {
     "info": {
       "models": [
@@ -107,6 +107,7 @@
         "total_ram_gb": 31.55,
         "unified_memory": true
       }
-    }
+    },
+    "infoText": "\n=== meta-llama/Llama-3.1-405B-Instruct ===\n\nProvider: Meta\nParameters: 405.9B\nQuantization: Q4_K_M\nBest Quant: Q4_K_M\nContext Length: 131072 tokens\nUse Case: Instruction following, chat\nCategory: Chat\nReleased: 2024-07-16\nLicense: llama3.1\nRuntime: llama.cpp (baseline est. ~0.3 tok/s)\n\nScore Breakdown:\n  Overall Score: 49.6 / 100\n  Quality: 98  Speed: 1  Fit: 0  Context: 100\n  Baseline Est. Speed: 0.3 tok/s\n\nEstimate Basis:\n  Confidence: estimated\n  Models single-request generation at ctx <= 8192 tokens.\n  Prompt processing (prefill/TTFT) is not estimated for this model/hardware.\n  Baseline error band is roughly +/-30%.\n  Verify on this machine:\n    llmfit bench \"meta-llama/Llama-3.1-405B-Instruct\"    (against a running provider)\n    llama-bench -m <path-to-Q4_K_M-gguf> -ngl 99 -p 512 -n 128    (compare the tg128 row; get the path via `llmfit download`)\n\nResource Requirements:\n  Min VRAM: 207.9 GB\n  Min RAM: 226.8 GB (CPU inference)\n  Recommended RAM: 378.0 GB\n  Disk (est): 235.4 GB (at Q4_K_M)\n  Disk/quant: Q8_0: 426.1G  Q6_K: 324.7G  Q5_K_M: 276.0G  Q4_K_M: 235.4G  Q3_K_M: 194.8G  Q2_K: 150.2G\n\nFit Analysis:\n  Status: 🔴 Too Tight\n  Run Mode: GPU\n  Memory Utilization: 1333.7% (239.8 / 18.0 GB)\n\nNotes:\n  Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)\n  Unified memory: GPU and CPU share the same pool\n  Baseline estimated speed: 0.3 tok/s\n\n"
   }
 }
