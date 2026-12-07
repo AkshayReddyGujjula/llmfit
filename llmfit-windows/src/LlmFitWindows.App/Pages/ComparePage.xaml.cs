@@ -400,6 +400,8 @@ public sealed partial class ComparePage : AppPageBase
 
     private static ScrollViewer ScrollTable(Grid table, string name)
     {
+        // Room under the last row for the overlay scroll bar.
+        table.Margin = new Thickness(0, 0, 0, 16);
         var scroller = new ScrollViewer
         {
             Content = table,
@@ -409,6 +411,10 @@ public sealed partial class ComparePage : AppPageBase
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
         AutomationProperties.SetName(scroller, name);
+        // A scroller gives its content unlimited width, so the table would grow to its longest name. Fill the
+        // visible width instead, never narrower than the readable minimum, so names wrap and scrolling starts only
+        // when the minimum columns do not fit.
+        scroller.SizeChanged += (_, e) => table.Width = Math.Max(table.MinWidth, e.NewSize.Width);
         return scroller;
     }
 
