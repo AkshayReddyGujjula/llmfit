@@ -211,7 +211,7 @@ public static class AboutViewStateBuilder
         };
     }
 
-    /// <summary>Builds a deterministic state for UI walk JSON files. Null data (for example shell-about-stub) produces
+    /// <summary>Builds a deterministic state for UI walk JSON files. Null data produces
     /// a valid filled fallback state so the page renders cleanly without running llmfit.</summary>
     public static AboutViewState FromStateData(JsonElement? data, string defaultAppVersion = "0.1.0")
     {

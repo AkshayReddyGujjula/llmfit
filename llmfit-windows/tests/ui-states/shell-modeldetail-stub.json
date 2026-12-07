@@ -1,6 +1,0 @@
-{
-  "name": "shell-modeldetail-stub",
-  "page": "ModelDetail",
-  "parameter": "meta-llama/Llama-3.1-8B-Instruct",
-  "description": "The shell's stub ModelDetail page: its title and the not-built-yet empty state."
-}

@@ -82,7 +82,7 @@ public static class SettingsViewStateBuilder
         };
     }
 
-    /// <summary>Builds a deterministic state for UI walk JSON files. Null data (for example shell-settings-stub)
+    /// <summary>Builds a deterministic state for UI walk JSON files. Null data
     /// produces a clean default state.</summary>
     public static SettingsViewState FromStateData(JsonElement? data)
     {
