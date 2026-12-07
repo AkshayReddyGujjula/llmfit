@@ -13,6 +13,9 @@ public static class Program
 {
     public const string InstanceKey = "LlmFitWindows";
 
+    /// <summary>Exit code of a --quiet launch that found another copy running and left it alone.</summary>
+    public const int QuietExitCode = 4;
+
     /// <summary>Set by Main before XAML starts; the App takes them from here.</summary>
     internal static LaunchOptions Options { get; private set; } = LaunchOptions.Empty;
     internal static DataFolder? Data { get; private set; }
@@ -35,9 +38,12 @@ public static class Program
             return RefuseToolRun(options, new InvalidOperationException(malformed));
 
         // 1. The data folder (a tool run gets its own, never the user's), then the log in it.
+        string? ownTempData = null;
         try
         {
+            var given = options.DataDir;
             options = options.WithToolDataDir(dataDirEnv, Path.GetTempPath(), $"{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}");
+            if (given is null && !options.IsWalk && options.DataDir is not null) ownTempData = options.DataDir;
             Options = options;
             var data = DataFolder.Resolve(options.DataDir ?? dataDirEnv, AppContext.BaseDirectory,
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
@@ -64,11 +70,20 @@ public static class Program
             catch (Exception ex) { ErrorReporter.ReportFatal(ex, "walk"); return 2; }
         }
 
-        // 3. One copy at a time, except tool runs and runs with their own data folder.
+        // 3. One copy at a time, except tool runs and runs with their own data folder. A --quiet launch (tests) never
+        // touches a copy the user has open: when one runs, it exits with QuietExitCode instead of handing over (which
+        // would bring the user's window to the front). When it is the first copy, it does not listen either, so a
+        // normal launch meanwhile waits for it to close instead of bringing the test window forward.
         SingleInstance? single = null;
         if (!options.IsToolRun && options.DataDir is null && string.IsNullOrWhiteSpace(dataDirEnv))
         {
             single = SingleInstance.Claim(InstanceKey);
+            if (!single.IsFirst && options.Quiet)
+            {
+                Log.LogInformation("Another copy is running; a quiet launch leaves it alone and exits ({Code}).", QuietExitCode);
+                single.Dispose();
+                return QuietExitCode;
+            }
             if (!single.IsFirst)
             {
                 if (single.SendToFirst(rawArgs, TimeSpan.FromSeconds(5)))
@@ -86,7 +101,7 @@ public static class Program
                 }
                 Log.LogInformation("The other copy closed; starting normally.");
             }
-            single.StartListening();
+            if (!options.Quiet) single.StartListening();
         }
         Single = single;
 
@@ -118,8 +133,27 @@ public static class Program
             single?.Dispose();
             Log.LogInformation("Process exit, code {Code}.", App.ExitCode);
             LoggerProvider?.Dispose();
+            if (ownTempData is not null) CleanToolData(ownTempData, keep: App.ExitCode != 0);
         }
         return App.ExitCode;
+    }
+
+    /// <summary>A snapshot or --state run's own %TEMP% data folder is deleted when the run went well (its result is the
+    /// PNG and log beside it); a failed run's folder is kept for its app log. Kept folders older than two days are
+    /// removed by the next run.</summary>
+    private static void CleanToolData(string folder, bool keep)
+    {
+        try
+        {
+            if (!keep && Directory.Exists(folder)) Directory.Delete(folder, true);
+            var parent = Path.GetDirectoryName(folder);
+            if (parent is null || !Directory.Exists(parent)) return;
+            foreach (var old in Directory.EnumerateDirectories(parent))
+                if (Directory.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-2))
+                    try { Directory.Delete(old, true); } catch (Exception) { }
+            if (!Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent);
+        }
+        catch (Exception) { }
     }
 
     /// <summary>Refuses a tool run before the log exists: the reason goes to stderr, exit code 2, no dialog.</summary>

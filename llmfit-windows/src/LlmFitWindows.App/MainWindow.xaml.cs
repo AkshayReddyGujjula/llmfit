@@ -52,31 +52,9 @@ public sealed partial class MainWindow : Window
         SetSizes(options.Size);
         BuildMenu();
         AddShortcuts();
-        QuietStartFocus();
+        // Start-up focus is left to WinUI: when the window starts narrow, the menu button gets the first keyboard focus
+        // and shows its focus ring, so a keyboard user can see where they are before the first key press.
         RootGrid.Loaded += (_, _) => ThrowIfTestAsked();
-    }
-
-    // ---- Start-up focus ----
-
-    private bool _userHasInput;
-
-    /// <summary>When the window starts narrow (compact menu), WinUI gives the menu button the first focus as if by
-    /// keyboard, so it shows a focus box nobody asked for. Until the user's first key or click, automatic keyboard focus
-    /// on the menu's own chrome (inside NavView but outside the page frame) stays put but drops its ring. The first key
-    /// press counts as input, so Tab moves on as usual. Pages are never touched.</summary>
-    private void QuietStartFocus()
-    {
-        RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => _userHasInput = true), true);
-        RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _userHasInput = true), true);
-        RootGrid.GotFocus += (_, e) =>
-        {
-            if (_userHasInput || e.OriginalSource is not Control { FocusState: FocusState.Keyboard } button
-                || !IsMenuChrome(button)) return;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (!_userHasInput && button.FocusState == FocusState.Keyboard) button.Focus(FocusState.Pointer);
-            });
-        };
     }
 
     public Frame Frame => ContentFrame;
@@ -87,6 +65,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The product name in the side menu's header, checked for clipping while the menu is open.</summary>
     internal TextBlock MenuProductNameBlock => MenuProductName;
+
+    /// <summary>The side menu, for the snapshot's checks of the open menu's labels.</summary>
+    internal NavigationView Menu => NavView;
 
     /// <summary>The route the current page was opened with.</summary>
     public RouteArgs? CurrentRoute => (ContentFrame.Content as AppPageBase)?.Route;
@@ -129,17 +110,6 @@ public sealed partial class MainWindow : Window
         foreach (var r in Routes.InGroup(RouteGroup.Footer)) NavView.FooterMenuItems.Add(MenuItem(r));
     }
 
-    /// <summary>Inside the NavigationView but not inside the page frame.</summary>
-    private bool IsMenuChrome(DependencyObject element)
-    {
-        for (var e = element; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
-        {
-            if (ReferenceEquals(e, ContentFrame)) return false;
-            if (ReferenceEquals(e, NavView)) return true;
-        }
-        return false;
-    }
-
     private static NavigationViewItem MenuItem(RouteDef r)
     {
         var item = new NavigationViewItem
@@ -156,9 +126,12 @@ public sealed partial class MainWindow : Window
         return item;
     }
 
+    /// <summary>A menu item starts a fresh trail: Back then goes back through in-page steps (Models to Model detail), not
+    /// through every menu item visited this session.</summary>
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItemContainer?.Tag is AppPage page) Navigate(page);
+        if (args.InvokedItemContainer?.Tag is not AppPage page) return;
+        if (Navigate(page) && page != AppPage.Help) ContentFrame.BackStack.Clear();
     }
 
     /// <summary>Help: llmfit's documentation (<see cref="ProductInfo.LlmFitDocsUrl"/>) in the default browser. Never in
@@ -362,18 +335,23 @@ public sealed partial class MainWindow : Window
     // ---- Quiet showing (snapshots, the walk, test launches) ----
 
     /// <summary>Shows the window without taking focus and puts it behind other windows, so a test run never pops over
-    /// whatever the user is doing. With <paramref name="offScreen"/> it is also placed just right of every screen, so it
-    /// is never seen at all (snapshots: RenderTargetBitmap draws the XAML tree and PrintWindow reads the window's own
-    /// surface, neither needs it on a screen). The window is marked never-activate (WS_EX_NOACTIVATE, which also keeps
-    /// it off the taskbar); if it is activated anyway it drops behind again and, only while it really is the foreground
-    /// window, hands the foreground back to the window that was in front just before it (tracked live with a
-    /// foreground-change hook).</summary>
+    /// whatever the user is doing. If it is activated anyway it drops behind again and, only while it really is the
+    /// foreground window, hands the foreground back to the window that was in front just before it (tracked live with a
+    /// foreground-change hook).
+    /// <para>With <paramref name="offScreen"/> (snapshots) it is also placed just right of every screen, so it is never
+    /// seen at all (RenderTargetBitmap draws the XAML tree and PrintWindow reads the window's own surface, neither needs
+    /// it on a screen), and marked never-activate (WS_EX_NOACTIVATE, which also keeps it off the taskbar) for good.</para>
+    /// <para>On screen (--quiet) the guard is only for the start: it ends at the user's first key or click in the window,
+    /// after <see cref="QuietGuard"/>, or when <see cref="BringToFront"/> is called, so the user can then use the window
+    /// like any other.</para></summary>
     public void ShowQuietly(bool offScreen)
     {
         var hwnd = Hwnd;
-        SetWindowLongPtr(hwnd, GwlExStyle, GetWindowLongPtr(hwnd, GwlExStyle) | WsExNoActivate);
+        _quietOffScreen = offScreen;
+        _quietUntil = offScreen ? DateTime.MaxValue : DateTime.UtcNow + QuietGuard;
         if (offScreen)
         {
+            SetWindowLongPtr(hwnd, GwlExStyle, GetWindowLongPtr(hwnd, GwlExStyle) | WsExNoActivate);
             var right = GetSystemMetrics(SmXVirtualScreen) + GetSystemMetrics(SmCxVirtualScreen);
             var top = GetSystemMetrics(SmYVirtualScreen);
             AppWindow.Move(new Windows.Graphics.PointInt32(right + 64, top));
@@ -394,13 +372,38 @@ public sealed partial class MainWindow : Window
         }
         Closed += (_, _) => { if (_quietHook != 0) UnhookWinEvent(_quietHook); _quietHook = 0; };
         Activated += OnQuietActivated;
+        if (!offScreen)
+        {
+            RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, _) => EndQuiet()), true);
+            RootGrid.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => EndQuiet()), true);
+        }
         AppWindow.Show(false);
         SetWindowPos(hwnd, HwndBottom, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
     }
 
+    /// <summary>How long a --quiet window keeps handing the foreground back after it opens.</summary>
+    public static readonly TimeSpan QuietGuard = TimeSpan.FromSeconds(15);
+
     private nint _quietPrevious;
     private nint _quietHook;
     private WinEventProc? _quietHookProc; // kept alive while the hook is set
+    private bool _quietOffScreen;
+    private DateTime _quietUntil = DateTime.MinValue;
+
+    /// <summary>True while the window still refuses the foreground.</summary>
+    internal bool IsQuiet => DateTime.UtcNow < _quietUntil;
+
+    /// <summary>Ends the quiet guard: the window takes focus like any other from now on (never for off-screen snapshots).</summary>
+    private void EndQuiet()
+    {
+        if (_quietOffScreen || _quietUntil == DateTime.MinValue) return;
+        _quietUntil = DateTime.MinValue;
+        Activated -= OnQuietActivated;
+        if (_quietHook != 0) UnhookWinEvent(_quietHook);
+        _quietHook = 0;
+        var hwnd = Hwnd;
+        SetWindowLongPtr(hwnd, GwlExStyle, GetWindowLongPtr(hwnd, GwlExStyle) & ~WsExNoActivate);
+    }
 
     private void OnForegroundChanged(nint hook, uint evt, nint hwnd, int idObject, int idChild, uint thread, uint time)
     {
@@ -410,6 +413,7 @@ public sealed partial class MainWindow : Window
     private void OnQuietActivated(object sender, WindowActivatedEventArgs e)
     {
         if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+        if (!IsQuiet) { EndQuiet(); return; }
         var previous = _quietPrevious;
         if (GetForegroundWindow() == Hwnd && previous != 0 && IsWindow(previous) && IsWindowVisible(previous))
             SetForegroundWindow(previous);
@@ -423,10 +427,13 @@ public sealed partial class MainWindow : Window
         return pid != 0 && pid != (uint)Environment.ProcessId;
     }
 
-    /// <summary>Called when a second copy starts: restore and bring this window to the front. If Windows refuses the
-    /// foreground, flash the taskbar button instead.</summary>
+    /// <summary>Called when a second copy starts (a normal launch; a --quiet launch never hands off): restore and bring
+    /// this window to the front, ending any quiet guard. If Windows refuses the foreground, flash the taskbar button
+    /// instead.</summary>
     public void BringToFront()
     {
+        if (_quietOffScreen) return; // a snapshot window is never shown to the user
+        EndQuiet();
         if (AppWindow.Presenter is OverlappedPresenter p && p.State == OverlappedPresenterState.Minimized) p.Restore();
         AppWindow.Show();
         Activate();

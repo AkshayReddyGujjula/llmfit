@@ -3,6 +3,7 @@ using LlmFitWindows.App.Snapshots;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.Settings;
+using LlmFitWindows.Core.Shell;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -38,15 +39,19 @@ public partial class App : Application
 
     public static MainWindow? MainWindow => (Current as App)?._window;
 
-    private static readonly List<Func<Task<bool>>> CloseChecks = [];
-    private static readonly List<Func<Task>> ShutdownSteps = [];
+    /// <summary>The close checks and shutdown steps (see <see cref="ShellHooks"/>).</summary>
+    public static ShellHooks Hooks { get; } = new();
 
-    /// <summary>Asked on the UI thread when the user closes the window. Return false to keep the app open (for example
-    /// after asking "A download is still running. Stop it and close?"). Not asked in snapshot and walk runs.</summary>
-    public static void AddCloseCheck(Func<Task<bool>> check) { lock (CloseChecks) CloseChecks.Add(check); }
+    /// <summary>Asked on the UI thread when the user closes the window: return one sentence for what is still running
+    /// ("A model download is still running."), or null. The shell asks every check and shows one dialog listing the
+    /// answers; a check that throws or does not answer counts as "may be running", so the user is asked. Dispose the
+    /// result when the page goes away (<c>AppPageBase.AddCloseCheckWhileShown</c> does both). Not asked in snapshot and
+    /// walk runs. The shell already asks about llmfit's long command (download, run, bench, update, hf-search).</summary>
+    public static IDisposable AddCloseCheck(Func<string?> whatIsStillRunning) => Hooks.AddCloseCheck(whatIsStillRunning);
 
-    /// <summary>Runs once while the app shuts down (stop a running llmfit command, for example). Each step gets 10 s.</summary>
-    public static void AddShutdownStep(Func<Task> step) { lock (ShutdownSteps) ShutdownSteps.Add(step); }
+    /// <summary>Runs once while the app shuts down, on a background thread, bounded at 10 s (stop work; do not touch the
+    /// UI). Dispose the result to remove it. The shell already stops llmfit's commands (EngineHost).</summary>
+    public static IDisposable AddShutdownStep(Func<Task> step) => Hooks.AddShutdownStep(step);
 
     public App()
     {
@@ -87,13 +92,14 @@ public partial class App : Application
             var settings = await Task.Run(() => (ISettingsStore)new JsonSettingsStore(Data.SettingsFile));
             Settings = settings;
             if (settings.Problem is { } p) _log.LogWarning("{Problem}", p);
+            // llmfit's parser details (why its output could not be read) go to the log; pages show a plain message.
+            EngineDiagnostics.Detail += line => _log.LogWarning("llmfit detail: {Detail}", line);
             EngineHost.Shared.UseDefaults(() => Settings.Current.ToEngineDefaults());
-            AddCloseCheck(ConfirmCloseWhileEngineRunningAsync);
-            AddShutdownStep(() =>
-            {
-                EngineHost.Shared.Dispose();
-                return Task.CompletedTask;
-            });
+            Hooks.AddCloseCheck(() => ShellHooks.EngineWork(EngineBusyKind()));
+            Hooks.AddShutdownStep(() => EngineHost.Shared.Dispose());
+            // Warm llmfit's version gate once, in the background, so the first long command does not wait for it. A
+            // failure is logged; the pages show the engine's state themselves. Never in tool runs (no real llmfit work).
+            if (!_options.IsToolRun) _ = WarmEngineAsync();
             if (_options.State is { } stateName)
             {
                 try { State = UiState.Load(UiState.FileFor(stateName)); }
@@ -146,96 +152,117 @@ public partial class App : Application
         window.DispatcherQueue.TryEnqueue(window.BringToFront);
     }
 
+    /// <summary>What holds llmfit's one long-task slot now: a running download, run, bench or update, or a held
+    /// hf-search.</summary>
+    private static LlmFitCommandKind? EngineBusyKind() => EngineHost.Shared.Long.BusyKind;
+
+    private async Task WarmEngineAsync()
+    {
+        try
+        {
+            var status = await EngineHost.Shared.CheckEngineAsync();
+            _log.LogInformation("Engine check at start-up: {Status}", status);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.LogWarning(ex, "The engine check at start-up failed.");
+        }
+    }
+
     // ---- Shutdown: one idempotent path for the user's close and the snapshot tool. ----
 
     private bool _closeAllowed;
     private int _closeCheck;
+    private bool _inClosingEvent;
+
+    /// <summary>Marker written to the log when the window would be closed from inside its own Closing event (it never
+    /// should be: test-launch.ps1 fails on it).</summary>
+    internal const string ReentrantCloseMarker = "Shutdown ran inside the window's Closing event.";
 
     private void OnAppWindowClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs e)
     {
         if (_closeAllowed) return;
-        e.Cancel = true; // ask the pages and stop their work first, with the dispatcher still pumping, then close
-        _ = CloseFromUserAsync();
+        _inClosingEvent = true;
+        try
+        {
+            e.Cancel = true;
+            // Ask and stop work on a fresh dispatcher turn, after this event has returned, then close.
+            if (_window?.DispatcherQueue.TryEnqueue(() => _ = CloseFromUserAsync()) != true) _ = CloseFromUserAsync();
+        }
+        finally { _inClosingEvent = false; }
     }
 
     private async Task CloseFromUserAsync()
     {
         if (Volatile.Read(ref _shutdownStarted) == 1) return;
-        if (Interlocked.Exchange(ref _closeCheck, 1) == 1) return; // a second click while the checks run
+        if (Interlocked.Exchange(ref _closeCheck, 1) == 1) return; // a second click while we ask
         try
         {
-            if (!_options.IsToolRun)
-            {
-                Func<Task<bool>>[] checks;
-                lock (CloseChecks) checks = [.. CloseChecks];
-                foreach (var check in checks)
-                {
-                    try { if (!await check()) return; }
-                    catch (Exception ex) { _log.LogError(ex, "A close check failed; closing anyway."); }
-                }
-            }
+            if (!_options.IsToolRun && !await MayCloseAsync()) return;
         }
         finally { Volatile.Write(ref _closeCheck, 0); }
         await ShutdownAsync(ExitCode);
     }
 
-    private async Task<bool> ConfirmCloseWhileEngineRunningAsync()
+    /// <summary>Asks every close check; when something runs (or a check could not answer), asks the user in one dialog.
+    /// Anything that goes wrong while asking keeps the app open: closing would stop work without asking.</summary>
+    private async Task<bool> MayCloseAsync()
     {
-        var running = EngineHost.Shared.Long.Current;
-        if (running is null || !running.IsRunning) return true;
-        var root = _window?.Root.XamlRoot;
-        if (root is null) return true;
-
-        var what = running.Kind switch
+        try
         {
-            LlmFitCommandKind.Download => "A model download is still running.",
-            LlmFitCommandKind.Run => "A model is still running.",
-            LlmFitCommandKind.Bench => "A benchmark is still running.",
-            LlmFitCommandKind.Update => "A catalogue update is still running.",
-            _ => "An llmfit command is still running.",
-        };
-        var dialog = new ContentDialog
+            var decision = await Hooks.DecideAsync();
+            foreach (var p in decision.Problems) _log.LogWarning("Close check: {Problem}", p);
+            if (!decision.MustAsk) return true;
+            var root = _window?.Root.XamlRoot;
+            if (root is null)
+            {
+                _log.LogWarning("Close cancelled: work may be running and there is no window to ask in.");
+                return false;
+            }
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                Title = CloseDecision.Title,
+                Content = decision.Message(ProductInfo.ProductName),
+                PrimaryButtonText = CloseDecision.StopAndClose,
+                CloseButtonText = CloseDecision.KeepRunning,
+                DefaultButton = ContentDialogButton.Close,
+            };
+            var answer = await dialog.ShowAsync();
+            _log.LogInformation("Close asked ({Running}): {Answer}", string.Join(" ", decision.Running), answer);
+            return answer == ContentDialogResult.Primary;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            XamlRoot = root,
-            Title = "Stop running command?",
-            Content = $"{what} Closing {ProductInfo.ProductName} will stop it.",
-            PrimaryButtonText = "Stop and close",
-            CloseButtonText = "Keep running",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        var answer = await dialog.ShowAsync();
-        return answer == ContentDialogResult.Primary;
+            // For example another dialog is already open. Treat it as "keep running", never as "close".
+            _log.LogError(ex, "Could not ask before closing; the app stays open.");
+            return false;
+        }
     }
 
-    /// <summary>Runs the shutdown steps (each bounded at 10 s, awaited so the UI thread keeps pumping), then closes the
-    /// window and exits with <paramref name="exitCode"/>. Safe to call more than once.</summary>
+    /// <summary>Runs the shutdown steps (each on a background thread, bounded at 10 s, awaited so the UI thread keeps
+    /// pumping), then closes the window and exits with <paramref name="exitCode"/>. Safe to call more than once.</summary>
     public async Task ShutdownAsync(int exitCode)
     {
         ExitCode = Math.Max(ExitCode, exitCode);
         if (Interlocked.Exchange(ref _shutdownStarted, 1) == 1) return;
         try
         {
+            await Task.Yield(); // never close the window on the stack of a window event (Closing or Closed)
             _log.LogInformation("Shutting down.");
             try { Program.Single?.StopListening(); } catch (ObjectDisposedException) { }
-            Func<Task>[] steps;
-            lock (ShutdownSteps) steps = [.. ShutdownSteps];
-            foreach (var step in steps)
+            await Hooks.RunShutdownAsync((message, ex) =>
             {
-                try
-                {
-                    var run = step();
-                    if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10))) != run)
-                        _log.LogWarning("A shutdown step took more than 10 s. Exiting anyway.");
-                    else await run;
-                }
-                catch (Exception ex) { _log.LogError(ex, "A shutdown step failed."); }
-            }
+                if (ex is null) _log.LogWarning("{Message}", message);
+                else _log.LogError(ex, "{Message}", message);
+            });
         }
         catch (Exception ex) { _log.LogError(ex, "Error while shutting down."); }
         finally
         {
             // Always exit, whatever failed above, so a failed start never leaves a windowless process.
             _closeAllowed = true;
+            if (_inClosingEvent) _log.LogError(ReentrantCloseMarker);
             try { _window?.Close(); } catch (Exception) { }
             Exit();
         }

@@ -66,7 +66,6 @@ public abstract partial class AppPageBase : Page
         // Page margin: 32 px, 24 px when the window is under 1000 px wide.
         SizeChanged += (_, _) => ApplyPageMargin();
         Loaded += (_, _) => ApplyPageMargin();
-        Loaded += (_, _) => Snapshots.LayoutProbe.InjectIfAsked(this);
     }
 
     /// <summary>True when the window is under 1000 logical px wide (narrow layout: 24 px margins).</summary>
@@ -148,6 +147,21 @@ public abstract partial class AppPageBase : Page
     {
         Route = e.Parameter as RouteArgs;
         base.OnNavigatedTo(e);
+    }
+
+    /// <summary>Adds a close check (see <see cref="App.AddCloseCheck"/>) while this page is shown: from Loaded to
+    /// Unloaded, so a page visited again and again leaves exactly one. Call it once, in the constructor.</summary>
+    protected void AddCloseCheckWhileShown(Func<string?> whatIsStillRunning) => WhileShown(() => App.AddCloseCheck(whatIsStillRunning));
+
+    /// <summary>Adds a shutdown step (see <see cref="App.AddShutdownStep"/>) while this page is shown. Call it once, in
+    /// the constructor.</summary>
+    protected void AddShutdownStepWhileShown(Func<Task> step) => WhileShown(() => App.AddShutdownStep(step));
+
+    private void WhileShown(Func<IDisposable> register)
+    {
+        IDisposable? registration = IsLoaded ? register() : null;
+        Loaded += (_, _) => registration ??= register();
+        Unloaded += (_, _) => { registration?.Dispose(); registration = null; };
     }
 
     /// <summary>A keyboard shortcut was pressed while this page is shown. Return true if the page handled it.</summary>
