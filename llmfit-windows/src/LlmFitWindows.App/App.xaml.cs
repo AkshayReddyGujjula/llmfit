@@ -1,9 +1,11 @@
 using LlmFitWindows.App.Launch;
 using LlmFitWindows.App.Snapshots;
 using LlmFitWindows.Core;
+using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace LlmFitWindows.App;
 
@@ -85,6 +87,13 @@ public partial class App : Application
             var settings = await Task.Run(() => (ISettingsStore)new JsonSettingsStore(Data.SettingsFile));
             Settings = settings;
             if (settings.Problem is { } p) _log.LogWarning("{Problem}", p);
+            EngineHost.Shared.UseDefaults(() => Settings.Current.ToEngineDefaults());
+            AddCloseCheck(ConfirmCloseWhileEngineRunningAsync);
+            AddShutdownStep(() =>
+            {
+                EngineHost.Shared.Dispose();
+                return Task.CompletedTask;
+            });
             if (_options.State is { } stateName)
             {
                 try { State = UiState.Load(UiState.FileFor(stateName)); }
@@ -168,6 +177,34 @@ public partial class App : Application
         }
         finally { Volatile.Write(ref _closeCheck, 0); }
         await ShutdownAsync(ExitCode);
+    }
+
+    private async Task<bool> ConfirmCloseWhileEngineRunningAsync()
+    {
+        var running = EngineHost.Shared.Long.Current;
+        if (running is null || !running.IsRunning) return true;
+        var root = _window?.Root.XamlRoot;
+        if (root is null) return true;
+
+        var what = running.Kind switch
+        {
+            LlmFitCommandKind.Download => "A model download is still running.",
+            LlmFitCommandKind.Run => "A model is still running.",
+            LlmFitCommandKind.Bench => "A benchmark is still running.",
+            LlmFitCommandKind.Update => "A catalogue update is still running.",
+            _ => "An llmfit command is still running.",
+        };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = "Stop running command?",
+            Content = $"{what} Closing {ProductInfo.ProductName} will stop it.",
+            PrimaryButtonText = "Stop and close",
+            CloseButtonText = "Keep running",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        var answer = await dialog.ShowAsync();
+        return answer == ContentDialogResult.Primary;
     }
 
     /// <summary>Runs the shutdown steps (each bounded at 10 s, awaited so the UI thread keeps pumping), then closes the
