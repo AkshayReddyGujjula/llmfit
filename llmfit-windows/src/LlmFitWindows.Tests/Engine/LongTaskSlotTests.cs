@@ -91,4 +91,28 @@ public sealed class LongTaskSlotTests
     [Fact]
     public void CommandWord_IsLlmfitsName() =>
         Assert.Equal("hf-search", LongCommandRunner.CommandWord(LlmFitCommandKind.HfSearch));
+
+    [Fact]
+    public void TryHold_WithCancelCallback_InvokesOnCancelCurrentAndDispose()
+    {
+        using var fake = new FakeEngine();
+        using var runner = fake.LongRunner();
+        var cancelled = 0;
+        using (var hold = runner.TryHold(LlmFitCommandKind.Run, () => Interlocked.Increment(ref cancelled), out var why))
+        {
+            Assert.NotNull(hold);
+            Assert.Null(why);
+            Assert.Equal(LlmFitCommandKind.Run, runner.BusyKind);
+            runner.CancelCurrent();
+            Assert.Equal(1, Volatile.Read(ref cancelled));
+        }
+        Assert.Null(runner.BusyKind);
+
+        var disposedCancelled = 0;
+        var hold2 = runner.TryHold(LlmFitCommandKind.Run, () => Interlocked.Increment(ref disposedCancelled), out _);
+        Assert.NotNull(hold2);
+        runner.Dispose();
+        Assert.Equal(1, Volatile.Read(ref disposedCancelled));
+        hold2!.Dispose();
+    }
 }

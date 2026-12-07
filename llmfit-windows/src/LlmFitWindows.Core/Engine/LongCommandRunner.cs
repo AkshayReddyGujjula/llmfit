@@ -272,6 +272,7 @@ public sealed class LongCommandRunner : IDisposable
     private readonly Lock _gate = new();
     private LongCommand? _current;
     private LlmFitCommandKind? _held;
+    private Action? _heldCancel;
     private bool _disposed;
 
     public LongCommandRunner(string? exePath = null)
@@ -383,6 +384,7 @@ public sealed class LongCommandRunner : IDisposable
     public async Task<LongStart> TryStartAsync(LlmFitInvocation invocation, Action<LongCommandEvent>? onEvent = null,
         CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
         if (EngineCheck is { } check)
         {
@@ -397,7 +399,7 @@ public sealed class LongCommandRunner : IDisposable
             }
             if (!status.IsReady) return LongStart.Refused(status.Message);
         }
-        return Launch(invocation, args, exe, onEvent, out var command, out reason)
+        return Launch(invocation, args, exe, onEvent, out var command, out reason, ct)
             ? new LongStart(true, command, null)
             : LongStart.Refused(reason!);
     }
@@ -432,11 +434,13 @@ public sealed class LongCommandRunner : IDisposable
 
     /// <summary>Starts llmfit if the slot is still free (checked again under the lock).</summary>
     private bool Launch(LlmFitInvocation invocation, IReadOnlyList<string> args, string exe,
-        Action<LongCommandEvent>? onEvent, out LongCommand? command, out string? reason)
+        Action<LongCommandEvent>? onEvent, out LongCommand? command, out string? reason,
+        CancellationToken ct = default)
     {
         command = null;
         lock (_gate)
         {
+            ct.ThrowIfCancellationRequested();
             reason = Refusal();
             if (reason is not null) return false;
             var created = new LongCommand(invocation, args);
@@ -457,16 +461,22 @@ public sealed class LongCommandRunner : IDisposable
         reason = null;
         return true;
     }
-    /// <summary>Takes the one-long-task slot for a task that is not a <see cref="LongCommand"/> (hf-search, which
-    /// needs the network like a download). Null, with the reason, when a long task is running or the app is
-    /// closing. Dispose the result to free the slot.</summary>
-    internal IDisposable? TryHold(LlmFitCommandKind kind, out string? reason)
+    /// <summary>Takes the one-long-task slot for a task that is not a <see cref="LongCommand"/> (hf-search or
+    /// interactive chat). Null, with the reason, when a long task is running or the app is closing. Dispose the
+    /// result to free the slot.</summary>
+    internal IDisposable? TryHold(LlmFitCommandKind kind, out string? reason) =>
+        TryHold(kind, null, out reason);
+
+    /// <summary>As above, with <paramref name="onCancel"/> invoked when <see cref="CancelCurrent"/> or
+    /// <see cref="Dispose"/> is called while the hold is active.</summary>
+    internal IDisposable? TryHold(LlmFitCommandKind kind, Action? onCancel, out string? reason)
     {
         lock (_gate)
         {
             reason = Refusal();
             if (reason is not null) return null;
             _held = kind;
+            _heldCancel = onCancel;
         }
         RaiseBusyChanged();
         return new Hold(this);
@@ -479,7 +489,11 @@ public sealed class LongCommandRunner : IDisposable
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _released, 1) != 0) return;
-            lock (owner._gate) owner._held = null;
+            lock (owner._gate)
+            {
+                owner._held = null;
+                owner._heldCancel = null;
+            }
             owner.RaiseBusyChanged();
         }
     }
@@ -493,18 +507,39 @@ public sealed class LongCommandRunner : IDisposable
         return null;
     }
 
-    /// <summary>Cancels the running command, if any.</summary>
-    public void CancelCurrent() => Current?.Cancel();
+    /// <summary>Cancels the running command or held task, if any.</summary>
+    public void CancelCurrent()
+    {
+        LongCommand? running;
+        Action? heldCancel;
+        lock (_gate)
+        {
+            running = _current;
+            heldCancel = _heldCancel;
+        }
+        running?.Cancel();
+        InvokeHeldCancel(heldCancel);
+    }
 
     public void Dispose()
     {
         LongCommand? running;
+        Action? heldCancel;
         lock (_gate)
         {
             _disposed = true;
             running = _current;
+            heldCancel = _heldCancel;
         }
         running?.Cancel();
+        InvokeHeldCancel(heldCancel);
+    }
+
+    private static void InvokeHeldCancel(Action? onCancel)
+    {
+        if (onCancel is null) return;
+        try { onCancel(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine("Held task cancel failed: " + ex.Message); }
     }
 
     private async Task WatchAsync(LongCommand cmd, EngineProcess proc)
