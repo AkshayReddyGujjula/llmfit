@@ -1,0 +1,10 @@
+{
+  "name": "this-pc-engine-crashed",
+  "page": "ThisPc",
+  "description": "This PC page when llmfit crashes with exit code 101.",
+  "data": {
+    "state": "engine-crashed",
+    "message": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked",
+    "detail": "thread 'main' panicked at llmfit-core/src/hardware.rs:1:1"
+  }
+}

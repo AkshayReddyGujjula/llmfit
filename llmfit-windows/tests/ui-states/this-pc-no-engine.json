@@ -1,0 +1,9 @@
+{
+  "name": "this-pc-no-engine",
+  "page": "ThisPc",
+  "description": "This PC page when llmfit.exe is missing.",
+  "data": {
+    "state": "engine-missing",
+    "message": "The llmfit engine was not found. Expected it at engine\\llmfit.exe."
+  }
+}

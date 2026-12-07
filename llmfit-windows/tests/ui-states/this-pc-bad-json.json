@@ -1,0 +1,9 @@
+{
+  "name": "this-pc-bad-json",
+  "page": "ThisPc",
+  "description": "This PC page when llmfit prints invalid JSON.",
+  "data": {
+    "state": "bad-json",
+    "message": "llmfit's output could not be read: bad JSON: Unexpected end of data."
+  }
+}
