@@ -213,3 +213,27 @@ Stop.
   through a guard that allows only commands that are safe on the development laptop.
 - llmfit's own schemas (`llmfit-core\data\schema.json` for catalogue entries, `llmfit-core\data\hardware\schema.json`
   for profiles) validate the `list`, `search` and `hardware show` fixtures.
+
+## Page feature sets (gate 6)
+
+Each page declares the inventory ids it implements in `Core\Features\<Page>Features.cs`:
+
+```csharp
+public sealed class ThisPcFeatures : IPageFeatureSet
+{
+    public AppPage Page => AppPage.ThisPc;
+    public IReadOnlyCollection<string> FeatureIds { get; } = ["cmd-system", "cmd-hardware-list", "cmd-doctor"];
+}
+```
+
+`PageFeatureSets.Discover()` finds every non-abstract class in Core that implements `IPageFeatureSet` and has a
+parameterless constructor. `Tests\Features\FeatureInventoryGateTests` reads the table in
+`docs\feature-inventory.md` (the one under the `| Id | Feature | Kind | Status | Page | Reason |` header) and fails when:
+
+- the table is malformed (duplicate id, id prefix not matching the kind, status not `app` or `left-out`, an app
+  row whose page is not an `AppPage` name, a left-out row whose page is not `-`, an empty reason);
+- a page has two feature sets, or an id is declared twice;
+- a page declares an id that is not an app row, or is an app row of another page;
+- an app row is not declared by its page. While page lanes are still adding feature sets, this check covers only
+  pages that have a set; rows of pages without one are listed in the test output. It becomes strict for every page
+  once every page with app rows has a set, or when `LLMFIT_WINDOWS_GATE6=strict` is set (the final gate run).
