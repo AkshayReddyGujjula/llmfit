@@ -155,6 +155,8 @@ def main():
             f.write(out)
         with open(os.path.join(raw_dir, f"{name}.stderr.txt"), "wb") as f:
             f.write(err)
+        with open(os.path.join(raw_dir, f"{name}.exit"), "w", encoding="utf-8") as f:
+            f.write(f"{code}\n")
         print(f"{name:28} exit {code}  {len(out)} bytes")
         if committed:
             os.makedirs(committed, exist_ok=True)
