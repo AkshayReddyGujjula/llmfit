@@ -1,0 +1,63 @@
+{
+ "name": "models-nothing-fits",
+ "page": "Models",
+ "description": "llmfit fit returned no models (zero rows).",
+ "data": {
+  "fit": {
+   "system": {
+    "available_ram_gb": 12.48,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+     {
+      "backend": "SYCL",
+      "count": 1,
+      "free_vram_gb": null,
+      "memory_bandwidth_gbps": null,
+      "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+      "pcie_links": [],
+      "unified_memory": true,
+      "vram_gb": 17.98
+     }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+   },
+   "models": []
+  },
+  "picks": {
+   "system": {
+    "available_ram_gb": 12.48,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+     {
+      "backend": "SYCL",
+      "count": 1,
+      "free_vram_gb": null,
+      "memory_bandwidth_gbps": null,
+      "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+      "pcie_links": [],
+      "unified_memory": true,
+      "vram_gb": 17.98
+     }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+   },
+   "models": []
+  }
+ }
+}

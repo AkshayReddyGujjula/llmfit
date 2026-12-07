@@ -1,0 +1,10 @@
+{
+ "name": "models-no-engine",
+ "page": "Models",
+ "description": "No llmfit.exe at the engine path.",
+ "data": {
+  "outcome": "no-engine",
+  "picksOutcome": "no-engine",
+  "message": "The llmfit engine was not found. Expected it at C:\\Program Files\\LLMFit\\engine\\llmfit.exe."
+ }
+}

@@ -1,0 +1,427 @@
+{
+ "name": "models-bad-json",
+ "page": "Models",
+ "description": "llmfit exited 0 but its output was not JSON.",
+ "data": {
+  "outcome": "bad-output",
+  "picks": {
+   "models": [
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Reasoning",
+     "context_length": 262144,
+     "disk_size_gb": 11.65,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 7.9,
+     "fit_label": "Good",
+     "fit_level": "Good",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 12.5,
+     "moe_offloaded_gb": null,
+     "name": "divagr1925/Qwen3.5-4B-Qwenputer-Filesystem",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 7.9 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "11.1B",
+     "params_b": 11.1,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "divagr1925",
+     "quantization": "Q4_K_M",
+     "release_date": "2026-10-20",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 89.4,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 99.3,
+      "speed": 31.7
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 12.5,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 130338,
+     "use_case": "Advanced reasoning, chain-of-thought",
+     "utilization_pct": 69.5,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Reasoning",
+     "context_length": 131072,
+     "disk_size_gb": 8.6,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 10.7,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "mit",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 10.23,
+     "moe_offloaded_gb": null,
+     "name": "saidutta69/DeepSeek-R1-Qwen3-8B-heretic",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 10.7 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "8.2B",
+     "params_b": 8.19,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "saidutta69",
+     "quantization": "Q4_K_M",
+     "release_date": "2026-10-08",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 88.4,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 94.4,
+      "speed": 43.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.23,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 62056,
+     "use_case": "Advanced reasoning, chain-of-thought",
+     "utilization_pct": 56.9,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Reasoning",
+     "context_length": 131072,
+     "disk_size_gb": 8.6,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 10.7,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": null,
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 10.23,
+     "moe_offloaded_gb": null,
+     "name": "Goekdeniz-Guelmez/Josiefied-DeepSeek-R1-0528-Qwen3-8B-abliterated-v1",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 10.7 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "8.2B",
+     "params_b": 8.19,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "goekdeniz-guelmez",
+     "quantization": "Q4_K_M",
+     "release_date": "2025-05-29",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 86.7,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 91.4,
+      "speed": 43.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.23,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 62056,
+     "use_case": "Advanced reasoning, chain-of-thought",
+     "utilization_pct": 56.9,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Reasoning",
+     "context_length": 131072,
+     "disk_size_gb": 8.6,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 10.7,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [
+      {
+       "provider": "unsloth",
+       "repo": "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF"
+      },
+      {
+       "provider": "mradermacher",
+       "repo": "mradermacher/DeepSeek-R1-0528-Qwen3-8B-GGUF"
+      }
+     ],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "mit",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 10.23,
+     "moe_offloaded_gb": null,
+     "name": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 10.7 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "8.2B",
+     "params_b": 8.19,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "DeepSeek",
+     "quantization": "Q4_K_M",
+     "release_date": "2025-05-29",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 86.7,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 91.4,
+      "speed": 43.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.23,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 62056,
+     "use_case": "Advanced reasoning, chain-of-thought",
+     "utilization_pct": 56.9,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Reasoning",
+     "context_length": 131072,
+     "disk_size_gb": 8.6,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 10.7,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 17.98,
+     "memory_required_gb": 10.23,
+     "moe_offloaded_gb": null,
+     "name": "heseltiNe/barrier-free-fine-tuning_deepseek-r1-0528-qwen3-8B_alpaca",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)",
+      "Unified memory: GPU and CPU share the same pool",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 10.7 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "8.2B",
+     "params_b": 8.19,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "heseltine",
+     "quantization": "Q4_K_M",
+     "release_date": "2025-07-05",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 86.7,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 91.4,
+      "speed": 43.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.23,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 62056,
+     "use_case": "Advanced reasoning, chain-of-thought",
+     "utilization_pct": 56.9,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    }
+   ],
+   "system": {
+    "available_ram_gb": 12.03,
+    "backend": "SYCL",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": null,
+    "gpu_count": 1,
+    "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+    "gpu_vram_gb": 17.98,
+    "gpus": [
+     {
+      "backend": "SYCL",
+      "count": 1,
+      "free_vram_gb": null,
+      "memory_bandwidth_gbps": null,
+      "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+      "pcie_links": [],
+      "unified_memory": true,
+      "vram_gb": 17.98
+     }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": true
+   }
+  },
+  "message": "llmfit's output could not be read: 'T' is an invalid start of a value. LineNumber: 0 | BytePositionInLine: 0."
+ }
+}

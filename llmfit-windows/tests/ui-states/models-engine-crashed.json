@@ -1,0 +1,11 @@
+{
+ "name": "models-engine-crashed",
+ "page": "Models",
+ "description": "llmfit exited with code 101 (a crash).",
+ "data": {
+  "outcome": "crashed",
+  "picksOutcome": "crashed",
+  "message": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked at llmfit-core/src/fit.rs:1520:9: attempt to divide by zero",
+  "picksMessage": "llmfit stopped unexpectedly (it crashed). llmfit said: thread 'main' panicked at llmfit-core/src/fit.rs:1520:9: attempt to divide by zero"
+ }
+}

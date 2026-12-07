@@ -1,0 +1,149 @@
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Models;
+using LlmFitWindows.Tests.TestSupport;
+
+namespace LlmFitWindows.Tests.Pages.Models;
+
+/// <summary>The Models page's llmfit calls against the fake llmfit: every empty and error state the page shows.</summary>
+[Collection(ProcessCollection.Name)]
+public sealed class ModelsLoaderTests
+{
+    private static string Real(string name) => Path.Combine(TestPaths.RealFixtures, name);
+
+    private static async Task<ModelsLoad> Fit(object scenario, ModelsQuery? q = null, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(scenario);
+        using var runner = fake.Runner(timeout);
+        return await ModelsLoader.FitAsync(new LlmFitClient(runner), q ?? ModelsQuery.Default, GlobalOptions.None, ct);
+    }
+
+    [Fact]
+    public async Task Fit_rows_load_in_llmfits_order()
+    {
+        var load = await Fit(new { steps = new object[] { new { out_file = Real("fit-n5.json") } }, exit = 0 });
+        Assert.Equal(ModelsOutcome.Ready, load.Outcome);
+        Assert.Equal(5, load.Rows.Count);
+        Assert.NotNull(load.System);
+        Assert.Equal("divagr1925/Qwen3.5-4B-Qwenputer-Filesystem", load.Rows[0].Name);
+    }
+
+    [Fact]
+    public async Task No_engine_is_its_own_state()
+    {
+        using var runner = new LlmFitRunner(Path.Combine(TestPaths.Scratch, "no-such-folder", "llmfit.exe"));
+        var load = await ModelsLoader.FitAsync(new LlmFitClient(runner), ModelsQuery.Default, GlobalOptions.None, default);
+        Assert.Equal(ModelsOutcome.NoEngine, load.Outcome);
+        Assert.Contains("not found", load.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_crash_is_its_own_state_with_llmfits_words()
+    {
+        var load = await Fit(new { steps = new object[] { new { err = "thread 'main' panicked at src/fit.rs:1:1:\nboom\n" } }, exit = 101 });
+        Assert.Equal(ModelsOutcome.Crashed, load.Outcome);
+        Assert.Contains("panicked", load.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bad_json_is_its_own_state()
+    {
+        var load = await Fit(new { steps = new object[] { new { rubbish_bytes = 4000 } }, exit = 0 });
+        Assert.Equal(ModelsOutcome.BadOutput, load.Outcome);
+        Assert.NotEmpty(load.Message);
+    }
+
+    [Fact]
+    public async Task A_cut_off_document_is_bad_output()
+    {
+        var load = await Fit(new { steps = new object[] { new { half_file = Real("fit-n5.json") } }, exit = 0 });
+        Assert.Equal(ModelsOutcome.BadOutput, load.Outcome);
+    }
+
+    [Fact]
+    public async Task An_llmfit_error_shows_llmfits_message()
+    {
+        var load = await Fit(new { steps = new object[] { new { err = "Error: invalid value 'zzz' for '--sort <SORT>'\n" } }, exit = 2 });
+        Assert.Equal(ModelsOutcome.Failed, load.Outcome);
+        Assert.Contains("invalid value", load.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Nothing_fits_is_ready_with_no_rows()
+    {
+        var load = await Fit(new { steps = new object[] { new { @out = "{\"system\":{\"total_ram_gb\":8.0},\"models\":[]}" } }, exit = 0 });
+        Assert.Equal(ModelsOutcome.Ready, load.Outcome);
+        var view = ModelsView.Build(ModelsQuery.Default, load.Rows, null);
+        Assert.Equal(ModelsEmpty.NothingFits, view.Empty);
+        Assert.Equal("No compatible models found for your system.", view.EmptyTitle);
+    }
+
+    [Fact]
+    public async Task Cancel_stops_llmfit_and_says_so()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
+        var load = await Fit(new { steps = new object[] { new { hang = true } }, exit = 0 }, ct: cts.Token);
+        Assert.Equal(ModelsOutcome.Cancelled, load.Outcome);
+    }
+
+    [Fact]
+    public async Task A_timeout_is_a_failure_with_the_runners_sentence()
+    {
+        var load = await Fit(new { steps = new object[] { new { hang = true } }, exit = 0 }, timeout: TimeSpan.FromSeconds(1));
+        Assert.Equal(ModelsOutcome.Failed, load.Outcome);
+        Assert.Contains("did not finish", load.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Search_with_no_results_gives_the_no_match_state()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("search-none.json") } }, exit = 0 });
+        using var runner = fake.Runner();
+        var hits = await ModelsLoader.SearchAsync(new LlmFitClient(runner), "zzzz", GlobalOptions.None, default);
+        Assert.Equal(ModelsOutcome.Ready, hits.Outcome);
+        Assert.Empty(hits.Rows);
+        var fit = ModelsLoad.FitRows(Core.Wire.LlmFitParsers.ParseBytes(Core.Wire.LlmFitParsers.Fit, File.ReadAllBytes(Real("fit-n5.json"))));
+        var view = ModelsView.Build(ModelsQuery.Default with { Search = "zzzz" }, fit, hits.Rows);
+        Assert.Equal(ModelsEmpty.NoSearchMatch, view.Empty);
+        Assert.Equal("No models found matching 'zzzz'", view.EmptyTitle);
+    }
+
+    [Fact]
+    public async Task Search_and_list_and_recommend_read_their_fixtures()
+    {
+        using var fake = new FakeEngine();
+        var client = new LlmFitClient(fake.Runner());
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("search-qwen.json") } }, exit = 0 });
+        var hits = await ModelsLoader.SearchAsync(client, "qwen", GlobalOptions.None, default);
+        Assert.Equal(55, hits.Rows.Count);
+        Assert.All(hits.Rows, r => Assert.False(r.HasFit));
+
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("list.json") } }, exit = 0 });
+        var list = await ModelsLoader.CatalogueAsync(client, ModelsQuery.Default with { Source = ModelsSource.Catalogue }, GlobalOptions.None, default);
+        Assert.Equal(20, list.Rows.Count);
+
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("recommend-coding.json") } }, exit = 0 });
+        var picks = await ModelsLoader.PicksAsync(client, new PicksQuery { UseCase = "coding" }, GlobalOptions.None, default);
+        Assert.True(picks.Load.IsReady);
+        Assert.Equal(3, picks.Load.Rows.Count);
+        ((IDisposable)client.Runner).Dispose();
+    }
+
+    [Fact]
+    public async Task The_fake_sees_llmfits_own_flags()
+    {
+        using var fake = new FakeEngine();
+        var log = Path.Combine(fake.Dir, "args.txt");
+        fake.Scenario(new { log, steps = new object[] { new { out_file = Real("fit-n5.json") } }, exit = 0 });
+        using var runner = fake.Runner();
+        var q = ModelsQuery.Default with { Filters = new ModelsFilters { Fit = FitFilter.Perfect }, Sort = "tps", Providers = ["Qwen"] };
+        await ModelsLoader.FitAsync(new LlmFitClient(runner), q, GlobalOptions.None, default);
+        var args = File.ReadAllLines(log).First(l => l.StartsWith("ARGS ", StringComparison.Ordinal));
+        Assert.Contains("--perfect", args, StringComparison.Ordinal);
+        Assert.Contains("--no-dashboard", args, StringComparison.Ordinal);
+        Assert.Contains("--json", args, StringComparison.Ordinal);
+        Assert.Contains("tps", args, StringComparison.Ordinal);
+        Assert.Contains("Qwen", args, StringComparison.Ordinal);
+    }
+}
