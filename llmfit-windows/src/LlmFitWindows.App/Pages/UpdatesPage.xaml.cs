@@ -314,6 +314,7 @@ public sealed partial class UpdatesPage : AppPageBase
     private async Task CompleteAsync(LongCommand command, bool refreshOnCompletion)
     {
         var outcome = await command.Completion;
+        LlmFitWindows.Core.ViewState.Models.CatalogueRevision.AdvanceAfter(outcome);
         if (!ReferenceEquals(_operation, command)) return;
         command.Event -= OnCommandEvent;
         _cancelling = false;

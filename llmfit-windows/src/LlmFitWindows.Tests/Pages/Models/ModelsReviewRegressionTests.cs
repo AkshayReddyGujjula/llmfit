@@ -217,6 +217,54 @@ public sealed partial class ModelsReviewRegressionTests
         Assert.Equal(SearchStanding.Current, ModelsCallRules.Search(ModelsQuery.Default, null, false));
     }
 
+    // ----- Second review: no providers, catalogue revision, unexpected errors -----
+
+    [Fact]
+    public void No_providers_shows_its_own_empty_state_without_any_rows_loaded()
+    {
+        // After a switch to Catalogue and back the page has no rows yet, and no call may run for "none".
+        var none = ModelsQuery.Default with { Providers = [] };
+        Assert.True(ModelsCallRules.SkipsCall(none));
+        var v = ModelsView.Build(none, [], null);
+        Assert.Equal(ModelsEmpty.NoFilterMatch, v.Empty);
+        Assert.Equal("No models match current filters.", v.EmptyTitle);
+        Assert.Equal("No provider is selected.", v.EmptyBody);
+        // Refresh and a revisit go through the same rule: the table launch never runs fit for it.
+        Assert.False(ModelsCallRules.NeedsTableCall(none, none with { Source = ModelsSource.Catalogue }, running: null, rowsFor: null));
+    }
+
+    [Fact]
+    public void A_finished_update_or_clear_advances_the_catalogue_revision_and_the_cache_forgets()
+    {
+        static LongCommandOutcome Outcome(LongCommandState state) => new() { State = state };
+        var cache = new ModelsVisitCache();
+        var before = CatalogueRevision.Current;
+        var first = cache.Begin("engine|catalogue " + before);
+        Assert.True(cache.StoreTable(first, ModelsQuery.Default, new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = [] }));
+        cache.End(first);
+
+        CatalogueRevision.AdvanceAfter(Outcome(LongCommandState.Failed));
+        CatalogueRevision.AdvanceAfter(Outcome(LongCommandState.Cancelled));
+        Assert.Equal(before, CatalogueRevision.Current);
+        cache.Begin("engine|catalogue " + CatalogueRevision.Current);
+        Assert.NotNull(cache.TableMatching(ModelsQuery.Default));
+
+        CatalogueRevision.AdvanceAfter(Outcome(LongCommandState.Done));
+        Assert.True(CatalogueRevision.Current > before);
+        cache.Begin("engine|catalogue " + CatalogueRevision.Current);
+        Assert.Null(cache.TableMatching(ModelsQuery.Default));
+    }
+
+    [Fact]
+    public void An_unexpected_error_has_its_own_plain_state()
+    {
+        var load = ModelsLoad.Unexpected;
+        Assert.False(load.IsReady);
+        Assert.False(ModelsLoad.IsEngineProblem(load.Outcome));
+        Assert.Equal("Something went wrong in the app.", ModelsLoad.Title(load.Outcome));
+        Assert.Contains("log", load.Message, StringComparison.Ordinal);
+    }
+
     // ----- Top picks section -----
 
     [Fact]

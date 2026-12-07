@@ -2,6 +2,7 @@ using LlmFitWindows.App.Controls;
 using LlmFitWindows.App.Pages.Models;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.Models;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -39,6 +40,9 @@ public sealed partial class ModelsPage : AppPageBase
         public static string? RawParamsProblem;
         public static IReadOnlyList<string> ProviderOptions = [];
         public static IReadOnlyList<string> QuantOptions = [];
+        /// <summary>True when the picker options came from an unrestricted fit; false while they come from a fit
+        /// narrowed by a flag (the only rows the page has after a settings or catalogue change).</summary>
+        public static bool OptionsComplete;
         public static string? FitSortBeforeCatalogue;
         public static string? EngineStamp;
         public static CancellationTokenSource? TableCts, SearchCts, PicksCts, RawCts;
@@ -90,7 +94,7 @@ public sealed partial class ModelsPage : AppPageBase
     private static string CurrentEngineStamp()
     {
         var d = EngineHost.Shared.Defaults;
-        return string.Join('|', EngineHost.Shared.ExePath, d.LlamaCppPath ?? "",
+        return string.Join('|', EngineHost.Shared.ExePath, d.LlamaCppPath ?? "", "catalogue " + CatalogueRevision.Current,
             string.Join(';', d.Environment.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value)));
     }
 
@@ -112,6 +116,7 @@ public sealed partial class ModelsPage : AppPageBase
             Session.RawParamsProblem = null;
             Session.ProviderOptions = [];
             Session.QuantOptions = [];
+            Session.OptionsComplete = false;
         }
         Session.EngineStamp = stamp;
         _visit = Session.Cache.Begin(stamp);
@@ -182,6 +187,7 @@ public sealed partial class ModelsPage : AppPageBase
         _picksRunning = data.Picks?.Load.Outcome == ModelsOutcome.Loading;
         Session.ProviderOptions = data.View.ProviderOptions;
         Session.QuantOptions = data.View.QuantOptions;
+        Session.OptionsComplete = true;
         SyncControls();
         FiltersToggle.IsChecked = data.ShowFilters;
         FiltersPanel.Visibility = data.ShowFilters && _query.Source == ModelsSource.Fit ? Visibility.Visible : Visibility.Collapsed;
@@ -215,47 +221,71 @@ public sealed partial class ModelsPage : AppPageBase
     private async void StartTable()
     {
         if (IsToolRun) return;
-        Swap(ref Session.TableCts, out var ct);
-        var gen = ++_tableGen;
-        var query = _query;
-        _tableRequested = query;
-        _tableRunning = true;
-        Render();
-        var load = query.Source == ModelsSource.Catalogue
-            ? await ModelsLoader.CatalogueAsync(Client, query, Globals, ct)
-            : await ModelsLoader.FitAsync(Client, query, Globals, ct);
-        if (gen != _tableGen) return;
-        _tableRunning = false;
-        // A stopped call leaves the last finished rows on screen; anything else replaces them.
-        if (load.Outcome == ModelsOutcome.Cancelled && _table.IsReady && _tableFor?.Source == query.Source)
+        // No provider selected runs nothing (Refresh, a revisit and a tab switch included): no row can match, and no
+        // --providers would mean every provider. A call still running for the previous options is stopped.
+        if (ModelsCallRules.SkipsCall(_query))
         {
+            try { Session.TableCts?.Cancel(); } catch (ObjectDisposedException) { }
+            _tableGen++;
+            _tableRunning = false;
             Render();
             return;
         }
-        _table = load;
-        _tableFor = query;
-        if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
-        if (load.IsReady)
+        Swap(ref Session.TableCts, out var ct);
+        var gen = ++_tableGen;
+        var query = _query;
+        try
         {
-            var view = ModelsView.Build(query with { Filters = ModelsFilters.None, Search = "", Providers = null }, load.Rows, null);
-            if (query.Source == ModelsSource.Fit)
+            _tableRequested = query;
+            _tableRunning = true;
+            Render();
+            var load = query.Source == ModelsSource.Catalogue
+                ? await ModelsLoader.CatalogueAsync(Client, query, Globals, ct)
+                : await ModelsLoader.FitAsync(Client, query, Globals, ct);
+            if (gen != _tableGen) return;
+            _tableRunning = false;
+            // A stopped call leaves the last finished rows on screen; anything else replaces them.
+            if (load.Outcome == ModelsOutcome.Cancelled && _table.IsReady && _tableFor?.Source == query.Source)
             {
-                // The provider picker and the quantisation boxes list what an unrestricted fit returned, as the
-                // terminal UI's lists come from all of fit's rows (tui_app.rs:1437-1450): --perfect, --tool-use,
-                // --providers or --limit never remove a choice. A narrowed call fills them only until then.
-                // FillQuantBoxes also keeps every selected value.
-                if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = view.ProviderOptions;
-                if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = view.QuantOptions;
-                FillQuantBoxes();
+                Render();
+                return;
             }
-            else if (_raw is null)
+            _table = load;
+            _tableFor = query;
+            if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
+            if (load.IsReady)
             {
-                // The catalogue rows carry llmfit's raw parameter counts: keep only that map.
-                _raw = RawParams.From(load.Rows);
-                if (_visit is { } v) Session.Cache.StoreRawParams(v, _raw);
+                var view = ModelsView.Build(query with { Filters = ModelsFilters.None, Search = "", Providers = null }, load.Rows, null);
+                if (query.Source == ModelsSource.Fit)
+                {
+                    // The provider picker and the quantisation boxes list what an unrestricted fit returned, as the
+                    // terminal UI's lists come from all of fit's rows (tui_app.rs:1437-1450): --perfect, --tool-use,
+                    // --providers or --limit never remove a choice. A narrowed call fills them only until then.
+                    // FillQuantBoxes also keeps every selected value.
+                    if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = view.ProviderOptions;
+                    if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = view.QuantOptions;
+                    if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
+                    FillQuantBoxes();
+                }
+                else if (_raw is null)
+                {
+                    // The catalogue rows carry llmfit's raw parameter counts: keep only that map.
+                    _raw = RawParams.From(load.Rows);
+                    if (_visit is { } v) Session.Cache.StoreRawParams(v, _raw);
+                }
             }
+            Render();
         }
-        Render();
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Never leave the table on Loading: show the error state, with the details in the log only.
+            Program.Log.LogError(ex, "Models: the table call failed unexpectedly.");
+            if (gen != _tableGen) return;
+            _tableRunning = false;
+            _table = ModelsLoad.Unexpected;
+            _tableFor = query;
+            Render();
+        }
     }
 
     /// <summary>Reads <c>list</c> once for llmfit's raw parameter counts when the view needs them.</summary>
@@ -515,6 +545,21 @@ public sealed partial class ModelsPage : AppPageBase
             var p => $"Providers: {p.Count} chosen",
         };
 
+        // No provider selected: no llmfit call runs, so the state does not wait for one.
+        if (!_table.IsReady && ModelsCallRules.SkipsCall(_query))
+        {
+            _view = null;
+            SetShown([]);
+            RowsCard.Visibility = Visibility.Collapsed;
+            MeasuredNote.Visibility = Visibility.Collapsed;
+            TableLoading.Visibility = Visibility.Collapsed;
+            var none = ModelsView.Build(_query, [], null);
+            ShowEmpty("", none.EmptyTitle, none.EmptyBody, "Clear filters", "Models_EmptyClearFilters");
+            CountText.Text = "";
+            CountText.Visibility = Visibility.Collapsed;
+            return;
+        }
+
         // Loading with nothing to show yet, or an error from llmfit.
         if (!_table.IsReady)
         {
@@ -698,6 +743,8 @@ public sealed partial class ModelsPage : AppPageBase
         }
         if (QuantPanel.Children.Count == 0)
             QuantPanel.Children.Add(new TextBlock { Text = "-", Style = (Style)Application.Current.Resources["AppBodySmallSecondaryTextStyle"] });
+        else if (!Session.OptionsComplete)
+            QuantPanel.Children.Add(new TextBlock { Text = PartialOptionsNote, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["AppCaptionTextStyle"] });
         _syncing = false;
     }
 
@@ -995,10 +1042,15 @@ public sealed partial class ModelsPage : AppPageBase
             .Concat(_pendingProviders.Where(p => !Session.ProviderOptions.Contains(p)))
             .ToList();
         ProviderList.ItemsSource = items;
+        ProviderOptionsNote.Text = PartialOptionsNote;
+        ProviderOptionsNote.Visibility = Session.OptionsComplete || items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         ProviderList.SelectedItems.Clear();
         foreach (var p in items.Where(_pendingProviders.Contains)) ProviderList.SelectedItems.Add(p);
         _syncing = false;
     }
+
+    private const string PartialOptionsNote =
+        "These choices come from a fit narrowed by Perfect, Tool use, Providers or Limit. The full list loads with the next fit without them.";
 
     private void ProviderFilterBox_TextChanged(object sender, TextChangedEventArgs e) => FillProviderList();
 

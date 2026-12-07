@@ -36,6 +36,9 @@ public enum ModelsOutcome
 
     /// <summary>The user stopped the call.</summary>
     Cancelled,
+
+    /// <summary>The app itself failed while running or reading the call. The details go to the log only.</summary>
+    Unexpected,
 }
 
 /// <summary>The rows from one llmfit call, or why there are none. Pages switch on <see cref="Outcome"/>.</summary>
@@ -57,6 +60,13 @@ public sealed record ModelsLoad
 
     public static ModelsLoad Loading { get; } = new() { Outcome = ModelsOutcome.Loading };
 
+    /// <summary>The app failed while running or reading the call (the exception is logged, not shown).</summary>
+    public static ModelsLoad Unexpected { get; } = new()
+    {
+        Outcome = ModelsOutcome.Unexpected,
+        Message = "The table could not be loaded. The details are in the app's log. Try again.",
+    };
+
     public bool IsReady => Outcome == ModelsOutcome.Ready;
 
     /// <summary>The heading for an outcome that is not Ready (the runner's sentence goes under it).</summary>
@@ -70,6 +80,7 @@ public sealed record ModelsLoad
         ModelsOutcome.BadOutput => "llmfit's output could not be read.",
         ModelsOutcome.Cancelled => "Stopped.",
         ModelsOutcome.Failed => "llmfit reported an error.",
+        ModelsOutcome.Unexpected => "Something went wrong in the app.",
         _ => "",
     };
 

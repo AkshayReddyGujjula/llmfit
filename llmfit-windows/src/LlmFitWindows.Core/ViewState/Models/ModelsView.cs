@@ -108,7 +108,9 @@ public sealed class ModelsView
         var empty = ModelsEmpty.None;
         if (ordered.Count == 0)
         {
-            if (query.HasSearch && searchHits is { Count: 0 }) empty = ModelsEmpty.NoSearchMatch;
+            // No provider selected hides every row, whatever llmfit returned (and no call runs for it).
+            if (!catalogue && query.NoProviders) empty = ModelsEmpty.NoFilterMatch;
+            else if (query.HasSearch && searchHits is { Count: 0 }) empty = ModelsEmpty.NoSearchMatch;
             else if (returned.Count == 0) empty = ModelsEmpty.NothingFits;
             else if (query.HasSearch && searchHits is not null && !hitsInFit) empty = ModelsEmpty.SearchNotInFit;
             else if (query.HasSearch && (catalogue || (!query.Filters.IsActive && !query.NoProviders))) empty = ModelsEmpty.NoSearchMatch;

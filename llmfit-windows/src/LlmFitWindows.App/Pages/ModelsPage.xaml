@@ -220,6 +220,8 @@
                                                          AutomationProperties.AutomationId="Models_ProviderFind" AutomationProperties.Name="Find a provider" />
                                                 <ListView x:Name="ProviderList" SelectionMode="Multiple" MaxHeight="320" SelectionChanged="ProviderList_SelectionChanged"
                                                           AutomationProperties.AutomationId="Models_ProviderList" AutomationProperties.Name="Providers" />
+                                                <TextBlock x:Name="ProviderOptionsNote" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                                                           Visibility="Collapsed" AutomationProperties.AutomationId="Models_ProviderOptionsNote" />
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="ProvidersApply_Click"
                                                             AutomationProperties.AutomationId="Models_ProvidersApply" />
