@@ -21,16 +21,16 @@ public sealed class ModelDetailParityTests
         var exe = AppEngine.Require();
 
         // 1. llmfit info --json: the raw tokens.
-        var rawJson = await RunRawAsync(exe, ["--no-dashboard", "info", TestModel, "--json"]);
+        var rawJson = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", TestModel, "--json"]);
         using var rawDoc = JsonDocument.Parse(rawJson);
         var rawModel = rawDoc.RootElement.GetProperty("models")[0];
 
         // 2. llmfit info as text: labels and lines llmfit prints alongside its JSON.
-        var text = await RunRawAsync(exe, ["--no-dashboard", "info", TestModel]);
+        var text = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", TestModel]);
 
         // 3. The app's own loader against the same engine.
         using var runner = new LlmFitRunner(exe);
-        var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(runner), TestModel);
+        var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(runner), TestModel, Pinned);
 
         Assert.Equal(ModelDetailStateKind.Ready, state.Kind);
         var m = state.Model!;
@@ -99,18 +99,18 @@ public sealed class ModelDetailParityTests
     {
         var exe = AppEngine.Require();
 
-        var rawJson = await RunRawAsync(exe, ["--no-dashboard", "info", MoeModel, "--json"]);
+        var rawJson = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", MoeModel, "--json"]);
         using var rawDoc = JsonDocument.Parse(rawJson);
         var rawModel = rawDoc.RootElement.GetProperty("models")[0];
 
-        var text = await RunRawAsync(exe, ["--no-dashboard", "info", MoeModel]);
+        var text = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", MoeModel]);
         // Extract the MoE Architecture block independently (without calling MoeArchitectureText.ParseLines).
         var expectedLines = ExtractSectionLines(StripAnsi(text), "MoE Architecture:");
         Assert.NotEmpty(expectedLines);
         Assert.Contains(expectedLines, l => l.StartsWith("Experts:", StringComparison.Ordinal));
 
         using var runner = new LlmFitRunner(exe);
-        var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(runner), MoeModel);
+        var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(runner), MoeModel, Pinned);
 
         Assert.Equal(ModelDetailStateKind.Ready, state.Kind);
         var m = state.Model!;
@@ -164,6 +164,12 @@ public sealed class ModelDetailParityTests
             Assert.NotEqual(ModelDetailStateKind.NoModelSelected, viewState.Kind);
         }
     }
+
+    /// <summary>The same machine for every call: llmfit's scores depend on live free RAM, which changes between
+    /// the raw calls and the app's own, so the test pins memory, RAM and cores as the Compare parity test does.</summary>
+    private static readonly GlobalOptions Pinned = new() { Memory = "16G", Ram = "32G", CpuCores = 8 };
+
+    private static readonly string[] PinnedArgs = [.. Pinned.ToArgs()];
 
     private static async Task<string> RunRawAsync(string exe, string[] args)
     {
