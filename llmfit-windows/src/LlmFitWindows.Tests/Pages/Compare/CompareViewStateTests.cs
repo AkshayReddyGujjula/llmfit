@@ -103,6 +103,19 @@ public class CompareViewStateTests
     }
 
     [Fact]
+    public void Successful_run_keeps_llmfits_stderr_warning()
+    {
+        const string warning = "Warning: OLLAMA_CONTEXT_LENGTH='abc' is not a valid number; ignoring.\n";
+        var request = Named("Qwen/Qwen2.5-7B-Instruct", "meta-llama/Llama-3.2-1B-Instruct");
+        var ok = CompareViewStateBuilder.FromResult(new LlmFitResult<DiffDocument> { Status = LlmFitStatus.Ok, Value = Diff("diff-two"), Stderr = warning }, request);
+        Assert.Equal(CompareStateKind.Ready, ok.Kind);
+        Assert.Equal(warning, ok.Stderr);
+
+        var quiet = CompareViewStateBuilder.FromResult(new LlmFitResult<DiffDocument> { Status = LlmFitStatus.Ok, Value = Diff("diff-two") }, request);
+        Assert.Equal("", quiet.Stderr);
+    }
+
+    [Fact]
     public void Delta_hints_follow_the_terminal_compare_view()
     {
         var s = CompareViewStateBuilder.FromDocument(Diff("diff-two"), Named("Qwen/Qwen2.5-7B-Instruct", "meta-llama/Llama-3.2-1B-Instruct"));

@@ -193,16 +193,18 @@ public sealed partial class ComparePage : AppPageBase
     {
         if (IsToolRun) return;
         var r = RequestFromInputs();
-        if (r is null)
+        if (r is null || !r.IsComplete)
         {
-            InputHint.Text = "Enter a whole number from 2 to 20 for how many models to compare.";
+            InputHint.Text = r is null
+                ? "Enter a whole number from 2 to 20 for how many models to compare."
+                : "Choose two models to compare, or switch to llmfit's top models.";
             InputHint.Visibility = Visibility.Visible;
-            return;
-        }
-        if (!r.IsComplete)
-        {
-            InputHint.Text = "Choose two models to compare, or switch to llmfit's top models.";
-            InputHint.Visibility = Visibility.Visible;
+            // A rejected input replaces the request still running: its result must not appear under this hint.
+            if (_cts is not null)
+            {
+                CancelRun();
+                Apply(CompareViewState.Idle(r));
+            }
             return;
         }
         InputHint.Visibility = Visibility.Collapsed;
@@ -325,6 +327,15 @@ public sealed partial class ComparePage : AppPageBase
         AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
         AutomationProperties.SetAutomationId(summary, "Compare_Summary");
         ResultPanel.Children.Add(summary);
+        if (!string.IsNullOrWhiteSpace(s.Stderr))
+        {
+            // llmfit succeeded but warned on stderr (for example a fallback it used): shown once, as Plan does.
+            var warning = Text(s.Stderr.TrimEnd(), "AppBodySmallTextStyle");
+            warning.Foreground = Brush("CautionTextBrush");
+            AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
+            AutomationProperties.SetAutomationId(warning, "Compare_Warning");
+            ResultPanel.Children.Add(warning);
+        }
         if (s.OrderChanged)
             ResultPanel.Children.Add(Text("llmfit put the model that can run first: a model that cannot run is never the baseline.", "AppCaptionTextStyle"));
 

@@ -149,6 +149,8 @@ public sealed record CompareViewState
     /// <summary>True when llmfit put the second named model first (a model that cannot run is never the baseline,
     /// <c>main.rs:2398-2415</c>).</summary>
     public bool OrderChanged { get; init; }
+    /// <summary>What llmfit wrote to stderr on a run that succeeded (a warning, such as a fallback it used).</summary>
+    public string Stderr { get; init; } = "";
 
     public static CompareViewState Idle(CompareRequest? r = null) => new() { Kind = CompareStateKind.Idle, Request = r ?? new() };
     public static CompareViewState Loading(CompareRequest r) => new() { Kind = CompareStateKind.Loading, Request = r };
@@ -163,7 +165,8 @@ public static class CompareViewStateBuilder
     public static CompareViewState FromResult(LlmFitResult<DiffDocument> r, CompareRequest request)
     {
         if (!r.IsOk) return new() { Kind = CompareStateKind.Problem, Request = request, Problem = LlmFitProblem.From(r, "Compare") };
-        return FromDocument(r.Value!, request);
+        var state = FromDocument(r.Value!, request);
+        return state.Kind == CompareStateKind.Ready ? state with { Stderr = r.Stderr } : state;
     }
 
     public static CompareViewState FromDocument(DiffDocument doc, CompareRequest request)
