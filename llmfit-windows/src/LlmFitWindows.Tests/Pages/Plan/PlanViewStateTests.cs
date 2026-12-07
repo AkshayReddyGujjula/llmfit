@@ -179,11 +179,12 @@ public class PlanViewStateTests
     [Fact]
     public void Plan_needs_a_model_and_context_before_it_runs()
     {
-        Assert.Null(new PlanRequest { Model = "m" }.ToOptions());
-        Assert.Null(new PlanRequest { Context = 4096 }.ToOptions());
-        var o = new PlanRequest { Model = " m ", Context = 4096, Quant = " ", KvQuant = "q8_0", TargetTps = 5 }.ToOptions()!;
-        Assert.Equal(("m", 4096, (string?)null, "q8_0", (double?)5), (o.Model, o.Context, o.Quant, o.KvQuant, o.TargetTps));
-        Assert.Null(new StorageRequest { Search = "  " }.ToOptions().Search);
+        Assert.Null(new PlanRequest { Model = "m" }.ToInvocation(GlobalOptions.None));
+        Assert.Null(new PlanRequest { Context = 4096 }.ToInvocation(GlobalOptions.None));
+        var o = new PlanRequest { Model = " m ", Context = 4096, Quant = " ", KvQuant = "q8_0", TargetTps = 5 }.ToInvocation(GlobalOptions.None)!;
+        Assert.Equal(["m"], o.Positionals);
+        Assert.Equal(["--context=4096", "--kv-quant=q8_0", "--target-tps=5"], o.Flags);
+        Assert.Empty(new StorageRequest { Search = "  " }.ToInvocation(GlobalOptions.None).Flags);
     }
 
     [Fact]
@@ -201,7 +202,7 @@ public class PlanViewStateTests
         var s = PlanLoader.FromStateData(JsonDocument.Parse(json).RootElement.Clone());
         Assert.Equal(PlanTab.Sessions, s.Tab);
         Assert.Equal("8G", s.WhatIf.Memory);
-        Assert.Equal(4096, s.PlanRequest.Context);
+        Assert.Equal("4096", s.PlanRequest.Context?.Text);
         Assert.Equal(SectionKind.Ready, s.Plan.Kind);
         Assert.Equal(SectionKind.Ready, s.Sessions.Kind);
         Assert.Equal(SectionKind.Loading, s.Storage.Kind);

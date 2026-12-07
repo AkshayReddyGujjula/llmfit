@@ -16,6 +16,18 @@ namespace LlmFitWindows.Core.ViewState.Compare;
 /// </summary>
 public static class LlmFitCliFormat
 {
+    /// <summary>GpuBackend::label in llmfit-core/src/hardware.rs.</summary>
+    public static string Backend(string? backend) => backend switch
+    {
+        "Cuda" => "CUDA",
+        "Rocm" => "ROCm",
+        "Sycl" => "SYCL",
+        "CpuArm" => "CPU (ARM)",
+        "CpuX86" => "CPU (x86)",
+        "Ascend" => "NPU (Ascend)",
+        _ => string.IsNullOrWhiteSpace(backend) ? LlmNumber.Missing : backend,
+    };
+
     /// <summary>Rust's <c>format!("{:.N}", v)</c>.</summary>
     public static string Fixed(double v, int decimals)
     {

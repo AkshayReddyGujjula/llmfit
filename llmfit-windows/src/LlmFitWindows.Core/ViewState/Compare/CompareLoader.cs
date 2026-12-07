@@ -62,7 +62,7 @@ public static class CompareLoader
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(request);
         if (!request.IsComplete) return CompareViewState.Idle(request);
-        var r = await client.DiffAsync(request.ToOptions(), g, ct).ConfigureAwait(false);
+        var r = await client.Runner.RunAsync(request.ToInvocation(g), LlmFitParsers.Diff, ct).ConfigureAwait(false);
         return CompareViewStateBuilder.FromResult(r, request);
     }
 
@@ -109,7 +109,9 @@ public static class CompareLoader
     private static CompareRequest ReadRequest(JsonElement e)
     {
         string? Str(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-        int? Int(string k) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+        CliInteger? Int(string k) =>
+            e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number &&
+            CliInteger.TryRead(v.GetRawText(), 2, 20, out var integer) ? integer : null;
         var auto = e.TryGetProperty("auto", out var a) && a.ValueKind == JsonValueKind.True;
         return new CompareRequest { ModelA = Str("modelA"), ModelB = Str("modelB"), Auto = auto, Limit = Int("limit"), Fit = Str("fit"), Sort = Str("sort") };
     }

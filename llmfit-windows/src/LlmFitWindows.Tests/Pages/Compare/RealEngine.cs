@@ -2,12 +2,11 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using LlmFitWindows.Core.Engine;
-using LlmFitWindows.Tests.TestSupport;
 
 namespace LlmFitWindows.Tests.Pages.Compare;
 
 /// <summary>The real llmfit for "same numbers as llmfit" tests on Compare and Plan. Only safe, read-only commands
-/// (diff, plan, concurrency, storage, fit) are run. Tests return early when no engine is present.</summary>
+/// (diff, plan, concurrency, storage, fit) are run.</summary>
 internal static partial class RealEngine
 {
     /// <summary>Fixed hardware for parity runs, so llmfit's text and JSON runs see the same machine even while the
@@ -15,15 +14,6 @@ internal static partial class RealEngine
     public static readonly GlobalOptions Pinned = new() { Memory = "16G", Ram = "32G", CpuCores = 8 };
 
     public static string[] PinnedArgs => [.. Pinned.ToArgs()];
-
-    public static string? Find()
-    {
-        var env = Environment.GetEnvironmentVariable(EngineLocator.OverrideVariable);
-        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return env;
-        var bundled = Path.Combine(TestPaths.AppRoot, "engine", "llmfit.exe");
-        if (File.Exists(bundled)) return bundled;
-        return File.Exists(TestPaths.BuiltEngine) ? TestPaths.BuiltEngine : null;
-    }
 
     private static readonly string[] Allowed = ["diff", "plan", "concurrency", "storage", "fit"];
 

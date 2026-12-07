@@ -20,6 +20,7 @@ public sealed record SectionState<T> where T : class
 {
     public required SectionKind Kind { get; init; }
     public T? View { get; init; }
+    public string Stderr { get; init; } = "";
     public LlmFitProblem? Problem { get; init; }
     /// <summary>Why the section is idle, in plain words.</summary>
     public string IdleText { get; init; } = "";
@@ -30,7 +31,7 @@ public sealed record SectionState<T> where T : class
     public static SectionState<T> Failed(LlmFitProblem p) => new() { Kind = SectionKind.Problem, Problem = p };
 
     public static SectionState<T> From<TDoc>(LlmFitResult<TDoc> r, string what, Func<TDoc, SectionState<T>> build) =>
-        r.IsOk && r.Value is not null ? build(r.Value) : Failed(LlmFitProblem.From(r, what));
+        r.IsOk && r.Value is not null ? build(r.Value) with { Stderr = r.Stderr } : Failed(LlmFitProblem.From(r, what));
 }
 
 /// <summary>A label and llmfit's value for it.</summary>
@@ -44,15 +45,18 @@ public sealed record PlanRequest
 {
     public string? Model { get; init; }
     /// <summary><c>--context</c>: required by llmfit, with no default. Plan runs only once it is given.</summary>
-    public int? Context { get; init; }
+    public CliInteger? Context { get; init; }
     public string? Quant { get; init; }
     public string? KvQuant { get; init; }
     public double? TargetTps { get; init; }
 
-    public PlanOptions? ToOptions() =>
-        string.IsNullOrWhiteSpace(Model) || Context is not int c
-            ? null
-            : new PlanOptions { Model = Model.Trim(), Context = c, Quant = Blank(Quant), KvQuant = Blank(KvQuant), TargetTps = TargetTps };
+    public LlmFitInvocation? ToInvocation(GlobalOptions globals)
+    {
+        if (string.IsNullOrWhiteSpace(Model) || Context is not { } context) return null;
+        // Replace the builder's required context before this invocation is run.
+        var options = new PlanOptions { Model = Model.Trim(), Context = 1, Quant = Blank(Quant), KvQuant = Blank(KvQuant), TargetTps = TargetTps };
+        return CliInteger.WithFlag(LlmFitCommands.Plan(options, globals), "--context", context);
+    }
 
     internal static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }
@@ -71,7 +75,7 @@ public sealed record RunPathView
     public required string Label { get; init; }
     /// <summary>"Yes" or "No" (<c>display.rs:1011-1013</c>).</summary>
     public required string Feasible { get; init; }
-    public bool IsFeasible { get; init; }
+    public bool? IsFeasible { get; init; }
     /// <summary>The path's minimum, as llmfit's text prints it ("VRAM=6.4 GB RAM=8.0 GB cores=4"), or null.</summary>
     public string? Minimum { get; init; }
     public HardwareNeedView? MinimumParts { get; init; }
@@ -87,7 +91,7 @@ public sealed record KvAlternativeView
 {
     /// <summary>"fp16", or "tq (n/a)" when llmfit says it is not supported (<c>display.rs:1048-1052</c>).</summary>
     public required string Label { get; init; }
-    public bool Supported { get; init; }
+    public bool? Supported { get; init; }
     /// <summary>KV cache, GB, two decimals (<c>display.rs:1060</c>).</summary>
     public required string KvCacheGb { get; init; }
     /// <summary>Total memory, GB, two decimals.</summary>
@@ -178,8 +182,8 @@ public static class PlanViewBuilder
         return new RunPathView
         {
             Label = PathLabel(r.Path),
-            Feasible = r.Feasible == true ? "Yes" : "No",
-            IsFeasible = r.Feasible == true,
+            Feasible = r.Feasible switch { true => "Yes", false => "No", null => LlmNumber.Missing },
+            IsFeasible = r.Feasible,
             MinimumParts = min,
             Minimum = min is null ? null : $"VRAM={min.Vram} RAM={min.Ram} cores={min.CpuCores}",
             Speed = r.EstimatedTps is null ? null : $"{LlmFitCliFormat.Fixed(r.EstimatedTps, 1)} tok/s",
@@ -201,15 +205,14 @@ public static class PlanViewBuilder
     /// <summary><c>display.rs:1047-1063</c>.</summary>
     public static KvAlternativeView Kv(KvAlternative a)
     {
-        var supported = a.Supported == true;
         var label = Show(a.KvQuant);
         var savings = a.SavingsFraction is { } s && s.Value > 0.0
             ? "-" + LlmFitCliFormat.Fixed(s.Value * 100.0, 0) + "%"
             : "-";
         return new KvAlternativeView
         {
-            Label = supported ? label : $"{label} (n/a)",
-            Supported = supported,
+            Label = a.Supported switch { true => label, false => $"{label} (n/a)", null => $"{label} (-)" },
+            Supported = a.Supported,
             KvCacheGb = LlmFitCliFormat.Fixed(a.KvCacheGb, 2),
             TotalGb = LlmFitCliFormat.Fixed(a.MemoryRequiredGb, 2),
             Savings = savings,
@@ -231,13 +234,16 @@ public sealed record ConcurrencyRequest
     public string? Quant { get; init; }
     public string? KvQuant { get; init; }
     /// <summary><c>--context</c>: one context instead of llmfit's 4k to 256k ladder.</summary>
-    public int? Context { get; init; }
-    public int? Users { get; init; }
+    public CliInteger? Context { get; init; }
+    public CliInteger? Users { get; init; }
 
-    public ConcurrencyOptions? ToOptions() =>
-        string.IsNullOrWhiteSpace(Model)
-            ? null
-            : new ConcurrencyOptions { Model = Model.Trim(), Quant = PlanRequest.Blank(Quant), KvQuant = PlanRequest.Blank(KvQuant), Context = Context, Users = Users };
+    public LlmFitInvocation? ToInvocation(GlobalOptions globals)
+    {
+        if (string.IsNullOrWhiteSpace(Model)) return null;
+        var options = new ConcurrencyOptions { Model = Model.Trim(), Quant = PlanRequest.Blank(Quant), KvQuant = PlanRequest.Blank(KvQuant) };
+        var invocation = CliInteger.WithFlag(LlmFitCommands.Concurrency(options, globals), "--context", Context);
+        return CliInteger.WithFlag(invocation, "--users", Users);
+    }
 }
 
 public sealed record LadderRowView
@@ -340,25 +346,27 @@ public static class ConcurrencyViewBuilder
 /// <summary>The inputs of <c>llmfit storage</c>. Null means llmfit's default.</summary>
 public sealed record StorageRequest
 {
-    public int? Keep { get; init; }
+    public CliInteger? Keep { get; init; }
     public string? Selection { get; init; }
     public string? OsReserve { get; init; }
     public string? Scratch { get; init; }
-    public int? Headroom { get; init; }
+    public CliInteger? Headroom { get; init; }
     public bool Perfect { get; init; }
     public string? Search { get; init; }
 
-    public StorageOptions ToOptions() => new()
+    public LlmFitInvocation ToInvocation(GlobalOptions globals)
     {
-        Keep = Keep,
-        Selection = PlanRequest.Blank(Selection),
-        OsReserve = PlanRequest.Blank(OsReserve),
-        Scratch = PlanRequest.Blank(Scratch),
-        Headroom = Headroom,
-        Perfect = Perfect,
-        // llmfit refuses an empty --search ("--search must not be empty"), so blank means "not passed".
-        Search = PlanRequest.Blank(Search),
-    };
+        var options = new StorageOptions
+        {
+            Selection = PlanRequest.Blank(Selection),
+            OsReserve = PlanRequest.Blank(OsReserve),
+            Scratch = PlanRequest.Blank(Scratch),
+            Perfect = Perfect,
+            Search = PlanRequest.Blank(Search),
+        };
+        var invocation = CliInteger.WithFlag(LlmFitCommands.Storage(options, globals), "--keep", Keep);
+        return CliInteger.WithFlag(invocation, "--headroom", Headroom);
+    }
 }
 
 public sealed record StorageRowView
@@ -405,12 +413,7 @@ public static class StorageViewBuilder
         }; // display.rs:1105-1108
         static string Gb2(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(n, 2) + " GB";
         static string Tier(LlmNumber? n) => n is { } v ? $"{v.Text} GB" : "No recommendation"; // display.rs:1132-1136
-        var scratch = s.ScratchPolicy?.Mode switch
-        {
-            "fixed" => $"fixed ({LlmNumber.Show(s.ScratchPolicy.SizeGb)} GB)",
-            { } m => m,
-            null => LlmNumber.Missing,
-        };
+        var scratch = PlanViewBuilder.Show(s.ScratchPolicy?.Mode);
 
         return SectionState<StorageView>.Ready(new StorageView
         {

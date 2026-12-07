@@ -21,8 +21,7 @@ namespace LlmFitWindows.App.Pages;
 public sealed partial class PlanPage : AppPageBase
 {
     private readonly CancellationTokenSource?[] _cts = new CancellationTokenSource?[4];
-    private readonly int[] _ranAt = [-1, -1, -1, -1];
-    private int _generation;
+    private readonly PlanRuns _runs = new();
     private PlanPageState _state = new();
     private bool _loaded;
     private bool _filling;
@@ -44,7 +43,9 @@ public sealed partial class PlanPage : AppPageBase
         SelectionBox.SelectedIndex = 0;
 
         foreach (var box in new[] { MemoryBox, RamBox, OllamaContextBox, DdrBox }) box.TextChanged += (_, _) => OnWhatIfEdited();
-        foreach (var nb in new[] { MemoryPercentBox, RamPercentBox, CoresBox, MaxContextBox }) nb.ValueChanged += (_, _) => OnWhatIfEdited();
+        foreach (var nb in new[] { MemoryPercentBox, RamPercentBox }) nb.ValueChanged += (_, _) => OnWhatIfEdited();
+        foreach (var box in new[] { SessionsContextBox, UsersBox, SessionsQuantBox }) box.TextChanged += (_, _) => OnSessionsEdited();
+        SessionsKvBox.SelectionChanged += (_, _) => OnSessionsEdited();
         ProfileBox.SelectionChanged += (_, _) => OnWhatIfEdited();
         ProfileBox.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited);
         ProfileBox.LostFocus += (_, _) => OnWhatIfEdited();
@@ -81,7 +82,8 @@ public sealed partial class PlanPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        for (var i = 0; i < _cts.Length; i++) Cancel(i);
+        _runs.ChangeHardware();
+        for (var i = 0; i < _cts.Length; i++) Cancel((PlanTab)i);
         _searchCts?.Cancel();
         _searchTimer?.Stop();
     }
@@ -99,17 +101,25 @@ public sealed partial class PlanPage : AppPageBase
                 return true;
             case AppShortcut.Cancel:
                 if (_cts[(int)CurrentTab] is null) return false;
-                Cancel((int)CurrentTab);
+                Cancel(CurrentTab);
+                ShowSectionProblem(CurrentTab, new LlmFitProblem
+                {
+                    Kind = ProblemKind.Cancelled,
+                    Title = "Cancelled",
+                    Body = "Stopped before llmfit finished.",
+                });
                 return true;
             default:
                 return false;
         }
     }
 
-    private void Cancel(int i)
+    private void Cancel(PlanTab tab)
     {
-        _cts[i]?.Cancel();
+        var i = (int)tab;
+        var previous = _cts[i];
         _cts[i] = null;
+        previous?.Cancel();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -130,37 +140,41 @@ public sealed partial class PlanPage : AppPageBase
         MemoryPercentBox.Value = w.MemoryPercent ?? double.NaN;
         RamBox.Text = w.Ram ?? "";
         RamPercentBox.Value = w.RamPercent ?? double.NaN;
-        CoresBox.Value = w.CpuCores ?? double.NaN;
-        MaxContextBox.Value = w.MaxContext ?? double.NaN;
+        CoresBox.Text = w.CpuCores?.Text ?? "";
+        MaxContextBox.Text = w.MaxContext?.Text ?? "";
         OllamaContextBox.Text = w.OllamaContextLength ?? "";
         DdrBox.Text = w.DdrBandwidth ?? "";
 
-        PlanContextBox.Value = s.PlanRequest.Context ?? double.NaN;
+        PlanContextBox.Text = s.PlanRequest.Context?.Text ?? "";
         PlanQuantBox.Text = s.PlanRequest.Quant ?? "";
         PlanKvBox.SelectedItem = s.PlanRequest.KvQuant ?? KvQuantChoices.All[0];
         PlanTpsBox.Value = s.PlanRequest.TargetTps ?? double.NaN;
 
-        SessionsContextBox.Value = s.SessionsRequest.Context ?? double.NaN;
-        UsersBox.Value = s.SessionsRequest.Users ?? double.NaN;
+        SessionsContextBox.Text = s.SessionsRequest.Context?.Text ?? "";
+        UsersBox.Text = s.SessionsRequest.Users?.Text ?? "";
         SessionsQuantBox.Text = s.SessionsRequest.Quant ?? "";
         SessionsKvBox.SelectedItem = s.SessionsRequest.KvQuant ?? KvQuantChoices.All[0];
 
         var st = s.StorageRequest;
-        KeepBox.Value = st.Keep ?? double.NaN;
+        KeepBox.Text = st.Keep?.Text ?? "";
         SelectionBox.SelectedItem = st.Selection ?? "score";
         OsReserveBox.Text = st.OsReserve ?? "";
         ScratchBox.Text = st.Scratch ?? "";
-        HeadroomBox.Value = st.Headroom ?? double.NaN;
+        HeadroomBox.Text = st.Headroom?.Text ?? "";
         PerfectBox.IsChecked = st.Perfect;
         StorageSearchBox.Text = st.Search ?? "";
-        LimitBox.Value = s.WhatIfLimit;
+        LimitBox.Text = s.WhatIfLimit.Text;
         _filling = false;
         OnWhatIfEdited();
     }
 
     private static double? Num(NumberBox b) => double.IsNaN(b.Value) ? null : b.Value;
 
-    private static int? Int(NumberBox b) => double.IsNaN(b.Value) ? null : (int)Math.Round(b.Value);
+    private static CliInteger? ReadInteger(string text, string label, ulong minimum, ulong maximum)
+    {
+        if (CliInteger.TryRead(text, minimum, maximum, out var integer)) return integer;
+        throw new FormatException($"Enter a whole number from {minimum} to {maximum} for {label}.");
+    }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
@@ -184,8 +198,8 @@ public sealed partial class PlanPage : AppPageBase
             MemoryPercent = memoryPct,
             Ram = ram,
             RamPercent = ramPct,
-            CpuCores = hasProfile ? null : Int(CoresBox),
-            MaxContext = Int(MaxContextBox),
+            CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, ulong.MaxValue),
+            MaxContext = ReadInteger(MaxContextBox.Text, "context cap", 1, uint.MaxValue),
             OllamaContextLength = Blank(OllamaContextBox.Text),
             DdrBandwidth = Blank(DdrBox.Text),
         };
@@ -216,7 +230,6 @@ public sealed partial class PlanPage : AppPageBase
         }
         ConflictText.Text = string.Join(" ", reasons);
         ConflictText.Visibility = reasons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        FlagsText.Text = "llmfit runs with: " + WhatIfFromInputs().Describe();
     }
 
     private void ApplyButton_Click(object sender, RoutedEventArgs e) => ApplyWhatIf();
@@ -228,7 +241,8 @@ public sealed partial class PlanPage : AppPageBase
         ProfileBox.SelectedItem = null;
         ProfileBox.Text = "";
         MemoryBox.Text = RamBox.Text = OllamaContextBox.Text = DdrBox.Text = "";
-        MemoryPercentBox.Value = RamPercentBox.Value = CoresBox.Value = MaxContextBox.Value = double.NaN;
+        CoresBox.Text = MaxContextBox.Text = "";
+        MemoryPercentBox.Value = RamPercentBox.Value = double.NaN;
         _filling = false;
         OnWhatIfEdited();
         ApplyWhatIf();
@@ -237,19 +251,40 @@ public sealed partial class PlanPage : AppPageBase
     private void ApplyWhatIf()
     {
         if (IsToolRun) return;
-        var w = WhatIfFromInputs();
-        var conflicts = w.Conflicts();
-        if (conflicts.Count > 0)
+        WhatIfInput hardware;
+        try
         {
-            ConflictText.Text = string.Join(" ", conflicts);
+            hardware = WhatIfFromInputs();
+        }
+        catch (FormatException ex)
+        {
+            ConflictText.Text = ex.Message;
             ConflictText.Visibility = Visibility.Visible;
             return;
         }
-        _state = _state with { WhatIf = w };
-        _generation++;
-        // The open section runs now; the others run again when opened.
-        if (CurrentTab == PlanTab.Plan && _state.PlanRequest.Context is null && Int(PlanContextBox) is null) SelectTab(PlanTab.WhatIf);
-        Run(CurrentTab);
+
+        OnWhatIfEdited();
+        _runs.ChangeHardware();
+        foreach (var tab in Enum.GetValues<PlanTab>()) Cancel(tab);
+        _state = _state with
+        {
+            WhatIf = hardware,
+            Plan = SectionState<PlanView>.Idle("Run llmfit plan to estimate with the currently applied hardware."),
+            Sessions = SectionState<ConcurrencyView>.Idle(PlanLoader.ModelIdleText),
+            Storage = SectionState<StorageView>.Idle(PlanLoader.StorageIdleText),
+            WhatIfModels = SectionState<WhatIfView>.Idle(PlanLoader.WhatIfIdleText),
+        };
+        DrawAll();
+
+        if (CurrentTab == PlanTab.Plan && string.IsNullOrEmpty(PlanContextBox.Text))
+        {
+            // Selecting this tab already starts fit.
+            SelectTab(PlanTab.WhatIf);
+            return;
+        }
+
+        Run(PlanTab.WhatIf);
+        if (CurrentTab != PlanTab.WhatIf) Run(CurrentTab);
     }
 
     private async Task LoadProfilesAsync()
@@ -273,6 +308,7 @@ public sealed partial class PlanPage : AppPageBase
 
     private void ModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
+        OnSessionsEdited();
         if (_filling || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput || IsToolRun) return;
         _searchTimer ??= CreateSearchTimer();
         _searchTimer.Stop();
@@ -342,6 +378,7 @@ public sealed partial class PlanPage : AppPageBase
         StorageSection.Visibility = tab == PlanTab.Storage ? Visibility.Visible : Visibility.Collapsed;
         WhatIfSection.Visibility = tab == PlanTab.WhatIf ? Visibility.Visible : Visibility.Collapsed;
         ModelBox.Visibility = tab is PlanTab.Plan or PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFlags();
     }
 
     private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -350,9 +387,9 @@ public sealed partial class PlanPage : AppPageBase
         var tab = CurrentTab;
         ShowSection(tab);
         if (IsToolRun || !_loaded) return;
-        // Run a section when it is opened and has not run with the current hardware settings. Plan needs a
-        // context first, so it never runs by itself.
-        if (tab != PlanTab.Plan && _ranAt[(int)tab] != _generation) Run(tab);
+        // Hardware plan starts from its Run button, with the user's explicit context.
+        if (tab != PlanTab.Plan && !_runs.Matches(tab, tab == PlanTab.Sessions ? ReadSessionsInputs() : null))
+            Run(tab);
     }
 
     private void SectionRetry_Clicked(object? sender, EventArgs e) => Run(CurrentTab);
@@ -368,92 +405,127 @@ public sealed partial class PlanPage : AppPageBase
     // ---------------------------------------------------------------------------------------------------------
     // Running llmfit
 
+    private (string? Model, string Context, string Users, string? Quant, string? KvQuant) ReadSessionsInputs() =>
+        (Blank(ModelBox.Text), SessionsContextBox.Text, UsersBox.Text, Blank(SessionsQuantBox.Text),
+            SessionsKvBox.SelectedIndex > 0 ? SessionsKvBox.SelectedItem as string : null);
+
+    private void OnSessionsEdited()
+    {
+        if (!_loaded || _filling || IsToolRun || _runs.Matches(PlanTab.Sessions, ReadSessionsInputs())) return;
+        _runs.Invalidate(PlanTab.Sessions);
+        Cancel(PlanTab.Sessions);
+        var message = Blank(ModelBox.Text) is null ? PlanLoader.ModelIdleText : "Run llmfit concurrency with these options.";
+        _state = _state with { Sessions = SectionState<ConcurrencyView>.Idle(message) };
+        DrawSection(PlanTab.Sessions);
+    }
+
     private void Run(PlanTab tab)
     {
-        if (IsToolRun) return;
-        var model = Blank(ModelBox.Text);
-        var w = _state.WhatIf;
-        _state = _state with
-        {
-            Model = model,
-            PlanRequest = new PlanRequest
-            {
-                Model = model,
-                Context = Int(PlanContextBox),
-                Quant = Blank(PlanQuantBox.Text),
-                // llmfit's default (fp16) is not passed, so the command is the one a user would type.
-                KvQuant = PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null,
-                TargetTps = Num(PlanTpsBox),
-            },
-            SessionsRequest = new ConcurrencyRequest
-            {
-                Model = model,
-                Context = Int(SessionsContextBox),
-                Users = Int(UsersBox),
-                Quant = Blank(SessionsQuantBox.Text),
-                KvQuant = SessionsKvBox.SelectedIndex > 0 ? SessionsKvBox.SelectedItem as string : null,
-            },
-            StorageRequest = new StorageRequest
-            {
-                Keep = Int(KeepBox),
-                Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
-                OsReserve = Blank(OsReserveBox.Text),
-                Scratch = Blank(ScratchBox.Text),
-                Headroom = Int(HeadroomBox),
-                Perfect = PerfectBox.IsChecked == true,
-                Search = Blank(StorageSearchBox.Text),
-            },
-            WhatIfLimit = Int(LimitBox) ?? PlanLoader.DefaultWhatIfLimit,
-        };
+        if (!_loaded || IsToolRun) return;
         var client = EngineHost.Shared.Client;
-        var s = _state;
-        switch (tab)
+        var hardware = _state.WhatIf;
+        try
         {
-            case PlanTab.Plan:
-                _ = RunSectionAsync(tab, ct => PlanLoader.LoadPlanAsync(client, s.PlanRequest, w, ct),
-                    v => _state = _state with { Plan = v }, SectionState<PlanView>.Loading());
-                break;
-            case PlanTab.Sessions:
-                _ = RunSectionAsync(tab, ct => PlanLoader.LoadSessionsAsync(client, s.SessionsRequest, w, ct),
-                    v => _state = _state with { Sessions = v }, SectionState<ConcurrencyView>.Loading());
-                break;
-            case PlanTab.Storage:
-                _ = RunSectionAsync(tab, ct => PlanLoader.LoadStorageAsync(client, s.StorageRequest, w, ct),
-                    v => _state = _state with { Storage = v }, SectionState<StorageView>.Loading());
-                break;
-            default:
-                _ = RunSectionAsync(tab, ct => PlanLoader.LoadWhatIfAsync(client, w, s.WhatIfLimit, ct),
-                    v => _state = _state with { WhatIfModels = v }, SectionState<WhatIfView>.Loading());
-                break;
+            switch (tab)
+            {
+                case PlanTab.Plan:
+                    var plan = new PlanRequest
+                    {
+                        Model = Blank(ModelBox.Text),
+                        Context = ReadInteger(PlanContextBox.Text, "hardware plan context", 1, uint.MaxValue),
+                        Quant = Blank(PlanQuantBox.Text),
+                        KvQuant = PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null,
+                        TargetTps = Num(PlanTpsBox),
+                    };
+                    _ = RunSectionAsync(tab, ct => PlanLoader.LoadPlanAsync(client, plan, hardware, ct),
+                        v => _state = _state with { Plan = v });
+                    break;
+
+                case PlanTab.Sessions:
+                    var inputs = ReadSessionsInputs();
+                    var sessions = new ConcurrencyRequest
+                    {
+                        Model = inputs.Model,
+                        Context = ReadInteger(inputs.Context, "sessions context", 1, uint.MaxValue),
+                        Users = ReadInteger(inputs.Users, "users", 1, uint.MaxValue),
+                        Quant = inputs.Quant,
+                        KvQuant = inputs.KvQuant,
+                    };
+                    _ = RunSectionAsync(tab, ct => PlanLoader.LoadSessionsAsync(client, sessions, hardware, ct),
+                        v => _state = _state with { Sessions = v }, inputs);
+                    break;
+
+                case PlanTab.Storage:
+                    var storage = new StorageRequest
+                    {
+                        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, ulong.MaxValue),
+                        Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
+                        OsReserve = Blank(OsReserveBox.Text),
+                        Scratch = Blank(ScratchBox.Text),
+                        Headroom = ReadInteger(HeadroomBox.Text, "free percent", 0, 99),
+                        Perfect = PerfectBox.IsChecked == true,
+                        Search = Blank(StorageSearchBox.Text),
+                    };
+                    _ = RunSectionAsync(tab, ct => PlanLoader.LoadStorageAsync(client, storage, hardware, ct),
+                        v => _state = _state with { Storage = v });
+                    break;
+
+                default:
+                    var limit = ReadInteger(LimitBox.Text, "models on this hardware", 1, 200);
+                    _ = RunSectionAsync(tab, ct => PlanLoader.LoadWhatIfAsync(client, hardware, limit, ct),
+                        v => _state = _state with { WhatIfModels = v });
+                    break;
+            }
+        }
+        catch (FormatException ex)
+        {
+            _runs.Invalidate(tab);
+            Cancel(tab);
+            ShowSectionProblem(tab, new LlmFitProblem { Kind = ProblemKind.InvalidOptions, Title = "Check the input", Body = ex.Message });
         }
     }
 
-    private async Task RunSectionAsync<T>(PlanTab tab, Func<CancellationToken, Task<SectionState<T>>> load, Action<SectionState<T>> set,
-        SectionState<T> loading) where T : class
+    private async Task RunSectionAsync<T>(PlanTab tab, Func<CancellationToken, Task<SectionState<T>>> load,
+        Action<SectionState<T>> set, object? options = null) where T : class
     {
         var i = (int)tab;
-        Cancel(i);
-        var cts = new CancellationTokenSource();
+        var request = _runs.Begin(tab, options);
+        Cancel(tab);
+        using var cts = new CancellationTokenSource();
         _cts[i] = cts;
-        _ranAt[i] = _generation;
-        set(loading);
+        set(SectionState<T>.Loading());
         DrawSection(tab);
         try
         {
             var result = await load(cts.Token);
-            // A newer run of this section replaced this one: drop this result. A user's cancel shows "Cancelled".
-            if (!_loaded || (_cts[i] is not null && !ReferenceEquals(_cts[i], cts))) return;
+            if (!MayPublish()) return;
             set(result);
             DrawSection(tab);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ErrorReporter.Report(ex, "Plan: " + tab);
+            if (MayPublish()) ShowSectionProblem(tab, LlmFitProblem.Unreadable(""));
         }
         finally
         {
             if (ReferenceEquals(_cts[i], cts)) _cts[i] = null;
         }
+
+        bool MayPublish() => _loaded && _runs.MayPublish(request, cts.Token) &&
+            (tab != PlanTab.Sessions || Equals(request.Options, ReadSessionsInputs()));
+    }
+
+    private void ShowSectionProblem(PlanTab tab, LlmFitProblem problem)
+    {
+        _state = tab switch
+        {
+            PlanTab.Plan => _state with { Plan = SectionState<PlanView>.Failed(problem) },
+            PlanTab.Sessions => _state with { Sessions = SectionState<ConcurrencyView>.Failed(problem) },
+            PlanTab.Storage => _state with { Storage = SectionState<StorageView>.Failed(problem) },
+            _ => _state with { WhatIfModels = SectionState<WhatIfView>.Failed(problem) },
+        };
+        DrawSection(tab);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -462,14 +534,20 @@ public sealed partial class PlanPage : AppPageBase
     private void DrawAll()
     {
         foreach (var t in Enum.GetValues<PlanTab>()) DrawSection(t);
-        FlagsText.Text = "llmfit runs with: " + _state.WhatIf.Describe();
+        UpdateFlags();
+    }
+
+    private void UpdateFlags()
+    {
+        if (FlagsText is null) return;
+        FlagsText.Text = "Applied in this section: " + _state.WhatIf.ForTab(CurrentTab).Describe();
     }
 
     private void DrawSection(PlanTab tab)
     {
         switch (tab)
         {
-            case PlanTab.Plan: Draw(_state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Choose a model and a context", DrawPlan); break;
+            case PlanTab.Plan: Draw(_state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Hardware plan", DrawPlan); break;
             case PlanTab.Sessions: Draw(_state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
             case PlanTab.Storage: Draw(_state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
             default: Draw(_state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
@@ -491,7 +569,17 @@ public sealed partial class PlanPage : AppPageBase
             status.ActionText = "";
         }
         else if (s.Kind == SectionKind.Problem) ShowProblem(status, s.Problem!, retryId);
-        else if (s.Kind == SectionKind.Ready) draw(s.View!, result);
+        else if (s.Kind == SectionKind.Ready)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Stderr))
+            {
+                var warning = Text(s.Stderr.TrimEnd(), "AppBodySmallTextStyle");
+                warning.Foreground = Brush("CautionTextBrush");
+                AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
+                result.Children.Add(warning);
+            }
+            draw(s.View!, result);
+        }
     }
 
     private void DrawPlan(PlanView v, StackPanel p)

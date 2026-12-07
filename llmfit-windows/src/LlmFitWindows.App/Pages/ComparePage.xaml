@@ -45,9 +45,8 @@
                     </detail:DetailWrapPanel>
 
                     <detail:DetailWrapPanel x:Name="AutoPanel" HorizontalSpacing="8" VerticalSpacing="8" Visibility="Collapsed">
-                        <NumberBox x:Name="LimitBox" Header="How many (-n)" Width="160" Minimum="2" Maximum="20" Value="2"
-                                   SpinButtonPlacementMode="Inline" SmallChange="1" ValidationMode="InvalidInputOverwritten"
-                                   AutomationProperties.AutomationId="Compare_Limit" />
+                        <TextBox x:Name="LimitBox" Header="How many (-n, 2 to 20)" Width="200" Text="2"
+                                 AutomationProperties.AutomationId="Compare_Limit" />
                         <ComboBox x:Name="FitBox" Header="Fit (--fit)" Width="180" AutomationProperties.AutomationId="Compare_Fit" />
                         <ComboBox x:Name="SortBox" Header="Sort (--sort)" Width="180" AutomationProperties.AutomationId="Compare_Sort" />
                     </detail:DetailWrapPanel>

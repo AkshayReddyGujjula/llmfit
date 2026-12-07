@@ -21,7 +21,7 @@
                     <TextBlock Text="Hardware llmfit assumes" Style="{StaticResource AppSubtitleTextStyle}"
                                AutomationProperties.HeadingLevel="Level2" />
                     <TextBlock Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
-                               Text="Leave a field empty to use this PC as llmfit detects it. These are llmfit's own flags. They apply to every estimate on this page and nowhere else." />
+                               Text="Leave a field empty to use this PC as llmfit detects it. These are llmfit's own flags. Hardware overrides apply only on this page. The context cap and OLLAMA_CONTEXT_LENGTH affect Sessions, Storage, and Models on this hardware." />
                     <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
                         <ComboBox x:Name="ProfileBox" Header="Hardware profile (--profile)" Width="280" IsEditable="True"
                                   PlaceholderText="None: this PC" AutomationProperties.AutomationId="Plan_Profile"
@@ -36,14 +36,12 @@
                         <NumberBox x:Name="RamPercentBox" Header="RAM % (--ram-percent)" Width="220"
                                    SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
                                    AutomationProperties.AutomationId="Plan_RamPercent" />
-                        <NumberBox x:Name="CoresBox" Header="CPU cores (--cpu-cores)" Width="200"
-                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                        <TextBox x:Name="CoresBox" Header="CPU cores (--cpu-cores)" Width="200"
                                    AutomationProperties.AutomationId="Plan_CpuCores" />
-                        <NumberBox x:Name="MaxContextBox" Header="Context cap (--max-context)" Width="220"
-                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                        <TextBox x:Name="MaxContextBox" Header="Context cap (--max-context)" Width="220"
                                    AutomationProperties.AutomationId="Plan_MaxContext" />
                         <TextBox x:Name="OllamaContextBox" Header="OLLAMA_CONTEXT_LENGTH" Width="240"
-                                 PlaceholderText="Used when no context cap"
+                                 PlaceholderText="Used when no context cap is set"
                                  AutomationProperties.AutomationId="Plan_OllamaContextLength" />
                         <TextBox x:Name="DdrBox" Header="LLMFIT_DDR_BANDWIDTH (GB/s)" Width="260"
                                  AutomationProperties.AutomationId="Plan_DdrBandwidth" />
@@ -81,8 +79,7 @@
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit plan options">
                     <StackPanel Spacing="12">
                         <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <NumberBox x:Name="PlanContextBox" Header="Context (--context, required)" Width="240"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                            <TextBox x:Name="PlanContextBox" Header="Context (--context, required)" Width="240"
                                        AutomationProperties.AutomationId="Plan_Context" />
                             <TextBox x:Name="PlanQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's default"
                                      AutomationProperties.AutomationId="Plan_Quant" />
@@ -107,11 +104,9 @@
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit concurrency options">
                     <StackPanel Spacing="12">
                         <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <NumberBox x:Name="SessionsContextBox" Header="Context (--context)" Width="200" PlaceholderText="4k to 256k"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                            <TextBox x:Name="SessionsContextBox" Header="Context (--context)" Width="200" PlaceholderText="Default ladder"
                                        AutomationProperties.AutomationId="Plan_SessionsContext" />
-                            <NumberBox x:Name="UsersBox" Header="Users (--users)" Width="180"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                            <TextBox x:Name="UsersBox" Header="Users (--users)" Width="180"
                                        AutomationProperties.AutomationId="Plan_Users" />
                             <TextBox x:Name="SessionsQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's best"
                                      AutomationProperties.AutomationId="Plan_SessionsQuant" />
@@ -133,8 +128,7 @@
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit storage options">
                     <StackPanel Spacing="12">
                         <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <NumberBox x:Name="KeepBox" Header="Models to keep (--keep)" Width="200" PlaceholderText="3"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                            <TextBox x:Name="KeepBox" Header="Models to keep (--keep)" Width="200" PlaceholderText="3"
                                        AutomationProperties.AutomationId="Plan_Keep" />
                             <ComboBox x:Name="SelectionBox" Header="Pick by (--selection)" Width="180"
                                       AutomationProperties.AutomationId="Plan_Selection" />
@@ -142,8 +136,7 @@
                                      AutomationProperties.AutomationId="Plan_OsReserve" />
                             <TextBox x:Name="ScratchBox" Header="Scratch (--scratch)" Width="180" PlaceholderText="auto"
                                      AutomationProperties.AutomationId="Plan_Scratch" />
-                            <NumberBox x:Name="HeadroomBox" Header="Free % (--headroom)" Width="180" PlaceholderText="15"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                            <TextBox x:Name="HeadroomBox" Header="Free % (--headroom)" Width="180" PlaceholderText="15"
                                        AutomationProperties.AutomationId="Plan_Headroom" />
                             <TextBox x:Name="StorageSearchBox" Header="Search (--search)" Width="220"
                                      AutomationProperties.AutomationId="Plan_StorageSearch" />
@@ -164,8 +157,7 @@
             <StackPanel x:Name="WhatIfSection" Spacing="16" Visibility="Collapsed">
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit fit options">
                     <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                        <NumberBox x:Name="LimitBox" Header="Models (-n)" Width="160" Minimum="1" Maximum="200" Value="10"
-                                   SpinButtonPlacementMode="Inline" SmallChange="5" ValidationMode="InvalidInputOverwritten"
+                        <TextBox x:Name="LimitBox" Header="Models (-n, 1 to 200)" Width="160" Text="10"
                                    AutomationProperties.AutomationId="Plan_Limit" />
                         <Button x:Name="WhatIfRunButton" Content="Run llmfit fit" Style="{StaticResource AccentButtonStyle}"
                                 VerticalAlignment="Bottom" AutomationProperties.AutomationId="Plan_RunWhatIf" Click="WhatIfRunButton_Click" />

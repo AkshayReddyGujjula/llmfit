@@ -19,7 +19,7 @@ public sealed record PlanPageState
     public ConcurrencyRequest SessionsRequest { get; init; } = new();
     public StorageRequest StorageRequest { get; init; } = new();
     /// <summary><c>fit --limit</c> for the what-if models.</summary>
-    public int WhatIfLimit { get; init; } = PlanLoader.DefaultWhatIfLimit;
+    public CliInteger WhatIfLimit { get; init; } = PlanLoader.DefaultWhatIfLimit;
     public SectionState<PlanView> Plan { get; init; } = SectionState<PlanView>.Idle(PlanLoader.PlanIdleText);
     public SectionState<ConcurrencyView> Sessions { get; init; } = SectionState<ConcurrencyView>.Idle(PlanLoader.ModelIdleText);
     public SectionState<StorageView> Storage { get; init; } = SectionState<StorageView>.Idle(PlanLoader.StorageIdleText);
@@ -31,7 +31,7 @@ public sealed record PlanPageState
 }
 
 /// <summary>Runs llmfit's plan, concurrency, storage, fit and hardware list for the Plan page. Every call gets the
-/// what-if's flags and environment and nothing else; other pages never see them.</summary>
+/// what-if hardware overrides for its own invocation.</summary>
 public static class PlanLoader
 {
     public const int DefaultWhatIfLimit = 10;
@@ -43,34 +43,36 @@ public static class PlanLoader
     public static async Task<SectionState<PlanView>> LoadPlanAsync(LlmFitClient client, PlanRequest request, WhatIfInput whatIf, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
-        var o = request.ToOptions();
-        if (o is null) return SectionState<PlanView>.Idle(PlanIdleText);
-        var r = await client.Runner.RunAsync(whatIf.Apply(LlmFitCommands.Plan(o, whatIf.ToGlobals())), LlmFitParsers.Plan, ct).ConfigureAwait(false);
+        var hardware = whatIf.ForTab(PlanTab.Plan);
+        var invocation = request.ToInvocation(hardware.ToGlobals());
+        if (invocation is null) return SectionState<PlanView>.Idle(PlanIdleText);
+        var r = await client.Runner.RunAsync(hardware.Apply(invocation), LlmFitParsers.Plan, ct).ConfigureAwait(false);
         return PlanViewBuilder.FromResult(r);
     }
 
     public static async Task<SectionState<ConcurrencyView>> LoadSessionsAsync(LlmFitClient client, ConcurrencyRequest request, WhatIfInput whatIf, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
-        var o = request.ToOptions();
-        if (o is null) return SectionState<ConcurrencyView>.Idle(ModelIdleText);
-        var r = await client.Runner.RunAsync(whatIf.Apply(LlmFitCommands.Concurrency(o, whatIf.ToGlobals())), LlmFitParsers.Concurrency, ct).ConfigureAwait(false);
+        var invocation = request.ToInvocation(whatIf.ToGlobals());
+        if (invocation is null) return SectionState<ConcurrencyView>.Idle(ModelIdleText);
+        var r = await client.Runner.RunAsync(whatIf.Apply(invocation), LlmFitParsers.Concurrency, ct).ConfigureAwait(false);
         return ConcurrencyViewBuilder.FromResult(r);
     }
 
     public static async Task<SectionState<StorageView>> LoadStorageAsync(LlmFitClient client, StorageRequest request, WhatIfInput whatIf, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
-        var r = await client.Runner.RunAsync(whatIf.Apply(LlmFitCommands.Storage(request.ToOptions(), whatIf.ToGlobals())), LlmFitParsers.Storage, ct).ConfigureAwait(false);
+        var r = await client.Runner.RunAsync(whatIf.Apply(request.ToInvocation(whatIf.ToGlobals())), LlmFitParsers.Storage, ct).ConfigureAwait(false);
         return StorageViewBuilder.FromResult(r);
     }
 
     /// <summary><c>fit --limit N</c> with the what-if flags (the terminal's hardware simulation and advanced
     /// configuration). With an empty what-if this is the terminal's Ctrl-R: plain <c>fit</c> for this PC.</summary>
-    public static async Task<SectionState<WhatIfView>> LoadWhatIfAsync(LlmFitClient client, WhatIfInput whatIf, int limit = DefaultWhatIfLimit, CancellationToken ct = default)
+    public static async Task<SectionState<WhatIfView>> LoadWhatIfAsync(LlmFitClient client, WhatIfInput whatIf, CliInteger? limit = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
-        var r = await client.Runner.RunAsync(whatIf.Apply(LlmFitCommands.Fit(new FitOptions { Limit = limit }, whatIf.ToGlobals())), LlmFitParsers.Fit, ct).ConfigureAwait(false);
+        var invocation = CliInteger.WithFlag(LlmFitCommands.Fit(g: whatIf.ToGlobals()), "--limit", limit ?? DefaultWhatIfLimit);
+        var r = await client.Runner.RunAsync(whatIf.Apply(invocation), LlmFitParsers.Fit, ct).ConfigureAwait(false);
         return WhatIfViewBuilder.FromResult(r, whatIf);
     }
 
@@ -118,15 +120,15 @@ public static class PlanLoader
             Model = model,
             WhatIf = whatIf,
             Tab = tab,
-            PlanRequest = new PlanRequest { Model = model, Context = Int(pr, "context"), Quant = Str(pr, "quant"), KvQuant = Str(pr, "kvQuant"), TargetTps = Dbl(pr, "targetTps") },
-            SessionsRequest = new ConcurrencyRequest { Model = model, Context = Int(sr, "context"), Users = Int(sr, "users"), Quant = Str(sr, "quant"), KvQuant = Str(sr, "kvQuant") },
+            PlanRequest = new PlanRequest { Model = model, Context = Int(pr, "context", 1, uint.MaxValue), Quant = Str(pr, "quant"), KvQuant = Str(pr, "kvQuant"), TargetTps = Dbl(pr, "targetTps") },
+            SessionsRequest = new ConcurrencyRequest { Model = model, Context = Int(sr, "context", 1, uint.MaxValue), Users = Int(sr, "users", 1, uint.MaxValue), Quant = Str(sr, "quant"), KvQuant = Str(sr, "kvQuant") },
             StorageRequest = new StorageRequest
             {
-                Keep = Int(st, "keep"), Selection = Str(st, "selection"), OsReserve = Str(st, "osReserve"), Scratch = Str(st, "scratch"),
-                Headroom = Int(st, "headroom"), Perfect = st is { } so && so.TryGetProperty("perfect", out var p) && p.ValueKind == JsonValueKind.True,
+                Keep = Int(st, "keep", 1, ulong.MaxValue), Selection = Str(st, "selection"), OsReserve = Str(st, "osReserve"), Scratch = Str(st, "scratch"),
+                Headroom = Int(st, "headroom", 0, 99), Perfect = st is { } so && so.TryGetProperty("perfect", out var p) && p.ValueKind == JsonValueKind.True,
                 Search = Str(st, "search"),
             },
-            WhatIfLimit = Int(d, "limit") ?? DefaultWhatIfLimit,
+            WhatIfLimit = Int(d, "limit", 1, 200) ?? DefaultWhatIfLimit,
         };
         s = s with
         {
@@ -162,9 +164,9 @@ public static class PlanLoader
         MemoryPercent = Dbl(w, "memoryPercent"),
         Ram = Str(w, "ram"),
         RamPercent = Dbl(w, "ramPercent"),
-        CpuCores = Int(w, "cpuCores"),
+        CpuCores = Int(w, "cpuCores", 1, ulong.MaxValue),
         Profile = Str(w, "profile"),
-        MaxContext = Int(w, "maxContext"),
+        MaxContext = Int(w, "maxContext", 1, uint.MaxValue),
         OllamaContextLength = Str(w, "ollamaContextLength"),
         DdrBandwidth = Str(w, "ddrBandwidth"),
     };
@@ -174,8 +176,9 @@ public static class PlanLoader
     private static string? Str(JsonElement? e, string k) =>
         e is { } o && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static int? Int(JsonElement? e, string k) =>
-        e is { } o && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
+    private static CliInteger? Int(JsonElement? e, string key, ulong min, ulong max) =>
+        e is { } o && o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number &&
+        CliInteger.TryRead(v.GetRawText(), min, max, out var integer) ? integer : null;
 
     private static double? Dbl(JsonElement? e, string k) =>
         e is { } o && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;

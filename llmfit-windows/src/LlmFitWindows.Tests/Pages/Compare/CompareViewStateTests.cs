@@ -207,10 +207,12 @@ public class CompareViewStateTests
     [Fact]
     public void Named_request_passes_only_the_names()
     {
-        var o = new CompareRequest { ModelA = " a ", ModelB = "b", Fit = "perfect", Limit = 5 }.ToOptions();
-        Assert.Equal(("a", "b", (string?)null, (int?)null), (o.ModelA, o.ModelB, o.Fit, o.Limit));
-        var auto = new CompareRequest { Auto = true, Limit = 3, Fit = "good", Sort = "tps" }.ToOptions();
-        Assert.Equal(((string?)null, 3, "good", "tps"), (auto.ModelA, auto.Limit, auto.Fit, auto.Sort));
+        var named = new CompareRequest { ModelA = " a ", ModelB = "b", Fit = "perfect", Limit = 5 }.ToInvocation();
+        Assert.Equal(["a", "b"], named.Positionals);
+        Assert.Empty(named.Flags);
+        var auto = new CompareRequest { Auto = true, Limit = 3, Fit = "good", Sort = "tps" }.ToInvocation();
+        Assert.Empty(auto.Positionals);
+        Assert.Equal(["--sort=tps", "--fit=good", "--limit=3"], auto.Flags);
         Assert.False(new CompareRequest { ModelA = "a" }.IsComplete);
     }
 

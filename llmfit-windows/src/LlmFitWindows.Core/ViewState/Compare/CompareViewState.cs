@@ -19,7 +19,7 @@ public sealed record CompareRequest
     public bool Auto { get; init; }
 
     /// <summary><c>-n/--limit</c> (auto only). llmfit's default is 2 and it refuses less than 2.</summary>
-    public int? Limit { get; init; }
+    public CliInteger? Limit { get; init; }
 
     /// <summary><c>--fit</c> (auto only): all, perfect, good, marginal, tight, runnable (llmfit's default).</summary>
     public string? Fit { get; init; }
@@ -32,9 +32,14 @@ public sealed record CompareRequest
 
     /// <summary>The <c>diff</c> flags. Named pairs pass only the names, so llmfit compares them whatever their fit
     /// (<c>main.rs:2348-2352</c>).</summary>
-    public DiffOptions ToOptions() => Auto
-        ? new DiffOptions { Limit = Limit, Fit = Blank(Fit), Sort = Blank(Sort) }
-        : new DiffOptions { ModelA = ModelA?.Trim(), ModelB = ModelB?.Trim() };
+    public LlmFitInvocation ToInvocation(GlobalOptions? globals = null)
+    {
+        var options = Auto
+            ? new DiffOptions { Fit = Blank(Fit), Sort = Blank(Sort) }
+            : new DiffOptions { ModelA = ModelA?.Trim(), ModelB = ModelB?.Trim() };
+        var invocation = LlmFitCommands.Diff(options, globals);
+        return Auto ? CliInteger.WithFlag(invocation, "--limit", Limit) : invocation;
+    }
 
     /// <summary>Reads a route parameter: "A|B", "A", or null.</summary>
     public static CompareRequest FromRouteParameter(string? parameter)
@@ -292,7 +297,7 @@ public static class CompareViewStateBuilder
             ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.TotalCpuCores)} cores)"),
             ("Total RAM", s.TotalRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.TotalRamGb, 2) + " GB"),
             ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
-            ("Backend", Show(s.Backend)),
+            ("Backend", LlmFitCliFormat.Backend(s.Backend)),
             ("GPU", s.HasGpu == false ? "Not detected" : Show(s.GpuName)),
             ("GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
         };

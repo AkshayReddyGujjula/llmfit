@@ -17,14 +17,13 @@ public class PlanParityTests
 
     private static readonly WhatIfInput Pinned = new() { Memory = "16G", Ram = "32G", CpuCores = 8 };
 
-    [Theory]
+    [BuiltPlanEngineTheory]
     [InlineData(4096, null, null, null)]
     [InlineData(8192, "Q4_K_M", "q8_0", 5.0)]
     [InlineData(32768, null, "q4_0", null)]
     public async Task Plan_values_equal_llmfits_plan_text(int context, string? quant, string? kv, double? tps)
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
+        var exe = LiveEngines.Require("built");
         var request = new PlanRequest { Model = Model, Context = context, Quant = quant, KvQuant = kv, TargetTps = tps };
         var args = new List<string>(RealEngine.PinnedArgs) { "plan", "--context=" + context };
         if (quant is not null) args.Add("--quant=" + quant);
@@ -38,33 +37,35 @@ public class PlanParityTests
         Assert.Equal(SectionKind.Ready, s.Kind);
         var v = s.View!;
 
-        foreach (var h in v.Header) Assert.Contains($"{h.Label}: {h.Value}", lines);
-        Assert.Contains($"Note: {v.Notice}", lines);
-        AssertBlock(lines, "Minimum Hardware:", [$"  VRAM: {v.Minimum.Vram}", $"  RAM: {v.Minimum.Ram}", $"  CPU Cores: {v.Minimum.CpuCores}"]);
-        AssertBlock(lines, "Recommended Hardware:", [$"  VRAM: {v.Recommended.Vram}", $"  RAM: {v.Recommended.Ram}", $"  CPU Cores: {v.Recommended.CpuCores}"]);
+        Assert.Equal(v.Header.Select(h => $"{h.Label}: {h.Value}").Append($"Note: {v.Notice}"),
+            ReadBlock(lines, "=== Hardware Planning Estimate ==="));
+        Assert.Equal([$"  VRAM: {v.Minimum.Vram}", $"  RAM: {v.Minimum.Ram}", $"  CPU Cores: {v.Minimum.CpuCores}"],
+            ReadBlock(lines, "Minimum Hardware:"));
+        Assert.Equal([$"  VRAM: {v.Recommended.Vram}", $"  RAM: {v.Recommended.Ram}", $"  CPU Cores: {v.Recommended.CpuCores}"],
+            ReadBlock(lines, "Recommended Hardware:"));
+        var paths = new List<string>();
         foreach (var p in v.RunPaths)
         {
-            var block = new List<string> { $"  {p.Label}: {p.Feasible}" };
-            if (p.Minimum is not null) block.Add($"    min: {p.Minimum}");
-            if (p.Speed is not null) block.Add($"    est speed: {p.Speed}");
-            AssertBlock(lines, block[0], block.Skip(1).ToArray());
+            paths.Add($"  {p.Label}: {p.Feasible}");
+            if (p.Minimum is not null) paths.Add($"    min: {p.Minimum}");
+            if (p.Speed is not null) paths.Add($"    est speed: {p.Speed}");
         }
-        foreach (var d in v.UpgradeDeltas) Assert.Contains($"  {d}", lines);
-        foreach (var a in v.KvAlternatives)
-        {
-            var row = string.Format(CultureInfo.InvariantCulture, "  {0,-8} {1,10} {2,10} {3,10}  {4}", a.Label, a.KvCacheGb, a.TotalGb, a.Savings, a.Note).TrimEnd();
-            Assert.Contains(row, lines);
-        }
+        Assert.NotEmpty(paths);
+        Assert.Equal(paths, ReadBlock(lines, "Feasible Run Paths:"));
+        Assert.Equal(v.UpgradeDeltas.Select(delta => "  " + delta), ReadBlock(lines, "Upgrade Deltas:"));
+        var kvRows = ReadBlock(lines, "KV Cache Alternatives:").Skip(1);
+        Assert.Equal(v.KvAlternatives.Select(a =>
+            string.Format(CultureInfo.InvariantCulture, "  {0,-8} {1,10} {2,10} {3,10}  {4}",
+                a.Label, a.KvCacheGb, a.TotalGb, a.Savings, a.Note).TrimEnd()), kvRows);
     }
 
-    [Theory]
+    [BuiltPlanEngineTheory]
     [InlineData(null, null, null)]
     [InlineData(4096, 4, "q8_0")]
     [InlineData(null, 200, null)]
     public async Task Sessions_values_equal_llmfits_concurrency_text(int? context, int? users, string? kv)
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
+        var exe = LiveEngines.Require("built");
         var request = new ConcurrencyRequest { Model = Model, Context = context, Users = users, KvQuant = kv };
         var args = new List<string>(RealEngine.PinnedArgs) { "concurrency" };
         if (context is int c) args.Add("--context=" + c);
@@ -83,23 +84,33 @@ public class PlanParityTests
         Assert.Contains($"  native context {P("Native context")}", lines);
         var table = lines.SkipWhile(l => !l.Contains("KV/session", StringComparison.Ordinal)).Skip(1).TakeWhile(l => l.Length > 0).ToList();
         Assert.Equal(v.Ladder.Select(r => string.Format(CultureInfo.InvariantCulture, "  {0,9}  {1,5}  {2,13}  {3,8}", r.Context, r.Clamp, r.KvPerSession, r.Sessions)), table);
-        if (v.UsersLine is not null) Assert.Contains("  " + v.UsersLine, lines);
+        var usersLines = lines.Where(line => line.Contains(" concurrent sessions ", StringComparison.Ordinal)).ToArray();
+        if (users is null)
+        {
+            Assert.Empty(usersLines);
+            Assert.Null(v.UsersLine);
+        }
+        else
+        {
+            Assert.NotNull(v.UsersLine);
+            Assert.Equal("  " + v.UsersLine, Assert.Single(usersLines));
+        }
         Assert.Contains("  " + ConcurrencyView.Footer, lines);
     }
 
-    [Theory]
-    [InlineData(null, null, false)]
-    [InlineData(5, "largest", false)]
-    [InlineData(2, null, true)]
-    public async Task Storage_values_equal_llmfits_storage_text(int? keep, string? selection, bool perfect)
+    [BuiltPlanEngineTheory]
+    [InlineData(null, null, false, null)]
+    [InlineData(5, "largest", false, "1TiB")]
+    [InlineData(2, null, true, null)]
+    public async Task Storage_values_equal_llmfits_storage_text(int? keep, string? selection, bool perfect, string? scratch)
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
-        var request = new StorageRequest { Keep = keep, Selection = selection, Perfect = perfect, OsReserve = "64G", Headroom = 20 };
+        var exe = LiveEngines.Require("built");
+        var request = new StorageRequest { Keep = keep, Selection = selection, Perfect = perfect, OsReserve = "64G", Headroom = 20, Scratch = scratch };
         var args = new List<string>(RealEngine.PinnedArgs) { "storage", "--os-reserve=64G", "--headroom=20" };
         if (keep is int k) args.Add("--keep=" + k);
         if (selection is not null) args.Add("--selection=" + selection);
         if (perfect) args.Add("--perfect");
+        if (scratch is not null) args.Add("--scratch=" + scratch);
 
         var lines = RealEngine.Lines(await RealEngine.TextAsync(exe, [.. args]));
         using var runner = new LlmFitRunner(exe);
@@ -107,24 +118,29 @@ public class PlanParityTests
         Assert.Equal(SectionKind.Ready, s.Kind);
         var v = s.View!;
         Assert.Contains(v.LibraryLine, lines);
-        foreach (var t in v.Totals.Where(t => t.Label != "Scratch policy")) Assert.Contains($"{t.Label}: {t.Value}", lines);
+        var totals = lines.SkipWhile(line => !line.StartsWith("Library weights:", StringComparison.Ordinal))
+            .TakeWhile(line => !line.StartsWith("Minimum SSD:", StringComparison.Ordinal));
+        Assert.Equal(v.Totals.Where(t => t.Label != "Scratch policy").Select(t => $"{t.Label}: {t.Value}"), totals);
+        Assert.Equal(scratch is null ? "auto" : "fixed", v.Totals.Single(t => t.Label == "Scratch policy").Value);
         Assert.Contains($"Minimum SSD: {v.MinimumSsd}", lines);
         Assert.Contains($"Suggested SSD: {v.SuggestedSsd}", lines);
         Assert.Contains(v.Notice, lines);
-        foreach (var w in v.Warnings) Assert.Contains(w, lines);
-        foreach (var m in v.Models)
+        Assert.Equal(v.Warnings, lines.Where(line => line.StartsWith("Warning: ", StringComparison.Ordinal)));
+        var storageRows = lines.Where(line => line.StartsWith("\u2502", StringComparison.Ordinal)).Skip(1).ToArray();
+        Assert.Equal(storageRows.Length, v.Models.Count);
+        for (var i = 0; i < storageRows.Length; i++)
         {
-            var row = lines.Single(l => l.Contains(" " + m.Model + " ", StringComparison.Ordinal));
+            var m = v.Models[i];
+            var row = storageRows[i];
             var cells = row.Split('│', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             Assert.Equal([m.Model, m.Quant, m.Fit, m.Runtime, m.Score, m.DiskGb], cells);
         }
     }
 
-    [Fact]
+    [LiveEngineFact("built")]
     public async Task What_if_models_equal_fit_json_with_the_same_flags()
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
+        var exe = LiveEngines.Require("built");
         var input = new WhatIfInput { Memory = "8G", Ram = "16G", CpuCores = 4, MaxContext = 8192 };
         var json = await RealEngine.TextAsync(exe, [.. input.ToGlobals().ToArgs(), "fit", "--limit=5", "--json"]);
         using var raw = JsonDocument.Parse(json);
@@ -150,11 +166,10 @@ public class PlanParityTests
         Assert.Equal(sys.GetProperty("total_ram_gb").GetRawText() + " GB", s.View.System.Single(l => l.Label == "Total RAM").Value);
     }
 
-    [Fact]
+    [LiveEngineFact("built")]
     public async Task TurboQuant_kv_shows_llmfits_own_answer()
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
+        var exe = LiveEngines.Require("built");
         using var runner = new LlmFitRunner(exe);
         var s = await PlanLoader.LoadPlanAsync(new LlmFitClient(runner), new PlanRequest { Model = Model, Context = 8192, KvQuant = "tq" }, Pinned);
         // llmfit allows tq only on vLLM + CUDA; elsewhere it refuses with its own text (main.rs:3296-3303).
@@ -162,11 +177,10 @@ public class PlanParityTests
         else Assert.Equal("tq", s.View!.Header.Single(l => l.Label == "KV cache").Value);
     }
 
-    [Fact]
+    [LiveEngineFact("built")]
     public async Task Profile_with_a_sizing_flag_is_refused_by_llmfit_with_its_own_text()
     {
-        var exe = RealEngine.Find();
-        if (exe is null) return; // Skip cleanly when no real engine is present on this machine.
+        var exe = LiveEngines.Require("built");
         using var runner = new LlmFitRunner(exe);
         var s = await PlanLoader.LoadWhatIfAsync(new LlmFitClient(runner), new WhatIfInput { Profile = "nvidia-rtx-4090", CpuCores = 4 }, 1);
         Assert.Equal(SectionKind.Problem, s.Kind);
@@ -175,11 +189,18 @@ public class PlanParityTests
         Assert.Equal(SectionKind.Ready, ok.Kind);
     }
 
-    /// <summary>The header line exists and is followed by these lines, in order.</summary>
-    private static void AssertBlock(IReadOnlyList<string> lines, string header, string[] following)
+    private static IEnumerable<string> ReadBlock(IReadOnlyList<string> lines, string header)
     {
         var i = lines.ToList().IndexOf(header);
         Assert.True(i >= 0, $"llmfit's output has no line \"{header}\"");
-        Assert.Equal(following, lines.Skip(i + 1).Take(following.Length));
+        return lines.Skip(i + 1).TakeWhile(line => line.Length > 0);
+    }
+}
+
+public sealed class BuiltPlanEngineTheoryAttribute : TheoryAttribute
+{
+    public BuiltPlanEngineTheoryAttribute()
+    {
+        if (LiveEngines.SkipReason("built") is { } reason) Skip = reason;
     }
 }

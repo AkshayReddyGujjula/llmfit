@@ -1,11 +1,11 @@
-using System.Globalization;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Compare;
 
 namespace LlmFitWindows.Core.ViewState.Plan;
 
 /// <summary>
-/// The Plan page's what-if: llmfit's own hardware overrides, profile and context cap, passed to every Plan call
-/// (plan, concurrency, storage and the what-if <c>fit</c>) and to no other page. Values are passed as typed;
+/// The Plan page's what-if: llmfit's own hardware overrides and profile. The context cap applies to concurrency,
+/// storage and the what-if <c>fit</c>. Values are passed as typed;
 /// llmfit checks them and its own error text is shown. The only rule enforced here is llmfit's own flag conflicts
 /// (<c>main.rs:244-270</c>): <c>--profile</c> with any sizing flag, <c>--memory</c> with <c>--memory-percent</c>, and
 /// <c>--ram</c> with <c>--ram-percent</c>.
@@ -23,11 +23,11 @@ public sealed record WhatIfInput
     /// <summary><c>--ram-percent</c>.</summary>
     public double? RamPercent { get; init; }
     /// <summary><c>--cpu-cores</c>.</summary>
-    public int? CpuCores { get; init; }
+    public CliInteger? CpuCores { get; init; }
     /// <summary><c>--profile</c>: a name from <c>hardware list</c>, or a path to a profile JSON.</summary>
     public string? Profile { get; init; }
     /// <summary><c>--max-context</c>.</summary>
-    public int? MaxContext { get; init; }
+    public CliInteger? MaxContext { get; init; }
     /// <summary><c>OLLAMA_CONTEXT_LENGTH</c> for llmfit's process (llmfit reads it when <c>--max-context</c> is absent).</summary>
     public string? OllamaContextLength { get; init; }
     /// <summary><c>LLMFIT_DDR_BANDWIDTH</c> for llmfit's process (GB/s).</summary>
@@ -63,16 +63,20 @@ public sealed record WhatIfInput
     public const string ProfileConflict =
         "A hardware profile sets the hardware itself. llmfit does not allow --profile with --memory, --memory-percent, --ram, --ram-percent or --cpu-cores.";
 
-    /// <summary>The global flags for every Plan call.</summary>
+    /// <summary>Hardware plan uses its own required context (main.rs, Commands::Plan).</summary>
+    public WhatIfInput ForTab(PlanTab tab) =>
+        tab == PlanTab.Plan ? this with { MaxContext = null, OllamaContextLength = null } : this;
+
+    /// <summary>Global flags representable by the shared command builder. Apply adds wider or noncanonical integers.</summary>
     public GlobalOptions ToGlobals() => new()
     {
         Memory = Blank(Memory),
         MemoryPercent = MemoryPercent,
         Ram = Blank(Ram),
         RamPercent = RamPercent,
-        CpuCores = CpuCores,
+        CpuCores = CpuCores?.ExactInt32,
         Profile = Blank(Profile),
-        MaxContext = MaxContext,
+        MaxContext = MaxContext?.ExactInt32,
     };
 
     /// <summary>The two environment variables for llmfit's process, only those set.</summary>
@@ -87,7 +91,16 @@ public sealed record WhatIfInput
     /// <summary>The invocation with this what-if's environment added (the typed client methods cannot set it).</summary>
     public LlmFitInvocation Apply(LlmFitInvocation invocation)
     {
+        // Clap accepts these global flags after the subcommand as well.
+        if (CpuCores?.ExactInt32 is null) invocation = CliInteger.WithFlag(invocation, "--cpu-cores", CpuCores);
+        if (MaxContext?.ExactInt32 is null) invocation = CliInteger.WithFlag(invocation, "--max-context", MaxContext);
+
         var env = ToEnvironment();
+        if (invocation.Kind == LlmFitCommandKind.Plan)
+        {
+            // Also suppress a cap inherited from Settings or from the app's environment.
+            env = new Dictionary<string, string?>(env, StringComparer.OrdinalIgnoreCase) { [OllamaContextLengthVariable] = null };
+        }
         return env.Count == 0 ? invocation : invocation with { Environment = env };
     }
 
@@ -96,11 +109,11 @@ public sealed record WhatIfInput
     {
         if (IsEmpty) return "This PC as llmfit detects it";
         var parts = new List<string>(ToGlobals().ToArgs());
+        if (CpuCores is { ExactInt32: null } cores) parts.Add("--cpu-cores=" + cores.Text);
+        if (MaxContext is { ExactInt32: null } cap) parts.Add("--max-context=" + cap.Text);
         foreach (var (k, v) in ToEnvironment()) parts.Add($"{k}={v}");
         return string.Join(" ", parts);
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-
-    internal static string Num(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 }

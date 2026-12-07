@@ -37,7 +37,7 @@ public sealed partial class ComparePage : AppPageBase
         foreach (var s in CompareRequest.SortChoices) SortBox.Items.Add(s);
         FitBox.SelectedIndex = 0;
         SortBox.SelectedIndex = 0;
-        LimitBox.ValueChanged += (_, _) => UpdateCommandText();
+        LimitBox.TextChanged += (_, _) => UpdateCommandText();
         FitBox.SelectionChanged += (_, _) => UpdateCommandText();
         SortBox.SelectionChanged += (_, _) => UpdateCommandText();
         PageColumn.SizeChanged += (_, e) => _arrangeCharts?.Invoke(e.NewSize.Width);
@@ -110,7 +110,7 @@ public sealed partial class ComparePage : AppPageBase
         ModeChoice.SelectedIndex = r.Auto ? 1 : 0;
         ModelABox.Text = r.ModelA ?? "";
         ModelBBox.Text = r.ModelB ?? "";
-        if (r.Limit is int n) LimitBox.Value = n;
+        LimitBox.Text = r.Limit?.Text ?? "2";
         if (r.Fit is { } f && CompareRequest.FitChoices.Contains(f)) FitBox.SelectedItem = f;
         if (r.Sort is { } s && CompareRequest.SortChoices.Contains(s)) SortBox.SelectedItem = s;
         _filling = false;
@@ -118,18 +118,18 @@ public sealed partial class ComparePage : AppPageBase
         UpdateCommandText();
     }
 
-    private CompareRequest RequestFromInputs()
+    private CompareRequest? RequestFromInputs()
     {
         if (ModeChoice.SelectedIndex == 1)
         {
-            int? limit = double.IsNaN(LimitBox.Value) ? null : (int)LimitBox.Value;
+            if (!CliInteger.TryRead(LimitBox.Text, 2, 20, out var limit)) return null;
             var fit = FitBox.SelectedItem as string;
             var sort = SortBox.SelectedItem as string;
-            // llmfit's defaults are not passed, so the command is the one a user would type.
+            // An empty limit uses llmfit's default. Keep an entered limit as typed.
             return new CompareRequest
             {
                 Auto = true,
-                Limit = limit == 2 ? null : limit,
+                Limit = limit,
                 Fit = fit == CompareRequest.FitChoices[0] ? null : fit,
                 Sort = sort == CompareRequest.SortChoices[0] ? null : sort,
             };
@@ -151,8 +151,13 @@ public sealed partial class ComparePage : AppPageBase
     private void UpdateCommandText()
     {
         if (CommandText is null || ModelABox is null) return;
-        var o = RequestFromInputs().ToOptions();
-        var args = LlmFitCommands.Diff(o).ToArgumentList().Where(a => a is not "--no-dashboard" and not "--json" and not "--");
+        var request = RequestFromInputs();
+        if (request is null)
+        {
+            CommandText.Text = "";
+            return;
+        }
+        var args = request.ToInvocation().ToArgumentList().Where(a => a is not "--no-dashboard" and not "--json" and not "--");
         CommandText.Text = "Runs: llmfit " + string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
     }
 
@@ -188,6 +193,12 @@ public sealed partial class ComparePage : AppPageBase
     {
         if (IsToolRun) return;
         var r = RequestFromInputs();
+        if (r is null)
+        {
+            InputHint.Text = "Enter a whole number from 2 to 20 for how many models to compare.";
+            InputHint.Visibility = Visibility.Visible;
+            return;
+        }
         if (!r.IsComplete)
         {
             InputHint.Text = "Choose two models to compare, or switch to llmfit's top models.";
@@ -318,7 +329,7 @@ public sealed partial class ComparePage : AppPageBase
             ResultPanel.Children.Add(Text("llmfit put the model that can run first: a model that cannot run is never the baseline.", "AppCaptionTextStyle"));
 
         // The table: llmfit's diff rows, then a legend.
-        var table = Stack(12, BuildTable(s, s.Rows, header: true), Text(CompareViewStateBuilder.DeltaLegend, "AppCaptionTextStyle"));
+        var table = Stack(12, ScrollTable(BuildTable(s, s.Rows, includeLinks: true), "Comparison table"), Text(CompareViewStateBuilder.DeltaLegend, "AppCaptionTextStyle"));
         ResultPanel.Children.Add(Card(table, "Comparison"));
 
         // Charts of llmfit's own values.
@@ -347,7 +358,7 @@ public sealed partial class ComparePage : AppPageBase
             Header = "More fields from llmfit diff",
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = BuildTable(s, s.DetailRows, header: false),
+            Content = ScrollTable(BuildTable(s, s.DetailRows, includeLinks: false), "More fields from llmfit diff"),
             IsExpanded = IsToolRun,
         };
         AutomationProperties.SetAutomationId(more, "Compare_MoreFields");
@@ -387,36 +398,53 @@ public sealed partial class ComparePage : AppPageBase
         _arrangeCharts = Arrange;
     }
 
-    /// <summary>One label column, then one column per model.</summary>
-    private Grid BuildTable(CompareViewState s, IReadOnlyList<CompareRow> rows, bool header)
+    private static ScrollViewer ScrollTable(Grid table, string name)
+    {
+        var scroller = new ScrollViewer
+        {
+            Content = table,
+            HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollMode = ScrollMode.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        };
+        AutomationProperties.SetName(scroller, name);
+        return scroller;
+    }
+
+    /// <summary>One label column, then one column per model in the same scroller as its header.</summary>
+    private Grid BuildTable(CompareViewState s, IReadOnlyList<CompareRow> rows, bool includeLinks)
     {
         var g = new Grid { ColumnSpacing = 16 };
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) });
-        foreach (var _ in s.Columns) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        AutomationProperties.SetName(g, header ? "llmfit diff" : "More fields from llmfit diff");
-        var r = 0;
-        if (header)
+        const double labelWidth = 150;
+        const double modelWidth = 180;
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
+        foreach (var _ in s.Columns)
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = modelWidth });
+        g.MinWidth = labelWidth + (modelWidth + g.ColumnSpacing) * s.Columns.Count;
+        AutomationProperties.SetName(g, includeLinks ? "llmfit diff" : "More fields from llmfit diff");
+        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < s.Columns.Count; i++)
         {
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < s.Columns.Count; i++)
+            var c = s.Columns[i];
+            var head = Stack(4, Text(c.Key, "AppCaptionTextStyle", semibold: true));
+            var name = Text(c.Name, "AppBodyTextStyle", semibold: true);
+            AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
+            head.Children.Add(name);
+            head.Children.Add(Text(c.Provider, "AppCaptionTextStyle"));
+            if (includeLinks)
             {
-                var c = s.Columns[i];
-                var head = Stack(4, Text(c.Key, "AppCaptionTextStyle", semibold: true));
-                var name = Text(c.Name, "AppBodyTextStyle", semibold: true);
-                AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
-                head.Children.Add(name);
-                head.Children.Add(Text(c.Provider, "AppCaptionTextStyle"));
                 var open = new HyperlinkButton { Content = "Model details", Padding = new Thickness(0), Tag = c.Name };
                 AutomationProperties.SetAutomationId(open, $"Compare_Open_{c.Key}");
                 AutomationProperties.SetName(open, $"Model details for {c.Name}");
                 open.Click += (o, _) => { if (!IsToolRun && (o as FrameworkElement)?.Tag is string n) OpenModel(n); };
                 head.Children.Add(open);
-                head.Margin = new Thickness(0, 0, 0, 8);
-                Grid.SetColumn(head, i + 1);
-                g.Children.Add(head);
             }
-            r++;
+            head.Margin = new Thickness(0, 0, 0, 8);
+            Grid.SetColumn(head, i + 1);
+            g.Children.Add(head);
         }
+        var r = 1;
         foreach (var row in rows)
         {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
