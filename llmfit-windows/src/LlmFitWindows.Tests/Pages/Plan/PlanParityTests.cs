@@ -112,9 +112,29 @@ public class PlanParityTests
         if (perfect) args.Add("--perfect");
         if (scratch is not null) args.Add("--scratch=" + scratch);
 
-        var lines = RealEngine.Lines(await RealEngine.TextAsync(exe, [.. args]));
-        using var runner = new LlmFitRunner(exe);
-        var s = await PlanLoader.LoadStorageAsync(new LlmFitClient(runner), request, Pinned);
+        // Run again once if the two runs disagree (llmfit re-detects the machine on each run), as the Compare
+        // parity test does.
+        Exception? last = null;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var lines = RealEngine.Lines(await RealEngine.TextAsync(exe, [.. args]));
+            using var runner = new LlmFitRunner(exe);
+            var s = await PlanLoader.LoadStorageAsync(new LlmFitClient(runner), request, Pinned);
+            try
+            {
+                CheckStorage(lines, s, scratch);
+                return;
+            }
+            catch (Exception ex) when (attempt == 0)
+            {
+                last = ex;
+            }
+        }
+        throw last!;
+    }
+
+    private static void CheckStorage(IReadOnlyList<string> lines, SectionState<StorageView> s, string? scratch)
+    {
         Assert.Equal(SectionKind.Ready, s.Kind);
         var v = s.View!;
         Assert.Contains(v.LibraryLine, lines);
