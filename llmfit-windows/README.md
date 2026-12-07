@@ -45,9 +45,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\test-la
 ```
 
 `publish.ps1` makes `llmfit-windows\publish\LLMFit for Windows\` (git-ignored) and `LLMFit for Windows.zip` beside
-it. The folder runs with no install from any folder, including a USB stick: copy it anywhere and start
-`LlmFitWindows.exe`. Keep the folder at a short path, for example the root of a USB stick: Windows cannot load the
-app's runtime from a very long path (a test found that a 239-character path fails and a 207-character one works). It
+it. The folder runs with no install from any short folder path, including a USB stick: copy it to a short path (for
+example the root of a USB stick) and start `LlmFitWindows.exe`. Windows cannot load the app's runtime from a very long
+path (a test found that a 239-character path fails and a 207-character one works). It
 holds the app, `engine\llmfit.exe`, `engine\engine.json`, llmfit's `LICENSE` and
 `THIRD-PARTY-NOTICES.txt`. `test-launch.ps1` starts the published app, closes it and checks nothing is left running,
 from the published folder and from a copy in a path with spaces.

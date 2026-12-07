@@ -3,21 +3,26 @@
   Publishes the app as a portable folder, llmfit-windows\publish\<product name>\ (git-ignored), and zips it.
 
 .DESCRIPTION
-  The folder runs with no install, from any folder, including a USB stick. It holds the app (self-contained, so no
+  The folder runs with no install from any short folder path, including a USB stick (keep the folder path short;
+  Windows cannot load the app's runtime from a very long path near 240 characters). It holds the app (self-contained, so no
   .NET or Windows App SDK install is needed), engine\llmfit.exe, engine\engine.json, llmfit's LICENSE and
-  THIRD-PARTY-NOTICES.txt. The working published folder is replaced only after the new one has been checked:
+  THIRD-PARTY-NOTICES.txt. The working published folder and zip are replaced only after the staging pair has been
+  checked, zipped and passed gate 7:
   1. dotnet publish (Release, win-x64, self-contained, unpackaged, not trimmed) into a staging folder.
   2. Adds the engine: engine\llmfit.exe, engine\engine.json and engine\LICENSE from llmfit-windows\engine\ (made by
-     tools\build-engine.ps1; run it first when engine\llmfit.exe is missing). The exe's sha256 must match engine.json.
-     Only when neither file is there, it copies target\release\llmfit.exe and warns that engine.json is missing.
+     tools\build-engine.ps1). Both files are required and the exe's sha256 must match engine.json.
   3. Adds LICENSE (llmfit's, from the repo root), THIRD-PARTY-NOTICES.txt and licenses\ (the Windows App SDK and
      WebView2 licence and notice files, from the NuGet cache). No pdb files and no debug paths are published.
-  4. Checks the staging folder: key runtime files, engine, licences; no ui-states\ folder, no settings.json, no logs\.
+  4. Checks the staging folder: key runtime files, engine + matching engine.json, licences; no ui-states\,
+     settings.json, or logs\.
   5. Starts the staged exe once with --snapshot (its own temp data folder, off-screen) and checks exit code 0.
-  6. Swaps the staging folder in, then writes <product name>.zip beside it (entry names with '/', the zip standard).
-  7. Runs gate 7 (src\LlmFitWindows.Tests\Gates\NoOtherApp*) with LLMFIT_WINDOWS_GATE7=strict over the new folder and
-     zip: no trace of the other app, no personal data, and the zip matches the folder. When the gate fails, the folder
-     and zip are renamed to "<product name>.gate-failed" so they cannot be shipped by mistake, and the script exits 1.
+  6. Writes the staging zip beside the staging folder (entry names with '/', the zip standard, no user data).
+  7. Runs gate 7 (src\LlmFitWindows.Tests\Gates\NoOtherApp*) with LLMFIT_WINDOWS_GATE7=strict over the staging
+     folder and staging zip, passing the resolved builder profile and checkout paths. When gate 7 fails, the staging
+     pair is renamed to "<product name>.gate-failed" and the previous release folder and zip stay untouched.
+  8. Promotes both the staging folder and staging zip together, carrying over any existing portable settings.json
+     and logs\ from the previous published folder into the new folder (never into the zip), and keeping the previous
+     pair recoverable until promotion succeeds. With -NoZip, any stale release zip is removed on promotion.
   Run it through the shared build lock from outside (it does not take the lock itself):
     & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\publish.ps1')
 
@@ -40,41 +45,58 @@ $project = Join-Path $root 'src\LlmFitWindows.App\LlmFitWindows.App.csproj'
 $publishRoot = Join-Path $root 'publish'
 $out = Join-Path $publishRoot $ProductName
 $staging = "$out.staging"
+$stagingZip = "$out.staging.zip"
 $old = "$out.old"
 $zip = "$out.zip"
+$oldZip = "$zip.old"
 $exeName = 'LlmFitWindows.exe'
 
 function Fail([string]$m) { Write-Host "publish: $m" -ForegroundColor Red; exit 1 }
 function Get-Sha256([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+function Verify-EngineManifest([string]$exePath, [string]$jsonPath) {
+    if (-not (Test-Path -LiteralPath $exePath)) { return "missing $exePath" }
+    if (-not (Test-Path -LiteralPath $jsonPath)) { return "missing $jsonPath" }
+    try {
+        $manifest = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json
+    }
+    catch {
+        return "could not parse $jsonPath ($($_.Exception.Message))"
+    }
+    $want = if ($manifest.sha256) { ([string]$manifest.sha256).Trim().ToLowerInvariant() } else { '' }
+    if ($want.Length -ne 64 -or $want -notmatch '^[0-9a-f]{64}$') {
+        return "$jsonPath does not contain a valid sha256"
+    }
+    $have = Get-Sha256 $exePath
+    if ($want -ne $have) {
+        return "engine\llmfit.exe (sha256 $have) does not match engine\engine.json ($want)"
+    }
+    return $null
+}
 
 # 1. Publish into a clean staging folder
 New-Item -ItemType Directory -Force -Path $publishRoot | Out-Null
-foreach ($d in $staging, $old) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+foreach ($d in $staging, $stagingZip, $old, $oldZip) {
+    if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+}
 $sw = [Diagnostics.Stopwatch]::StartNew()
 # No debug information in the published build: a pdb and the dll's debug entry would carry this PC's build path.
-& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" -p:DebugType=none -p:DebugSymbols=false -nodeReuse:false -nologo -v:q -o $staging
+& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" "-p:AssemblyTitle=$ProductName" -p:DebugType=none -p:DebugSymbols=false -nodeReuse:false -nologo -v:q -o $staging
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed. The published app was not changed.' }
 Write-Host ("publish: dotnet publish took {0:N1} s" -f $sw.Elapsed.TotalSeconds)
 
-# 2. The engine
+# 2. The engine (provenance manifest required; never fall back to an unchecked target\release binary)
 $engineDir = Join-Path $staging 'engine'
 New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
 $engineExe = Join-Path $root 'engine\llmfit.exe'
 $engineJson = Join-Path $root 'engine\engine.json'
-if ((Test-Path -LiteralPath $engineExe) -and (Test-Path -LiteralPath $engineJson)) {
-    $want = ((Get-Content -LiteralPath $engineJson -Raw | ConvertFrom-Json).sha256).ToLowerInvariant()
-    $have = Get-Sha256 $engineExe
-    if ($want -ne $have) { Fail "engine\llmfit.exe (sha256 $have) does not match engine\engine.json ($want). Run tools\build-engine.ps1 again." }
-    Copy-Item -LiteralPath $engineExe -Destination $engineDir
-    Copy-Item -LiteralPath $engineJson -Destination $engineDir
-    Write-Host "publish: engine from llmfit-windows\engine (sha256 $have)."
+$engineProblem = Verify-EngineManifest $engineExe $engineJson
+if ($engineProblem) {
+    Fail "engine check failed: $engineProblem. Run tools\build-engine.ps1 first. The published app was not changed."
 }
-else {
-    $built = Join-Path $repo 'target\release\llmfit.exe'
-    if (-not (Test-Path -LiteralPath $built)) { Fail 'no engine: neither llmfit-windows\engine\llmfit.exe nor target\release\llmfit.exe exists. Run tools\build-engine.ps1.' }
-    Copy-Item -LiteralPath $built -Destination $engineDir
-    Write-Warning 'publish: engine\engine.json is not there yet (tools\build-engine.ps1 writes it). Copied target\release\llmfit.exe without it.'
-}
+Copy-Item -LiteralPath $engineExe -Destination $engineDir
+Copy-Item -LiteralPath $engineJson -Destination $engineDir
+$engineHash = Get-Sha256 (Join-Path $engineDir 'llmfit.exe')
+Write-Host "publish: engine from llmfit-windows\engine (sha256 $engineHash)."
 
 # 3. Licences and notices
 $license = Join-Path $repo 'LICENSE'
@@ -106,17 +128,25 @@ $problems = New-Object System.Collections.Generic.List[string]
 $mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico', 'Assets\logo-light.png', 'Assets\logo-dark.png',
     'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
     'Microsoft.UI.Xaml.Controls.pri', 'coreclr.dll', 'hostfxr.dll',
-    'engine\llmfit.exe', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
+    'engine\llmfit.exe', 'engine\engine.json', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
     'licenses\WindowsAppSDK-license.txt', 'licenses\WindowsAppSDK-NOTICE.txt', 'licenses\WebView2-LICENSE.txt', 'licenses\WebView2-NOTICE.txt')
 foreach ($m in $mustHave) { if (-not (Test-Path -LiteralPath (Join-Path $staging $m))) { $problems.Add("$m (missing)") } }
+$stagedEngineProblem = Verify-EngineManifest (Join-Path $staging 'engine\llmfit.exe') (Join-Path $staging 'engine\engine.json')
+if ($stagedEngineProblem) { $problems.Add($stagedEngineProblem) }
 if (@(Get-ChildItem -LiteralPath $staging -Filter '*.pdb' -Recurse).Count -gt 0) { $problems.Add('*.pdb files must not be published') }
 foreach ($bad in 'ui-states', 'settings.json', 'logs') {
     if (Test-Path -LiteralPath (Join-Path $staging $bad)) { $problems.Add("$bad must not be in the published folder") }
 }
+$stagedExePath = Join-Path $staging $exeName
+if (Test-Path -LiteralPath $stagedExePath) {
+    $vi = (Get-Item -LiteralPath $stagedExePath).VersionInfo
+    if ($vi.ProductName -ne $ProductName) { $problems.Add("$exeName ProductName is '$($vi.ProductName)' (expected '$ProductName')") }
+    if ($vi.FileDescription -ne $ProductName) { $problems.Add("$exeName FileDescription is '$($vi.FileDescription)' (expected '$ProductName')") }
+}
 if ($problems.Count -gt 0) {
     Fail ("the new build is incomplete; the published app was not changed. Problems:`n  - " + ($problems -join "`n  - "))
 }
-Write-Host 'publish: staging folder checked (runtime files, engine, licences, nothing left from test runs).'
+Write-Host 'publish: staging folder checked (runtime files, engine + engine.json, licences, nothing left from test runs).'
 
 # 5. Smoke test: the staged exe starts and draws a page (off-screen, its own temp data folder).
 if (-not $NoSmokeTest) {
@@ -141,45 +171,37 @@ if (-not $NoSmokeTest) {
     }
 }
 
-# 6. Swap, then zip
-$running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($out + '\', [StringComparison]::OrdinalIgnoreCase) }
-if ($running) { Fail "the app is running from $out. Close it, then run this again. The new build is in $staging." }
-$hadOld = Test-Path -LiteralPath $out
-try {
-    if ($hadOld) { Rename-Item -LiteralPath $out -NewName (Split-Path $old -Leaf) }
-    Rename-Item -LiteralPath $staging -NewName (Split-Path $out -Leaf)
-}
-catch {
-    if ($hadOld -and -not (Test-Path -LiteralPath $out) -and (Test-Path -LiteralPath $old)) { Rename-Item -LiteralPath $old -NewName (Split-Path $out -Leaf) }
-    Fail "could not swap in the new build ($($_.Exception.Message)). The previous published app is still in place."
-}
-if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
-
+# 6. Zip the clean staging folder BEFORE touching the previous release folder or zip.
 if (-not $NoZip) {
-    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
     # ZipFile.CreateFromDirectory in Windows PowerShell writes '\' into entry names, which some unzip tools keep as
     # part of the file name. Write each entry by hand with '/', under one top folder named like the product.
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-    $stream = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
     try {
-        $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+        $stream = [IO.File]::Open($stagingZip, [IO.FileMode]::CreateNew)
         try {
-            foreach ($f in Get-ChildItem -LiteralPath $out -Recurse -File) {
-                $entryName = $ProductName + '/' + $f.FullName.Substring($out.Length + 1).Replace('\', '/')
-                $entry = $archive.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Optimal)
-                $entry.LastWriteTime = $f.LastWriteTime
-                $to = $entry.Open()
-                try { $from = [IO.File]::OpenRead($f.FullName); try { $from.CopyTo($to) } finally { $from.Dispose() } }
-                finally { $to.Dispose() }
+            $archive = New-Object IO.Compression.ZipArchive($stream, [IO.Compression.ZipArchiveMode]::Create)
+            try {
+                foreach ($f in Get-ChildItem -LiteralPath $staging -Recurse -File) {
+                    $entryName = $ProductName + '/' + $f.FullName.Substring($staging.Length + 1).Replace('\', '/')
+                    $entry = $archive.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Optimal)
+                    $entry.LastWriteTime = $f.LastWriteTime
+                    $to = $entry.Open()
+                    try { $from = [IO.File]::OpenRead($f.FullName); try { $from.CopyTo($to) } finally { $from.Dispose() } }
+                    finally { $to.Dispose() }
+                }
             }
+            finally { $archive.Dispose() }
         }
-        finally { $archive.Dispose() }
+        finally { $stream.Dispose() }
     }
-    finally { $stream.Dispose() }
-    Write-Host ("publish: zip {0} ({1:N1} MB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
+    catch {
+        if (Test-Path -LiteralPath $stagingZip) { Remove-Item -LiteralPath $stagingZip -Force -ErrorAction SilentlyContinue }
+        Fail "could not create staging zip ($($_.Exception.Message)). The previous published app and zip are still in place."
+    }
+    Write-Host ("publish: staging zip {0} ({1:N1} MB)" -f $stagingZip, ((Get-Item -LiteralPath $stagingZip).Length / 1MB))
 }
 
-# 7. Gate 7 over the new folder and zip, inside the same build lock as this script.
+# 7. Gate 7 over the staging pair BEFORE promoting, inside the same build lock as this script.
 if ($NoGate) {
     Write-Host 'publish: gate 7 was NOT run (-NoGate). Do not ship this folder before running it.' -ForegroundColor Yellow
 }
@@ -189,19 +211,101 @@ elseif ($NoZip) {
 else {
     $tests = Join-Path $root 'src\LlmFitWindows.Tests\LlmFitWindows.Tests.csproj'
     $env:LLMFIT_WINDOWS_GATE7 = 'strict'
+    $env:LLMFIT_WINDOWS_GATE7_DIR = $staging
+    $env:LLMFIT_WINDOWS_GATE7_ZIP = $stagingZip
+    $env:LLMFIT_WINDOWS_GATE7_PROFILE = $env:USERPROFILE
+    $env:LLMFIT_WINDOWS_GATE7_CHECKOUT = $repo
     try {
         & dotnet test $tests -c Debug -nodeReuse:false --nologo --filter 'FullyQualifiedName~Gates.NoOtherApp'
         $gateExit = $LASTEXITCODE
     }
-    finally { Remove-Item Env:LLMFIT_WINDOWS_GATE7 -ErrorAction SilentlyContinue }
+    finally {
+        foreach ($v in 'LLMFIT_WINDOWS_GATE7', 'LLMFIT_WINDOWS_GATE7_DIR', 'LLMFIT_WINDOWS_GATE7_ZIP', 'LLMFIT_WINDOWS_GATE7_PROFILE', 'LLMFIT_WINDOWS_GATE7_CHECKOUT') {
+            Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+        }
+    }
     if ($gateExit -ne 0) {
         $failed = Join-Path $publishRoot "$ProductName.gate-failed"
         foreach ($p in $failed, "$failed.zip") { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
-        Rename-Item -LiteralPath $out -NewName (Split-Path $failed -Leaf)
-        if (Test-Path -LiteralPath $zip) { Rename-Item -LiteralPath $zip -NewName (Split-Path "$failed.zip" -Leaf) }
-        Fail "gate 7 failed (see the test output above). The folder and zip were renamed to $failed so they are not shipped."
+        Rename-Item -LiteralPath $staging -NewName (Split-Path $failed -Leaf)
+        if (Test-Path -LiteralPath $stagingZip) { Rename-Item -LiteralPath $stagingZip -NewName (Split-Path "$failed.zip" -Leaf) }
+        Fail "gate 7 failed (see the test output above). The staging pair was moved to $failed; the previous published app and zip were not changed."
     }
-    Write-Host 'publish: gate 7 passed (no trace of the other app, no personal data, the zip matches the folder).'
+    Write-Host 'publish: gate 7 passed on staging pair (no trace of the other app, no personal data, the zip matches the folder).'
+}
+
+# 8. Promote the staging folder and zip together, preserving existing portable settings.json and logs\ (never in the zip).
+$running = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($out + '\', [StringComparison]::OrdinalIgnoreCase) }
+if ($running) { Fail "the app is running from $out. Close it, then run this again. The new build is in $staging." }
+$hadOld = Test-Path -LiteralPath $out
+$hadOldZip = Test-Path -LiteralPath $zip
+$movedOld = $false
+$movedOldZip = $false
+$promotedOut = $false
+$promotedZip = $false
+$copiedSettings = $false
+$copiedLogs = $false
+try {
+    # Move any existing zip out of the way first so a locked old zip fails before touching the release folder.
+    if ($hadOldZip) {
+        Rename-Item -LiteralPath $zip -NewName (Split-Path $oldZip -Leaf)
+        $movedOldZip = $true
+    }
+    if ($hadOld) {
+        Rename-Item -LiteralPath $out -NewName (Split-Path $old -Leaf)
+        $movedOld = $true
+        $oldSettings = Join-Path $old 'settings.json'
+        if (Test-Path -LiteralPath $oldSettings) {
+            Copy-Item -LiteralPath $oldSettings -Destination (Join-Path $staging 'settings.json') -Force
+            $copiedSettings = $true
+        }
+        $oldLogs = Join-Path $old 'logs'
+        if (Test-Path -LiteralPath $oldLogs) {
+            Copy-Item -LiteralPath $oldLogs -Destination (Join-Path $staging 'logs') -Recurse -Force
+            $copiedLogs = $true
+        }
+    }
+    if (-not $NoZip) {
+        Rename-Item -LiteralPath $stagingZip -NewName (Split-Path $zip -Leaf)
+        $promotedZip = $true
+    }
+    Rename-Item -LiteralPath $staging -NewName (Split-Path $out -Leaf)
+    $promotedOut = $true
+}
+catch {
+    if ($promotedOut -and -not (Test-Path -LiteralPath $staging) -and (Test-Path -LiteralPath $out)) {
+        Rename-Item -LiteralPath $out -NewName (Split-Path $staging -Leaf) -ErrorAction SilentlyContinue
+    }
+    if ($promotedZip -and -not (Test-Path -LiteralPath $stagingZip) -and (Test-Path -LiteralPath $zip)) {
+        Rename-Item -LiteralPath $zip -NewName (Split-Path $stagingZip -Leaf) -ErrorAction SilentlyContinue
+    }
+    if ($copiedSettings -and (Test-Path -LiteralPath (Join-Path $staging 'settings.json'))) {
+        Remove-Item -LiteralPath (Join-Path $staging 'settings.json') -Force -ErrorAction SilentlyContinue
+    }
+    if ($copiedLogs -and (Test-Path -LiteralPath (Join-Path $staging 'logs'))) {
+        Remove-Item -LiteralPath (Join-Path $staging 'logs') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($movedOld -and -not (Test-Path -LiteralPath $out) -and (Test-Path -LiteralPath $old)) {
+        Rename-Item -LiteralPath $old -NewName (Split-Path $out -Leaf) -ErrorAction SilentlyContinue
+    }
+    if ($movedOldZip -and -not (Test-Path -LiteralPath $zip) -and (Test-Path -LiteralPath $oldZip)) {
+        Rename-Item -LiteralPath $oldZip -NewName (Split-Path $zip -Leaf) -ErrorAction SilentlyContinue
+    }
+    Fail "could not promote the new build ($($_.Exception.Message)). The previous published app and zip were restored."
+}
+if ($movedOld -and (Test-Path -LiteralPath $old)) { Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue }
+if ($movedOldZip -and (Test-Path -LiteralPath $oldZip)) { Remove-Item -LiteralPath $oldZip -Force -ErrorAction SilentlyContinue }
+if ($copiedSettings -or $copiedLogs) {
+    $kept = @()
+    if ($copiedSettings) { $kept += 'settings.json' }
+    if ($copiedLogs) { $kept += 'logs\' }
+    Write-Host ("publish: preserved portable user data ({0}) in the release folder (excluded from the zip)." -f ($kept -join ', '))
+}
+if ($NoZip -and $movedOldZip) {
+    Write-Host 'publish: removed stale zip (-NoZip).'
+}
+if (-not $NoZip) {
+    Write-Host ("publish: zip {0} ({1:N1} MB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
 }
 
 $files = Get-ChildItem -LiteralPath $out -Recurse -File

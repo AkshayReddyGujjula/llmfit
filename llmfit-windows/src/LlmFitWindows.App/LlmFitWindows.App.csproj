@@ -21,6 +21,7 @@
     <!-- Exe version info. tools\publish.ps1 passes the product name from its one variable; a plain build keeps the
          neutral internal name. -->
     <Product Condition="'$(Product)' == ''">LlmFitWindows</Product>
+    <AssemblyTitle Condition="'$(AssemblyTitle)' == ''">$(Product)</AssemblyTitle>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

@@ -236,10 +236,9 @@ internal static class NoOtherAppScanner
         /// submitters' own model paths (for example /home/&lt;name&gt;/.cache/llmfit/models), and those are public
         /// upstream data, not ours.</summary>
         BuildPaths,
-        /// <summary>For llmfit.exe: only a home path holding one of the given words (the login), or one into .cargo,
-        /// .rustup or .nuget (a build path). llmfit embeds its community benchmark rows, whose command snippets quote
-        /// the submitters' own Windows paths too (for example C:\\Users\\&lt;name&gt;\\Documents\\...); those are public
-        /// upstream data, not ours.</summary>
+        /// <summary>For llmfit.exe: any Windows drive home path is flagged except inside a known upstream community
+        /// benchmark <c>commandSnippet</c> record (which quotes a submitter's example command). Any home path holding
+        /// the login or into .cargo, .rustup or .nuget is always flagged.</summary>
         EngineData,
     }
 
@@ -250,10 +249,11 @@ internal static class NoOtherAppScanner
     private static readonly string[] BuildFolders = [".cargo", ".rustup", ".nuget"];
 
     /// <summary>Personal data in one item: home folder paths by <paramref name="rule"/> (UTF-8 and UTF-16LE),
-    /// <paramref name="wordsInBytes"/> as whole words in the bytes, and <paramref name="wordsInNames"/> as whole words
-    /// in the item's name.</summary>
+    /// <paramref name="wordsInBytes"/> as whole words in the bytes, <paramref name="wordsInNames"/> as whole words
+    /// in the item's name, and any explicit <paramref name="explicitPaths"/> (such as the builder profile or checkout
+    /// path) in all slash/escaping spellings.</summary>
     internal static IEnumerable<string> PersonalHits(ScanItem item, IReadOnlyList<string> wordsInBytes, IReadOnlyList<string> wordsInNames,
-        HomePathRule rule = HomePathRule.Anyone, IReadOnlyList<string>? login = null)
+        HomePathRule rule = HomePathRule.Anyone, IReadOnlyList<string>? login = null, IReadOnlyList<string>? explicitPaths = null)
     {
         var name = Encoding.UTF8.GetBytes(item.Name.ToLowerInvariant());
         foreach (var w in wordsInNames)
@@ -262,6 +262,27 @@ internal static class NoOtherAppScanner
         {
             if (IndexOfWord(item.Bytes, w, 1) >= 0) yield return $"{item.Where}: a user or machine name (UTF-8)";
             if (IndexOfWord(item.Bytes, w, 2) >= 0) yield return $"{item.Where}: a user or machine name (UTF-16LE)";
+        }
+        if (explicitPaths is { Count: > 0 })
+        {
+            foreach (var variant in explicitPaths.SelectMany(PathVariants).Distinct(StringComparer.Ordinal))
+            {
+                if (IndexOfPath(name, variant, 1) >= 0)
+                {
+                    yield return $"{item.Where}: a builder or checkout path in the file name";
+                    break;
+                }
+                if (IndexOfPath(item.Bytes, variant, 1) >= 0)
+                {
+                    yield return $"{item.Where}: a builder or checkout path (UTF-8)";
+                    break;
+                }
+                if (IndexOfPath(item.Bytes, variant, 2) >= 0)
+                {
+                    yield return $"{item.Where}: a builder or checkout path (UTF-16LE)";
+                    break;
+                }
+            }
         }
         foreach (var path in HomePaths(item.Bytes).Where(p => Counts(p, rule, login)).Select(p => p.Text).Distinct(StringComparer.OrdinalIgnoreCase))
             yield return $"{item.Where}: a home folder path ({path})";
@@ -276,12 +297,15 @@ internal static class NoOtherAppScanner
         if (KnownBuildAccounts.Contains(seg)) return false;
         if (login is not null && login.Any(l => seg == l || seg.StartsWith(l + " ", StringComparison.Ordinal))) return true;
         if (BuildFolders.Any(f => p.After.StartsWith(f, StringComparison.OrdinalIgnoreCase))) return true;
-        return rule == HomePathRule.BuildPaths && p.Windows;
+        if (rule == HomePathRule.BuildPaths) return p.Windows;
+        // EngineData: flag any Windows drive home path unless it sits inside an upstream community benchmark commandSnippet.
+        if (!p.Windows) return false;
+        return !p.Before.Contains("commandSnippet", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>One home folder path found: "users\&lt;segment&gt;", whether it has a drive letter (C:\Users\...), and
-    /// the start of the path after the segment (".cargo\registry\...").</summary>
-    internal sealed record HomePath(string Text, string Segment, bool Windows, string After);
+    /// <summary>One home folder path found: "users\&lt;segment&gt;", whether it has a drive letter (C:\Users\...),
+    /// the short prefix just before the match, and the start of the path after the segment (".cargo\registry\...").</summary>
+    internal sealed record HomePath(string Text, string Segment, bool Windows, string Before, string After);
 
     /// <summary>Home folder paths of a person in <paramref name="bytes"/>. Looks at every "users" or "home" (ASCII case
     /// ignored) as UTF-8 and as UTF-16LE at both byte phases, and reads a short window around it.</summary>
@@ -297,7 +321,7 @@ internal static class NoOtherAppScanner
                         var i = IndexOfFrom(bytes, key, stride, from);
                         if (i < 0) break;
                         from = i + stride;
-                        var window = Window(bytes, i, stride, before: 4, after: key.Length + 2 + 64 + 16);
+                        var window = Window(bytes, i, stride, before: 32, after: key.Length + 2 + 64 + 16);
                         foreach (Match m in HomePathPattern.Matches(window.Text))
                         {
                             if (m.Index > window.KeyAt || m.Index + m.Length <= window.KeyAt) continue;
@@ -305,8 +329,9 @@ internal static class NoOtherAppScanner
                             if (seg.Length == 0 || seg.All(c => c is '.' or ' ')) continue;
                             var lower = seg.ToLowerInvariant();
                             if (NotAPerson.Any(a => lower == a || lower.StartsWith(a + " ", StringComparison.Ordinal))) continue;
+                            var before = window.Text[..m.Index];
                             var after = window.Text[(m.Index + m.Length)..].TrimStart('\\', '/');
-                            yield return new HomePath($"{key}\\{seg}", seg, m.Groups["drive"].Success, after);
+                            yield return new HomePath($"{key}\\{seg}", seg, m.Groups["drive"].Success, before, after);
                         }
                     }
                 }
@@ -339,6 +364,66 @@ internal static class NoOtherAppScanner
         new[] { includeUser ? Environment.UserName : null, Environment.MachineName, Environment.UserDomainName }
             .Where(n => !string.IsNullOrWhiteSpace(n) && n.Length >= 3 && !string.Equals(n, "WORKGROUP", StringComparison.OrdinalIgnoreCase))
             .Select(n => n!.ToLowerInvariant()).Distinct().ToList();
+
+    /// <summary>Resolved builder profile and checkout paths to scan explicitly (catches non-standard profile roots
+    /// like <c>D:\Profiles\name</c> and checkout roots anywhere on disk).</summary>
+    internal static IReadOnlyList<string> BuilderAndCheckoutPaths(string? checkoutRoot = null)
+    {
+        string?[] candidates =
+        [
+            Environment.GetEnvironmentVariable("LLMFIT_WINDOWS_GATE7_PROFILE"),
+            Environment.GetEnvironmentVariable("USERPROFILE"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetEnvironmentVariable("LLMFIT_WINDOWS_GATE7_CHECKOUT"),
+            checkoutRoot,
+        ];
+        var list = new List<string>();
+        foreach (var raw in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string full;
+            try { full = Path.GetFullPath(raw.Trim()).TrimEnd('\\', '/'); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { continue; }
+            if (full.Length < 6) continue;
+            if (!list.Contains(full, StringComparer.OrdinalIgnoreCase)) list.Add(full);
+        }
+        return list;
+    }
+
+    /// <summary>The ASCII lowercase path spellings of <paramref name="path"/>: single backslash, JSON double backslash,
+    /// forward slash, and Git-Bash <c>/x/...</c> when drive-rooted.</summary>
+    internal static IEnumerable<string> PathVariants(string path)
+    {
+        var clean = path.Trim().TrimEnd('\\', '/');
+        if (clean.Length < 6) yield break;
+        var back = clean.Replace('/', '\\').ToLowerInvariant();
+        yield return back;
+        yield return back.Replace("\\", "\\\\", StringComparison.Ordinal);
+        var fwd = back.Replace('\\', '/');
+        yield return fwd;
+        if (fwd.Length >= 3 && fwd[1] == ':' && fwd[2] == '/' && fwd[0] is >= 'a' and <= 'z')
+            yield return "/" + fwd[0] + fwd[2..];
+    }
+
+    /// <summary>Finds an explicit path variant with a non-word boundary at the end (so <c>D:\Profiles\demo</c> does
+    /// not match <c>D:\Profiles\demo2</c>).</summary>
+    private static int IndexOfPath(byte[] hay, string variant, int stride)
+    {
+        for (var phase = 0; phase < stride; phase++)
+        {
+            var from = phase;
+            while (true)
+            {
+                var i = IndexOfFrom(hay, variant, stride, from);
+                if (i < 0) break;
+                var afterAt = i + variant.Length * stride;
+                var after = afterAt < hay.Length ? hay[afterAt] : (byte)' ';
+                if (!IsWordByte(after)) return i;
+                from = i + stride;
+            }
+        }
+        return -1;
+    }
 
     // ---- Byte search ----
 
