@@ -7,17 +7,27 @@ This file is the public API of `LlmFitWindows.Core` that pages use.
 ## Start here: EngineHost.Shared
 
 Pages reach llmfit only through `EngineHost.Shared`. They never create an `LlmFitRunner` or a
-`LongCommandRunner` themselves. One shared host means one quick-command runner (one call at a time per command
-kind, at most two llmfit processes app-wide) and one long-command runner (one download, run, bench or update in
-the whole app).
+`LongCommandRunner` themselves. Every llmfit process the app starts goes through the one host:
+
+- quick commands: one at a time per command kind, at most two at once;
+- long tasks (download, run, bench, update, and hf-search, which needs the network like a download): one at a
+  time in the whole app. `Client.HfSearchAsync` is refused with `Status = StartFailed`, `ErrorKind = "busy"` while
+  another long task runs, and `Long.TryStart` is refused while an hf-search runs;
+- the version gate: `--version` runs once per engine file (path, size, write time) before that engine's first
+  use, and again when the file changes. No command starts on an engine that is missing, broken or too old; the
+  call returns the gate's message instead (`ErrorKind` `engine-too-old` or `engine-broken`, `Status`
+  `StartFailed`; `EngineMissing` for a missing file). A broken answer is checked again on the next call.
+
+So at most four llmfit processes run at once: two quick, one long task, one version check. After `Dispose` the
+host starts nothing: calls return Cancelled and `CheckEngineAsync` returns Broken, both with "The app is closing."
 
 | Member | What it is |
 | --- | --- |
 | `EngineHost.Shared.Client` | `LlmFitClient`: one typed method per quick command (see the table below). |
-| `EngineHost.Shared.Long` | `LongCommandRunner`: download, run, bench, update. `IsRunning` tells the shell to ask before closing. |
+| `EngineHost.Shared.Long` | `LongCommandRunner`: download, run, bench, update. `BusyKind` / `IsBusy` (and the `BusyChanged` event) tell the shell to ask before closing: they include an hf-search holding the slot, which `IsRunning` and `Current` do not. |
 | `EngineHost.Shared.UseDefaults(provider)` | The app shell calls this once at startup. The provider is read on every call. |
 | `EngineHost.Shared.Defaults` | The settings the next call will get. |
-| `EngineHost.Shared.CheckEngineAsync(ct)` | `EngineProbe.CheckAsync` for the engine the host uses. |
+| `EngineHost.Shared.CheckEngineAsync(ct)` | The version gate's result for the engine the host uses (the shell calls it at startup, so the first long task never waits for the check). |
 | `EngineHost.Shared.Dispose()` | The app shell calls this once on close: cancels calls, kills every llmfit the host started. |
 
 ```csharp
@@ -39,8 +49,9 @@ var fit = await EngineHost.Shared.Client.FitAsync(new FitOptions { Limit = 50 },
 // Plan's what-if: per call only. Other pages' calls never see these flags.
 var plan = await EngineHost.Shared.Client.PlanAsync(opts, new GlobalOptions { Ram = "64G", Profile = "rtx-4090" }, ct);
 
-// Long commands:
-if (EngineHost.Shared.Long.TryStart(LlmFitCommands.Update(), e => dispatcher.TryEnqueue(() => Show(e)), out var cmd, out var why)) ...
+// Long commands (TryStartAsync waits for a version check still running; TryStart never blocks more than 100 ms):
+var start = await EngineHost.Shared.Long.TryStartAsync(LlmFitCommands.Update(), e => dispatcher.TryEnqueue(() => Show(e)), ct);
+if (start.Started) await start.Command!.Completion; else ShowError(start.Reason);
 ```
 
 What the user's settings add to every call (`EngineDefaults`, applied by both runners just before llmfit starts):
@@ -71,11 +82,14 @@ Tests and tools build their own `new EngineHost(exePath, defaults)`; the app use
 ## Finding the engine and the version gate
 
 - `EngineLocator.Resolve()` gives the engine path: the environment variable `LLMFIT_WINDOWS_ENGINE` when set,
-  else `<app folder>\engine\llmfit.exe`.
+  else `<app folder>\engine\llmfit.exe`. It never throws: an override that is not a usable path comes back as
+  written and the engine shows as Missing.
 - `EngineProbe.CheckAsync(path?)` runs `llmfit --no-dashboard --version` and returns an `EngineStatus`:
   `Ready`, `Missing`, `Broken` (would not start, crashed, hung, or printed no version) or `TooOld` (older than
-  `ProductInfo.MinimumEngineVersion`, compared numerically; a suffix such as `-dev` is ignored). It never throws.
-  `Message` is the sentence to show; `VersionText` is exactly what llmfit printed (for About).
+  `ProductInfo.MinimumEngineVersion`, compared numerically; a suffix such as `-dev` is ignored). It never throws
+  (except for the caller's own cancel). The version must be a whole line `llmfit X.Y.Z[suffix]` with ASCII digits;
+  any other text (a helper's "diagnostic 9.9.9", other digit scripts) is Broken. `Message` is the sentence to show;
+  `VersionText` is exactly what llmfit printed (for About). Pages use `EngineHost.Shared.CheckEngineAsync`.
 
 ```csharp
 var status = await EngineProbe.CheckAsync();
@@ -130,15 +144,25 @@ state, an app state a page may show beside it and before download and update.
   `--llama-cpp-path` only when the user set a folder, so llmfit behaves exactly as on the command line
   (`--llama-cpp-path`, then `LLAMA_CPP_PATH`, then PATH). A bundled llama.cpp later changes only this method.
 - One call at a time per command kind: a second `fit` waits for the first. The caller's token cancels its own
-  call, waiting or running. Pages that want "latest wins" cancel their previous token. At most two llmfit
-  processes run at once overall.
+  call, waiting, running or while its output is still being parsed. Pages that want "latest wins" cancel their
+  previous token. At most two quick llmfit processes run at once.
+- Containment: llmfit is created suspended, put in a kill-on-close Job Object, and only then let run, so nothing
+  it starts (llama-server) can be outside the job. If the job cannot be set up, llmfit is ended before it ran and
+  the call fails with `StartFailed`. Only llmfit's own three pipe handles are inherited. When llmfit ends, anything
+  left in its job is ended too; when the app exits, Windows closes the job and ends everything in it.
 - Timeout (default 120 s; hf-search 90 s; override with `invocation with { Timeout = ... }`) and cancel kill the
-  whole process tree (a kill-on-close Job Object, then `Process.Kill(entireProcessTree)`).
+  whole process tree (the job, then `Process.Kill(entireProcessTree)`).
 - `LlmFitResult<T>.Status`, decided in this order: `Cancelled`, `Timeout`, `Failed` (non-zero exit), `BadOutput`
   (exit 0 but unreadable output), `Ok`. Also `EngineMissing` and `StartFailed` before a process runs.
   `Message` is a plain sentence that includes llmfit's own error text. `ErrorKind` and `EngineError` carry
-  llmfit's `{"error":{"kind","message"}}` document when it prints one (for example `model_not_found`). `Stderr`
-  keeps llmfit's warnings even on success. Nothing throws for llmfit's failures.
+  llmfit's `{"error":{"kind","message"}}` document when it prints one (for example `model_not_found`; text after
+  the document is ignored). With no error document and no stderr, `EngineError` is the start of stdout (escape
+  codes removed), so llmfit's only diagnostic is never lost. `Stderr` keeps llmfit's warnings even on success.
+  Nothing throws for llmfit's failures.
+- Unreadable output: `Message` is plain (`LlmFitMessages.BadJson`, "llmfit's output could not be read: bad JSON.
+  ..."), never the JSON serializer's text. That text (path, line and byte positions, type names) is in
+  `LlmFitResult.Detail` / `LongCommandOutcome.Detail` and is raised on `EngineDiagnostics.Detail`, which the app
+  subscribes to once and writes to its log.
 
 ## Wire types and parsing
 
@@ -160,16 +184,20 @@ state, an app state a page may show beside it and before download and update.
 - `list` and `search` print a bare array of catalogue entries (`CatalogModel`), read one entry at a time.
   The full `fit` (about 33 MB) and `list` (about 19 MB) outputs parse in under a second from a pipe; tests check
   time and memory.
+- A null entry inside any list (`{"models":[null]}`, `{"system":{"gpus":[null]}}`) is bad output: pages can treat
+  list entries as rows that are always there. Empty lists and missing keys are fine.
+- hf-search's text is read strictly: every row must be a whole `owner/name` id with its type, and the table must
+  end with llmfit's "To download:" footer. Output cut off part way is BadOutput, never a partial repository id.
 - `LlmFitParsers` holds a parser per document (`OutputParser<T>`), usable on a stream, a file
   (`ParseFileAsync`) or bytes (`ParseBytes`, for UI-walk state files).
 
 ## Long commands
 
-`download`, `run`, `bench` and `update` go through `LongCommandRunner`. The app holds one runner, so only one
-long command runs at a time app-wide.
+`download`, `run`, `bench` and `update` go through `LongCommandRunner`. The app holds one runner
+(`EngineHost.Shared.Long`), so only one long task (these four, or an hf-search) runs at a time app-wide.
 
 ```csharp
-var longRunner = new LongCommandRunner();         // one for the whole app
+var longRunner = EngineHost.Shared.Long;          // one for the whole app
 if (longRunner.TryStart(LlmFitCommands.Download(new DownloadOptions { Model = repo }),
         e => dispatcher.TryEnqueue(() => Show(e)), out var cmd, out var why))
 {
@@ -180,16 +208,31 @@ else ShowError(why);                               // another long task runs, en
 // On window close: if (longRunner.IsRunning) ask the user; then longRunner.Dispose() cancels it.
 ```
 
-- Events arrive on a background thread, in order: `OutputLineEvent` for every line (escape codes removed,
-  otherwise as printed; `\r` redraws become separate lines), `ProgressEvent` for download percent lines,
-  `RunStartedEvent` when llmfit says where the model runs, and last, once, `EndedEvent` with the outcome.
+- Events arrive on one background thread of their own, in order: `OutputLineEvent` for every line (escape codes
+  removed, otherwise as printed; `\r` redraws become separate lines), `ProgressEvent` for download percent lines,
+  `RunStartedEvent` when llmfit says where the model runs, and last, once, `EndedEvent` with the outcome. The pipe
+  readers only queue events, so a slow or blocking subscriber (even one waiting for `Completion`) never stops
+  llmfit's output being read. `Completion` is resolved before the end event is delivered and never waits for a
+  subscriber. Nothing is delivered after the end event. If a subscriber falls more than 10 000 events behind, the
+  oldest queued lines are dropped from the event stream (they stay in `StdoutLines`); the end event is never dropped.
 - `LongCommandOutcome`: `State`, `ExitCode`, `Message` (with llmfit's own error text), `EngineError`,
   `StdoutLines`, `StderrLines`, and per command: `Bench` (the `bench --json` document), `SavedTo` (download),
   `Run` (run).
 - The state is decided in this order: Cancelled (the user's Cancel or Stop, or the app closing), Failed on a
-  timeout (only when the invocation sets one; long commands have none by default), Failed on a non-zero exit,
-  Failed when bench's JSON cannot be read, else Done.
-- `LongCommandRunner.IsRunning`, `Current` and `RunningChanged` let the shell ask before closing.
+  timeout (only when the invocation sets one; long commands have none by default), Failed when llmfit's output
+  did not close within 10 s after it ended (the output may be incomplete), Failed on a non-zero exit, Failed when
+  bench's JSON cannot be read, else Done.
+- `bench --json` is read from its own full copy of stdout (up to 64 MB), not from the 5 000-line display
+  history, so a long document is read whole.
+- Starting: `TryStartAsync(invocation, onEvent, ct)` returns a `LongStart` (`Started`, `Command`, `Reason`) and
+  waits, without blocking, for the engine's version check when it has not finished. `TryStart(...)` keeps its
+  synchronous signature for existing callers and is safe on the UI thread: if the check is still running it waits
+  at most `LongCommandRunner.GateWaitOnStart` (100 ms) and refuses with `CheckingEngineMessage` ("Checking the
+  llmfit engine. Try again in a moment."); the check goes on, so the next try works. Pages should use
+  `TryStartAsync`.
+- `BusyKind` (the kind holding the one-long-task slot: the running command, or `HfSearch` while a search holds it),
+  `IsBusy` and `BusyChanged` are what the shell's close check reads. `IsRunning`, `Current` and `RunningChanged`
+  cover `LongCommand`s only.
 
 What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always and ignored where noted):
 
@@ -199,7 +242,7 @@ What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always 
 | `run` | Text. `Starting llama-server on port N with PATH...` (:3149) or `Running PATH with llama-cli...` (:3185). Then llama.cpp's own output, because llmfit starts it with `status()` (:3165, :3197) and waits. | llama.cpp's output; `llama-cli not found in PATH.` and similar when missing. | Runs until llama.cpp exits; llmfit returns its exit code. Killing llmfit alone does not stop llama.cpp, so Stop kills the whole tree (Job Object). llmfit prints no URL; the port is in its start line. |
 | `bench --json` | One pretty JSON document at the end: `{"result":...}` (:3664), `{"results":[...]}` with `--all` (:3622), `{"quality_results":...}` with `--quality` (:4064, :4074), or the tool-probe object. No progress lines with `--json`. | `Results saved locally ...` hint on success (:3693); `Error: ...` on failure. Progress (`Warming up...`, `\r  Run i/N...`, :3648, :3650) only without `--json`. | Exit 0 with the document; exit 1 with empty stdout. |
 | `update` | Text. Banner (:3056), one line per step from the update callback (:3060), then the summary. `--json` is ignored. | `Update failed: ...` (:3078). | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
-| `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs as a quick command through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout). |
+| `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout) and holds the one-long-task slot while it runs. |
 
 `run` without `--server` starts llama-cli's interactive chat. The app closes llmfit's stdin and has no console, so
 the chat has no input (not tried on this laptop); pages should offer `run --server`, where the model runs until
@@ -214,9 +257,13 @@ Stop.
 - `Tests\Fixtures\modelled\`: outputs written from llmfit's Rust source for commands that must not run on the
   development laptop (`SOURCES.md` gives the file and line for each).
 - `FakeLlmFit`: a test double that plays scenarios (`FAKE_LLMFIT_SCENARIO`) or replays both fixture sets by
-  argument match or by case name (`FAKE_LLMFIT_CASE=download/success`).
-- Live-engine tests run the contract against the built engine and the official v1.1.22 binary when present,
-  through a guard that allows only commands that are safe on the development laptop.
+  argument match or by case name (`FAKE_LLMFIT_CASE=download/success`). It answers `--version` (the version gate)
+  with `FAKE_LLMFIT_VERSION` in both modes, unless a scenario sets `"answers_version": true`.
+- Live-engine tests run the contract against the built engine and the official v1.1.22 binary, one fact per
+  engine, through a guard that allows only commands that are safe on the development laptop. A missing engine
+  shows its facts as skipped with the reason and path. A release run sets `LLMFIT_WINDOWS_RELEASE=1`: nothing is
+  skipped, a missing engine fails, and the official engine must match the published v1.1.22 binary's SHA-256.
+  The full-size capture tests skip the same way when the capture is not on the machine.
 - llmfit's own schemas (`llmfit-core\data\schema.json` for catalogue entries, `llmfit-core\data\hardware\schema.json`
   for profiles) validate the `list`, `search` and `hardware show` fixtures.
 
@@ -240,6 +287,7 @@ parameterless constructor. `Tests\Features\FeatureInventoryGateTests` reads the 
   row whose page is not an `AppPage` name, a left-out row whose page is not `-`, an empty reason);
 - a page has two feature sets, or an id is declared twice;
 - a page declares an id that is not an app row, or is an app row of another page;
-- an app row is not declared by its page. While page lanes are still adding feature sets, this check covers only
-  pages that have a set; rows of pages without one are listed in the test output. It becomes strict for every page
-  once every page with app rows has a set, or when `LLMFIT_WINDOWS_GATE6=strict` is set (the final gate run).
+- an app row is not declared by its page, including a page that has no feature set at all. This is the default.
+  A development run may set `LLMFIT_WINDOWS_GATE6=lenient`: the strict test then shows as skipped with the
+  reason and a lenient test lists the undeclared rows instead. The gate proves that declarations match the
+  table, not that a page implements them; the page tests and the UI walk check that.
