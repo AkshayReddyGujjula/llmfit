@@ -77,6 +77,24 @@ public sealed record AppSettings
     public static AppSettings Default { get; } = new();
 
     /// <summary>
+    /// The settings after a save from the LM Studio API key box. A typed key replaces the saved one. A blank box
+    /// clears a key this PC can read. A blank box never clears a saved key that this PC or Windows user cannot read
+    /// (one saved on another PC of a portable copy): it stays encrypted in settings.json, so it still works on the PC
+    /// that saved it, until the user types a new key or uses Clear.
+    /// </summary>
+    public AppSettings WithLmStudioKeyFromBox(string? typed)
+    {
+        var key = string.IsNullOrWhiteSpace(typed) ? null : typed.Trim();
+        if (key is null && LmStudioApiKeyUnreadable) return this;
+        return this with
+        {
+            LmStudioApiKey = key,
+            LmStudioApiKeyProtected = key is null ? null : LmStudioApiKeyProtected,
+            LmStudioApiKeyUnreadable = false,
+        };
+    }
+
+    /// <summary>
     /// Converts the saved llmfit options into <see cref="EngineDefaults"/> for <see cref="EngineHost"/>.
     /// Blank or null fields are omitted so llmfit inherits the process environment and uses its own defaults;
     /// non-empty values are passed to every child llmfit process.

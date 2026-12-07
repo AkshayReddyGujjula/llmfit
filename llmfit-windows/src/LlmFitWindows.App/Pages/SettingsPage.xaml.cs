@@ -373,13 +373,11 @@ public sealed partial class SettingsPage : AppPageBase
         }
 
         var apiKey = string.IsNullOrWhiteSpace(LmStudioApiKeyBox.Password) ? null : LmStudioApiKeyBox.Password.Trim();
-        App.Settings.Update(s => s with
+        // A blank box keeps a saved key this PC cannot read (from another PC); Clear removes it.
+        App.Settings.Update(s => s.WithLmStudioKeyFromBox(apiKey) with
         {
             OllamaHost = ollama.NormalizedValue,
             LmStudioHost = lmHost.NormalizedValue,
-            LmStudioApiKey = apiKey,
-            LmStudioApiKeyProtected = apiKey is null ? null : s.LmStudioApiKeyProtected,
-            LmStudioApiKeyUnreadable = false,
             DockerModelRunnerHost = docker.NormalizedValue,
             VllmHost = vllmHost.NormalizedValue,
             VllmPort = vllmPort.NormalizedValue,

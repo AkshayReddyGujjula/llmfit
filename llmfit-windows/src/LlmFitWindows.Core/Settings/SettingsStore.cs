@@ -232,6 +232,16 @@ public sealed class JsonSettingsStore : ISettingsStore
             return proposed;
         }
 
+        // A saved key this PC cannot read is cleared only on purpose (its encrypted value set to null). Any other
+        // change with a blank key keeps it, so a save on one PC never erases the key another PC still uses.
+        if (nextKey is null
+            && previous.LmStudioApiKeyUnreadable
+            && !string.IsNullOrWhiteSpace(previous.LmStudioApiKeyProtected)
+            && string.Equals(proposed.LmStudioApiKeyProtected, previous.LmStudioApiKeyProtected, StringComparison.Ordinal))
+        {
+            return proposed with { LmStudioApiKey = null, LmStudioApiKeyUnreadable = true };
+        }
+
         if (nextKey is null)
         {
             return proposed with
