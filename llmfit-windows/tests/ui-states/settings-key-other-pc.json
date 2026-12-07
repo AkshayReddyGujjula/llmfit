@@ -1,0 +1,27 @@
+{
+  "name": "settings-key-other-pc",
+  "page": "Settings",
+  "parameter": null,
+  "description": "A saved LM Studio key from another PC cannot be read here; the page says so and keeps it after a provider save.",
+  "data": {
+    "theme": "System",
+    "storageKind": "Portable",
+    "storagePath": "D:\\Tools\\LlmFitWindows",
+    "noticeMessage": "Saved provider settings. Applied to every llmfit call from now on.",
+    "options": {
+      "llamaCppPath": "C:\\Tools\\llama-cpp",
+      "llamaServerHost": "http://127.0.0.1:8080",
+      "llamaServerPort": "8080",
+      "customModelsPath": "C:\\Data\\llmfit\\custom_models.json",
+      "ollamaHost": "http://localhost:11434",
+      "lmStudioHost": "http://127.0.0.1:1234",
+      "dockerModelRunnerHost": "http://localhost:12434",
+      "vllmHost": "http://localhost:8000",
+      "vllmPort": "8000",
+      "mlxLmHost": "http://localhost:8080",
+      "ramaLamaHost": "http://localhost:8080",
+      "ferrumHost": "http://localhost:8000"
+    },
+    "lmStudioApiKeyUnreadable": true
+  }
+}

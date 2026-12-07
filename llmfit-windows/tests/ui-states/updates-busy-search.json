@@ -1,0 +1,14 @@
+{
+  "name": "updates-busy-search",
+  "page": "Updates",
+  "parameter": null,
+  "description": "A Hugging Face search on Get models holds the long-task slot, so Update and Clear cache are not offered.",
+  "data": {
+    "state": "busy",
+    "engineVersion": "llmfit 1.1.22",
+    "manifestVersion": "1.1.22",
+    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago",
+    "busyKind": "hf-search"
+  }
+}
