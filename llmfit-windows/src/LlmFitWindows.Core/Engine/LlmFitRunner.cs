@@ -180,7 +180,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
                 }
             }
 
-            (bool Ok, T? Value, string? Error) parsed;
+            (bool Ok, T? Value, string? Error, string? Detail) parsed;
             string stderr;
             try
             {
@@ -216,8 +216,9 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
             }
             if (!parsed.Ok)
             {
+                if (parsed.Detail is not null) EngineDiagnostics.Report($"{invocation.Kind} output", parsed.Detail);
                 return Done<T>(LlmFitStatus.BadOutput, args, sw, LlmFitMessages.BadOutput(parsed.Error ?? "unknown error"),
-                    exit, stderr);
+                    exit, stderr) with { Detail = parsed.Detail };
             }
             return new LlmFitResult<T>
             {
@@ -238,35 +239,37 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
 
     /// <summary>Parses, then reads the rest of the pipe to its end whatever happened, so llmfit never blocks on a
     /// full pipe.</summary>
-    private static async Task<(bool Ok, T? Value, string? Error)> ParseAndDrainAsync<T>(Stream stdout, OutputParser<T> parse,
-        CancellationToken ct)
+    /// <summary>The message part says what is wrong in plain words; the serializer's own text (paths, line and byte
+    /// positions, type names) goes only in Detail, which the app logs.</summary>
+    private static async Task<(bool Ok, T? Value, string? Error, string? Detail)> ParseAndDrainAsync<T>(Stream stdout,
+        OutputParser<T> parse, CancellationToken ct)
     {
-        (bool, T?, string?) result;
+        (bool, T?, string?, string?) result;
         try
         {
             var value = await parse(stdout, ct).ConfigureAwait(false);
-            result = (true, value, null);
+            result = (true, value, null, null);
         }
         catch (OperationCanceledException)
         {
-            result = (false, default, "cancelled");
+            result = (false, default, "cancelled", null);
         }
         catch (JsonException ex)
         {
-            result = (false, default, "bad JSON: " + ex.Message.Split('\n')[0]);
+            result = (false, default, LlmFitMessages.BadJsonPart, EngineDiagnostics.Describe(ex));
         }
         catch (LlmFitFormatException ex)
         {
-            result = (false, default, ex.Message);
+            result = (false, default, ex.Message, null);
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException or DecoderFallbackException
                                        or FormatException or ArgumentException)
         {
-            result = (false, default, ex.Message);
+            result = (false, default, LlmFitMessages.BadShapePart, EngineDiagnostics.Describe(ex));
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
-            result = (false, default, "the output pipe closed: " + ex.Message);
+            result = (false, default, "the output pipe closed", EngineDiagnostics.Describe(ex));
         }
         try { await stdout.CopyToAsync(Stream.Null).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* the pipe closed */ }

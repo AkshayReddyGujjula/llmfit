@@ -57,5 +57,9 @@ public sealed record LlmFitResult<T>
 
     public TimeSpan Elapsed { get; init; }
 
+    /// <summary>Technical detail for the log when llmfit's output could not be read (the serializer's own text, with
+    /// its path and line and byte positions). Never shown to the user; <see cref="Message"/> is the plain sentence.</summary>
+    public string? Detail { get; init; }
+
     public bool IsOk => Status == LlmFitStatus.Ok;
 }

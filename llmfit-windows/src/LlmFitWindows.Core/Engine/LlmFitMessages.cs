@@ -31,6 +31,15 @@ public static class LlmFitMessages
 
     public static string BadOutput(string detail) => $"llmfit's output could not be read: {detail}";
 
+    /// <summary>The plain part for output that is not valid JSON (the serializer's own text goes to the log only).</summary>
+    public const string BadJsonPart = "bad JSON. llmfit may have stopped part way or printed something unexpected.";
+
+    /// <summary>The plain part for JSON that is not in the shape the app reads.</summary>
+    public const string BadShapePart = "it is not in the shape the app reads.";
+
+    /// <summary>The whole message for output that is not valid JSON.</summary>
+    public static string BadJson => BadOutput(BadJsonPart);
+
     /// <summary>The first meaningful lines of a block of text, joined into one line, or null if it is blank.
     /// clap's "Usage:" and "For more information" lines are dropped.</summary>
     public static string? FirstLines(string? text, int maxLines = 3, int maxChars = 600)
