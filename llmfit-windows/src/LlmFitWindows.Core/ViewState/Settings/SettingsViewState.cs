@@ -6,6 +6,8 @@ namespace LlmFitWindows.Core.ViewState.Settings;
 /// <summary>Immutable view state for the Settings page.</summary>
 public sealed record SettingsViewState
 {
+    public const string UnreadableLmStudioKeyMessage = "The saved key can't be read on this PC. Type it again.";
+
     public required ThemeChoice Theme { get; init; }
     public required EngineOptions Options { get; init; }
     public required DataFolderKind StorageKind { get; init; }
@@ -14,8 +16,12 @@ public sealed record SettingsViewState
     /// <summary>Short note shown when the app folder is read-only and settings fell back to %LOCALAPPDATA%.</summary>
     public string? StorageFallbackNote { get; init; }
 
-    /// <summary>Warning shown when settings.json or engine-settings.json could not be read or written.</summary>
+    /// <summary>Warning shown when settings.json could not be read or written.</summary>
     public string? StorageProblem { get; init; }
+
+    /// <summary>Short note shown under the LM Studio API key box when the DPAPI-protected key cannot be decrypted
+    /// on this PC or Windows user account.</summary>
+    public string? LmStudioApiKeyNote { get; init; }
 
     /// <summary>Confirmation or status message shown at the top of the page.</summary>
     public string? NoticeMessage { get; init; }
@@ -31,6 +37,18 @@ public sealed record SettingsViewState
 
     public string? InheritedFor(string envName) =>
         InheritedEnvironment.TryGetValue(envName, out var val) ? val : null;
+
+    /// <summary>Formats the inherited Windows environment note for <paramref name="envName"/>, or null when not
+    /// inherited or overridden by <paramref name="configuredValue"/>. Never prints a secret token value.</summary>
+    public string? InheritedNoteFor(string envName, string? configuredValue, bool isSecret = false)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredValue)) return null;
+        var inherited = InheritedFor(envName);
+        if (string.IsNullOrWhiteSpace(inherited)) return null;
+        return isSecret
+            ? $"Inherited from {envName} (set in Windows environment)"
+            : $"Inherited from {envName}: {inherited}";
+    }
 }
 
 /// <summary>Builds <see cref="SettingsViewState"/> from live stores or UI walk JSON files.</summary>
@@ -55,6 +73,9 @@ public static class SettingsViewStateBuilder
             StoragePath = dataFolder.Path,
             StorageFallbackNote = fallbackNote,
             StorageProblem = string.IsNullOrWhiteSpace(appSettings.Problem) ? null : appSettings.Problem,
+            LmStudioApiKeyNote = appSettings.Current.LmStudioApiKeyUnreadable
+                ? SettingsViewState.UnreadableLmStudioKeyMessage
+                : null,
             NoticeMessage = notice,
             FieldErrors = fieldErrors ?? new Dictionary<string, string>(),
             InheritedEnvironment = inheritedEnv ?? new Dictionary<string, string>(),
@@ -140,6 +161,11 @@ public static class SettingsViewStateBuilder
             }
         }
 
+        var keyUnreadable = root.TryGetProperty("lmStudioApiKeyUnreadable", out var ku)
+            && ku.ValueKind == JsonValueKind.True;
+        var keyNote = GetString(root, "lmStudioApiKeyNote")
+            ?? (keyUnreadable ? SettingsViewState.UnreadableLmStudioKeyMessage : null);
+
         return new SettingsViewState
         {
             Theme = theme,
@@ -148,6 +174,7 @@ public static class SettingsViewStateBuilder
             StoragePath = storagePath,
             StorageFallbackNote = fallbackNote,
             StorageProblem = GetString(root, "storageProblem"),
+            LmStudioApiKeyNote = keyNote,
             NoticeMessage = GetString(root, "noticeMessage"),
             FieldErrors = errors,
             InheritedEnvironment = inherited,

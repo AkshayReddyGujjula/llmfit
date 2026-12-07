@@ -81,6 +81,8 @@ public sealed record EngineOptions
         OllamaHost = OllamaHost,
         LmStudioHost = LmStudioHost,
         LmStudioApiKey = LmStudioApiKey,
+        LmStudioApiKeyProtected = null,
+        LmStudioApiKeyUnreadable = false,
         DockerModelRunnerHost = DockerModelRunnerHost,
         VllmHost = VllmHost,
         VllmPort = VllmPort,

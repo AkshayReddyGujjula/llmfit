@@ -33,6 +33,9 @@
             <Style x:Key="SettingsErrorStyle" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource CriticalTextBrush}" />
             </Style>
+            <Style x:Key="SettingsNoteStyle" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource CautionTextBrush}" />
+            </Style>
             <Style x:Key="SettingsDividerStyle" TargetType="Border">
                 <Setter Property="Height" Value="1" />
                 <Setter Property="Background" Value="{ThemeResource DividerBrush}" />
@@ -226,6 +229,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="llama-server host (LLAMA_SERVER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LlamaServerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="LlamaServerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="LlamaServerHostBox" PlaceholderText="For example http://127.0.0.1:8080"
@@ -253,6 +257,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="llama-server port (LLAMA_SERVER_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LlamaServerPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="LlamaServerPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                             <TextBox x:Name="LlamaServerPortBox" PlaceholderText="8080" Width="180" HorizontalAlignment="Left"
@@ -291,6 +296,7 @@
                     <StackPanel Grid.Column="1" Spacing="2">
                         <TextBlock Text="Custom models file (LLMFIT_CUSTOM_MODELS)" Style="{StaticResource SettingsHeaderStyle}" />
                         <TextBlock x:Name="CustomModelsHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        <TextBlock x:Name="CustomModelsInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                         <TextBox x:Name="CustomModelsPathBox"
@@ -331,6 +337,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="Ollama host (OLLAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="OllamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="OllamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="OllamaHostBox" PlaceholderText="http://localhost:11434"
@@ -358,6 +365,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="LM Studio host (LMSTUDIO_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LmStudioHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="LmStudioHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="LmStudioHostBox" PlaceholderText="http://127.0.0.1:1234"
@@ -385,12 +393,15 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="LM Studio API key (LMSTUDIO_API_KEY)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LmStudioApiKeyHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="LmStudioApiKeyInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <PasswordBox x:Name="LmStudioApiKeyBox" PlaceholderText="Leave blank if not required"
                                          PasswordRevealMode="Peek"
                                          AutomationProperties.Name="LM Studio API key"
                                          AutomationProperties.AutomationId="Settings_LmStudioApiKey" />
+                            <TextBlock x:Name="LmStudioApiKeyNoteText" Style="{StaticResource SettingsNoteStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LmStudioApiKeyNote" />
                         </StackPanel>
                     </Grid>
 
@@ -411,6 +422,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="Docker Model Runner host (DOCKER_MODEL_RUNNER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="DockerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="DockerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="DockerHostBox" PlaceholderText="http://localhost:12434"
@@ -438,6 +450,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="vLLM host (VLLM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="VllmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="VllmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="VllmHostBox" PlaceholderText="http://localhost:8000"
@@ -465,6 +478,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="vLLM port (VLLM_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="VllmPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="VllmPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="VllmPortBox" PlaceholderText="8000" Width="180" HorizontalAlignment="Left"
@@ -492,6 +506,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="MLX server host (MLX_LM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="MlxLmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="MlxLmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="MlxLmHostBox" PlaceholderText="http://localhost:8080"
@@ -519,6 +534,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="RamaLama host (RAMALAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="RamaLamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="RamaLamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
                             <TextBox x:Name="RamaLamaHostBox" PlaceholderText="http://localhost:8080"
@@ -546,6 +562,7 @@
                         <StackPanel Grid.Column="1" Spacing="2">
                             <TextBlock Text="Ferrum host (FERRUM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="FerrumHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="FerrumHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
                             <TextBox x:Name="FerrumHostBox" PlaceholderText="http://localhost:8000"

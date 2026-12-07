@@ -110,6 +110,10 @@ public sealed partial class AboutPage : AppPageBase
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ErrorReporter.Report(ex, "About: load");
+            if (_loaded)
+            {
+                ApplyState(AboutViewStateBuilder.LoadFailed(appVersion, $"Could not load About details ({ex.Message})."));
+            }
             IsReady = true;
         }
     }

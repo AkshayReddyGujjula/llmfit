@@ -23,6 +23,7 @@ public sealed partial class SettingsPage : AppPageBase
         ThemeChoice.System,
     ];
 
+    private EngineOptions? _lastAppliedSaved;
     private bool _filling;
 
     public SettingsPage()
@@ -56,12 +57,12 @@ public sealed partial class SettingsPage : AppPageBase
         {
             if (IsToolRun)
             {
-                ApplyViewState(SettingsViewStateBuilder.FromStateData(StateData));
+                ApplyViewState(SettingsViewStateBuilder.FromStateData(StateData), preserveDirtyInputs: false);
                 return;
             }
 
             App.Settings.Changed += OnAppSettingsChanged;
-            RefreshFromStore();
+            RefreshFromStore(preserveDirtyInputs: false);
         }
         finally
         {
@@ -78,9 +79,12 @@ public sealed partial class SettingsPage : AppPageBase
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings s) =>
-        DispatcherQueue.TryEnqueue(() => RefreshFromStore());
+        DispatcherQueue.TryEnqueue(() => RefreshFromStore(preserveDirtyInputs: true));
 
-    private void RefreshFromStore(IReadOnlyDictionary<string, string>? fieldErrors = null, string? notice = null)
+    private void RefreshFromStore(
+        bool preserveDirtyInputs,
+        IReadOnlyDictionary<string, string>? fieldErrors = null,
+        string? notice = null)
     {
         var state = SettingsViewStateBuilder.FromStores(
             App.Data,
@@ -88,56 +92,90 @@ public sealed partial class SettingsPage : AppPageBase
             EngineSettingsRuntime.ReadInheritedEnvironment(),
             fieldErrors,
             notice);
-        ApplyViewState(state);
+        ApplyViewState(state, preserveDirtyInputs);
     }
 
-    private void ApplyViewState(SettingsViewState state)
+    private EngineOptions ReadCurrentBoxValues() => new()
+    {
+        LlamaCppPath = LlamaCppPathBox.Text,
+        LlamaServerHost = LlamaServerHostBox.Text,
+        LlamaServerPort = LlamaServerPortBox.Text,
+        CustomModelsPath = CustomModelsPathBox.Text,
+        OllamaHost = OllamaHostBox.Text,
+        LmStudioHost = LmStudioHostBox.Text,
+        LmStudioApiKey = LmStudioApiKeyBox.Password,
+        DockerModelRunnerHost = DockerHostBox.Text,
+        VllmHost = VllmHostBox.Text,
+        VllmPort = VllmPortBox.Text,
+        MlxLmHost = MlxLmHostBox.Text,
+        RamaLamaHost = RamaLamaHostBox.Text,
+        FerrumHost = FerrumHostBox.Text,
+    };
+
+    private void ApplyViewState(SettingsViewState state, bool preserveDirtyInputs)
     {
         _filling = true;
         try
         {
             AppearanceChoice.SelectedIndex = Array.IndexOf(ThemeOrder, state.Theme);
 
-            var o = state.Options;
-            LlamaCppPathBox.Text = o.LlamaCppPath ?? "";
-            LlamaServerHostBox.Text = o.LlamaServerHost ?? "";
-            LlamaServerPortBox.Text = o.LlamaServerPort ?? "";
-            CustomModelsPathBox.Text = o.CustomModelsPath ?? "";
-            OllamaHostBox.Text = o.OllamaHost ?? "";
-            LmStudioHostBox.Text = o.LmStudioHost ?? "";
-            LmStudioApiKeyBox.Password = o.LmStudioApiKey ?? "";
-            DockerHostBox.Text = o.DockerModelRunnerHost ?? "";
-            VllmHostBox.Text = o.VllmHost ?? "";
-            VllmPortBox.Text = o.VllmPort ?? "";
-            MlxLmHostBox.Text = o.MlxLmHost ?? "";
-            RamaLamaHostBox.Text = o.RamaLamaHost ?? "";
-            FerrumHostBox.Text = o.FerrumHost ?? "";
+            var saved = state.Options;
+            var display = preserveDirtyInputs && _lastAppliedSaved is { } prev
+                ? SettingsDirtyMerge.MergeAll(ReadCurrentBoxValues(), prev, saved)
+                : saved;
+            _lastAppliedSaved = saved;
 
-            var inheritedLlama = state.InheritedFor(EngineOptionMetadata.EnvLlamaCppPath);
-            if (string.IsNullOrWhiteSpace(o.LlamaCppPath) && !string.IsNullOrWhiteSpace(inheritedLlama))
+            LlamaCppPathBox.Text = display.LlamaCppPath ?? "";
+            LlamaServerHostBox.Text = display.LlamaServerHost ?? "";
+            LlamaServerPortBox.Text = display.LlamaServerPort ?? "";
+            CustomModelsPathBox.Text = display.CustomModelsPath ?? "";
+            OllamaHostBox.Text = display.OllamaHost ?? "";
+            LmStudioHostBox.Text = display.LmStudioHost ?? "";
+            LmStudioApiKeyBox.Password = display.LmStudioApiKey ?? "";
+            DockerHostBox.Text = display.DockerModelRunnerHost ?? "";
+            VllmHostBox.Text = display.VllmHost ?? "";
+            VllmPortBox.Text = display.VllmPort ?? "";
+            MlxLmHostBox.Text = display.MlxLmHost ?? "";
+            RamaLamaHostBox.Text = display.RamaLamaHost ?? "";
+            FerrumHostBox.Text = display.FerrumHost ?? "";
+
+            // Show inherited Windows environment value for every managed variable when unset in the app.
+            SetNote(LlamaCppInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvLlamaCppPath, saved.LlamaCppPath));
+            SetNote(LlamaServerHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvLlamaServerHost, saved.LlamaServerHost));
+            SetNote(LlamaServerPortInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvLlamaServerPort, saved.LlamaServerPort));
+            SetNote(CustomModelsInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvCustomModels, saved.CustomModelsPath));
+            SetNote(OllamaHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvOllamaHost, saved.OllamaHost));
+            SetNote(LmStudioHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvLmStudioHost, saved.LmStudioHost));
+            SetNote(LmStudioApiKeyInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvLmStudioApiKey, saved.LmStudioApiKey, isSecret: true));
+            SetNote(DockerHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvDockerModelRunnerHost, saved.DockerModelRunnerHost));
+            SetNote(VllmHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvVllmHost, saved.VllmHost));
+            SetNote(VllmPortInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvVllmPort, saved.VllmPort));
+            SetNote(MlxLmHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvMlxLmHost, saved.MlxLmHost));
+            SetNote(RamaLamaHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvRamaLamaHost, saved.RamaLamaHost));
+            SetNote(FerrumHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvFerrumHost, saved.FerrumHost));
+
+            SetNote(LmStudioApiKeyNoteText, state.LmStudioApiKeyNote);
+
+            if (!preserveDirtyInputs || state.FieldErrors.Count > 0)
             {
-                LlamaCppInheritedText.Text = $"Inherited from LLAMA_CPP_PATH: {inheritedLlama}";
-                LlamaCppInheritedText.Visibility = Visibility.Visible;
+                SetFieldError(LlamaCppErrorText, state.ErrorFor(nameof(EngineOptions.LlamaCppPath)));
+                SetFieldError(LlamaServerHostErrorText, state.ErrorFor(nameof(EngineOptions.LlamaServerHost)));
+                SetFieldError(LlamaServerPortErrorText, state.ErrorFor(nameof(EngineOptions.LlamaServerPort)));
+                SetFieldError(CustomModelsErrorText, state.ErrorFor(nameof(EngineOptions.CustomModelsPath)));
+                SetFieldError(OllamaHostErrorText, state.ErrorFor(nameof(EngineOptions.OllamaHost)));
+                SetFieldError(LmStudioHostErrorText, state.ErrorFor(nameof(EngineOptions.LmStudioHost)));
+                SetFieldError(DockerHostErrorText, state.ErrorFor(nameof(EngineOptions.DockerModelRunnerHost)));
+                SetFieldError(VllmHostErrorText, state.ErrorFor(nameof(EngineOptions.VllmHost)));
+                SetFieldError(VllmPortErrorText, state.ErrorFor(nameof(EngineOptions.VllmPort)));
+                SetFieldError(MlxLmHostErrorText, state.ErrorFor(nameof(EngineOptions.MlxLmHost)));
+                SetFieldError(RamaLamaHostErrorText, state.ErrorFor(nameof(EngineOptions.RamaLamaHost)));
+                SetFieldError(FerrumHostErrorText, state.ErrorFor(nameof(EngineOptions.FerrumHost)));
             }
-            else
+
+            if (state.NoticeMessage is not null || !preserveDirtyInputs)
             {
-                LlamaCppInheritedText.Visibility = Visibility.Collapsed;
+                SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
             }
-
-            SetFieldError(LlamaCppErrorText, state.ErrorFor(nameof(EngineOptions.LlamaCppPath)));
-            SetFieldError(LlamaServerHostErrorText, state.ErrorFor(nameof(EngineOptions.LlamaServerHost)));
-            SetFieldError(LlamaServerPortErrorText, state.ErrorFor(nameof(EngineOptions.LlamaServerPort)));
-            SetFieldError(CustomModelsErrorText, state.ErrorFor(nameof(EngineOptions.CustomModelsPath)));
-            SetFieldError(OllamaHostErrorText, state.ErrorFor(nameof(EngineOptions.OllamaHost)));
-            SetFieldError(LmStudioHostErrorText, state.ErrorFor(nameof(EngineOptions.LmStudioHost)));
-            SetFieldError(DockerHostErrorText, state.ErrorFor(nameof(EngineOptions.DockerModelRunnerHost)));
-            SetFieldError(VllmHostErrorText, state.ErrorFor(nameof(EngineOptions.VllmHost)));
-            SetFieldError(VllmPortErrorText, state.ErrorFor(nameof(EngineOptions.VllmPort)));
-            SetFieldError(MlxLmHostErrorText, state.ErrorFor(nameof(EngineOptions.MlxLmHost)));
-            SetFieldError(RamaLamaHostErrorText, state.ErrorFor(nameof(EngineOptions.RamaLamaHost)));
-            SetFieldError(FerrumHostErrorText, state.ErrorFor(nameof(EngineOptions.FerrumHost)));
-
-            SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
             SetBanner(StorageFallbackBanner, StorageFallbackMessage, state.StorageFallbackNote);
             SetBanner(StorageProblemBanner, StorageProblemMessage, state.StorageProblem);
 
@@ -158,7 +196,7 @@ public sealed partial class SettingsPage : AppPageBase
         if (_filling || IsToolRun || AppearanceChoice.SelectedIndex < 0) return;
         var choice = ThemeOrder[AppearanceChoice.SelectedIndex];
         Appearance.Set(choice);
-        RefreshFromStore(notice: App.Settings.Problem is null ? "Theme updated." : null);
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Theme updated." : null);
     }
 
     // ---- llama.cpp folder ----
@@ -205,11 +243,13 @@ public sealed partial class SettingsPage : AppPageBase
             return;
         }
 
+        SetFieldError(LlamaCppErrorText, null);
         App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue });
+        LlamaCppPathBox.Text = check.NormalizedValue ?? "";
         var msg = check.NormalizedValue is null
             ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
             : "Saved llama.cpp folder. Applied to every llmfit call via --llama-cpp-path and LLAMA_CPP_PATH.";
-        RefreshFromStore(notice: App.Settings.Problem is null ? msg : null);
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
     }
 
     // ---- llama-server host and port ----
@@ -220,10 +260,10 @@ public sealed partial class SettingsPage : AppPageBase
         var host = SettingsValidator.ValidateEndpoint(LlamaServerHostBox.Text, EngineOptionMetadata.EnvLlamaServerHost, requireScheme: true);
         var port = SettingsValidator.ValidatePort(LlamaServerPortBox.Text, EngineOptionMetadata.EnvLlamaServerPort);
 
+        SetFieldError(LlamaServerHostErrorText, host.Error);
+        SetFieldError(LlamaServerPortErrorText, port.Error);
         if (!host.IsValid || !port.IsValid)
         {
-            SetFieldError(LlamaServerHostErrorText, host.Error);
-            SetFieldError(LlamaServerPortErrorText, port.Error);
             SetBanner(NoticeBanner, NoticeBannerMessage, null);
             return;
         }
@@ -233,14 +273,20 @@ public sealed partial class SettingsPage : AppPageBase
             LlamaServerHost = host.NormalizedValue,
             LlamaServerPort = port.NormalizedValue,
         });
-        RefreshFromStore(notice: App.Settings.Problem is null ? "Saved llama-server settings." : null);
+        LlamaServerHostBox.Text = host.NormalizedValue ?? "";
+        LlamaServerPortBox.Text = port.NormalizedValue ?? "";
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Saved llama-server settings." : null);
     }
 
     private void ClearLlamaServerButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
+        SetFieldError(LlamaServerHostErrorText, null);
+        SetFieldError(LlamaServerPortErrorText, null);
         App.Settings.Update(s => s with { LlamaServerHost = null, LlamaServerPort = null });
-        RefreshFromStore(notice: App.Settings.Problem is null ? "Cleared llama-server overrides." : null);
+        LlamaServerHostBox.Text = "";
+        LlamaServerPortBox.Text = "";
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Cleared llama-server overrides." : null);
     }
 
     // ---- Custom models file ----
@@ -287,11 +333,13 @@ public sealed partial class SettingsPage : AppPageBase
             return;
         }
 
+        SetFieldError(CustomModelsErrorText, null);
         App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue });
+        CustomModelsPathBox.Text = check.NormalizedValue ?? "";
         var msg = check.NormalizedValue is null
             ? "Cleared custom models file override."
             : "Saved custom models file (LLMFIT_CUSTOM_MODELS).";
-        RefreshFromStore(notice: App.Settings.Problem is null ? msg : null);
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
     }
 
     // ---- Provider endpoints ----
@@ -330,6 +378,8 @@ public sealed partial class SettingsPage : AppPageBase
             OllamaHost = ollama.NormalizedValue,
             LmStudioHost = lmHost.NormalizedValue,
             LmStudioApiKey = apiKey,
+            LmStudioApiKeyProtected = apiKey is null ? null : s.LmStudioApiKeyProtected,
+            LmStudioApiKeyUnreadable = false,
             DockerModelRunnerHost = docker.NormalizedValue,
             VllmHost = vllmHost.NormalizedValue,
             VllmPort = vllmPort.NormalizedValue,
@@ -337,19 +387,40 @@ public sealed partial class SettingsPage : AppPageBase
             RamaLamaHost = ramalama.NormalizedValue,
             FerrumHost = ferrum.NormalizedValue,
         });
-        RefreshFromStore(notice: App.Settings.Problem is null
-            ? "Saved provider settings. Applied to every llmfit call from now on."
-            : null);
+        OllamaHostBox.Text = ollama.NormalizedValue ?? "";
+        LmStudioHostBox.Text = lmHost.NormalizedValue ?? "";
+        LmStudioApiKeyBox.Password = apiKey ?? "";
+        DockerHostBox.Text = docker.NormalizedValue ?? "";
+        VllmHostBox.Text = vllmHost.NormalizedValue ?? "";
+        VllmPortBox.Text = vllmPort.NormalizedValue ?? "";
+        MlxLmHostBox.Text = mlx.NormalizedValue ?? "";
+        RamaLamaHostBox.Text = ramalama.NormalizedValue ?? "";
+        FerrumHostBox.Text = ferrum.NormalizedValue ?? "";
+        RefreshFromStore(
+            preserveDirtyInputs: true,
+            notice: App.Settings.Problem is null
+                ? "Saved provider settings. Applied to every llmfit call from now on."
+                : null);
     }
 
     private void ClearProvidersButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
+        SetFieldError(OllamaHostErrorText, null);
+        SetFieldError(LmStudioHostErrorText, null);
+        SetFieldError(DockerHostErrorText, null);
+        SetFieldError(VllmHostErrorText, null);
+        SetFieldError(VllmPortErrorText, null);
+        SetFieldError(MlxLmHostErrorText, null);
+        SetFieldError(RamaLamaHostErrorText, null);
+        SetFieldError(FerrumHostErrorText, null);
         App.Settings.Update(s => s with
         {
             OllamaHost = null,
             LmStudioHost = null,
             LmStudioApiKey = null,
+            LmStudioApiKeyProtected = null,
+            LmStudioApiKeyUnreadable = false,
             DockerModelRunnerHost = null,
             VllmHost = null,
             VllmPort = null,
@@ -357,14 +428,23 @@ public sealed partial class SettingsPage : AppPageBase
             RamaLamaHost = null,
             FerrumHost = null,
         });
-        RefreshFromStore(notice: App.Settings.Problem is null ? "Cleared provider endpoint overrides." : null);
+        OllamaHostBox.Text = "";
+        LmStudioHostBox.Text = "";
+        LmStudioApiKeyBox.Password = "";
+        DockerHostBox.Text = "";
+        VllmHostBox.Text = "";
+        VllmPortBox.Text = "";
+        MlxLmHostBox.Text = "";
+        RamaLamaHostBox.Text = "";
+        FerrumHostBox.Text = "";
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Cleared provider endpoint overrides." : null);
     }
 
     private void ResetAllButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
         App.Settings.Update(s => EngineOptions.Default.ApplyTo(s));
-        RefreshFromStore(notice: App.Settings.Problem is null ? "Cleared all llmfit option overrides." : null);
+        RefreshFromStore(preserveDirtyInputs: false, notice: App.Settings.Problem is null ? "Cleared all llmfit option overrides." : null);
     }
 
     private void DismissNoticeButton_Click(object sender, RoutedEventArgs e)
@@ -384,6 +464,20 @@ public sealed partial class SettingsPage : AppPageBase
         else
         {
             target.Text = error;
+            target.Visibility = Visibility.Visible;
+        }
+    }
+
+    private static void SetNote(TextBlock target, string? note)
+    {
+        if (string.IsNullOrWhiteSpace(note))
+        {
+            target.Text = "";
+            target.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            target.Text = note;
             target.Visibility = Visibility.Visible;
         }
     }

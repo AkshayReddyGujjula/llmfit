@@ -94,6 +94,35 @@ public static class AboutViewStateBuilder
         ThirdPartyNotices = new AboutDocumentInfo { Title = "Third-party notices" },
     };
 
+    public static AboutViewState LoadFailed(string appVersion, string message) => new()
+    {
+        IsLoading = false,
+        ProductName = ProductInfo.ProductName,
+        AppVersion = NormalizeVersion(appVersion),
+        AuthorCredit = AboutViewState.AuthorCreditLine,
+        RepoUrl = ProductInfo.LlmFitRepoUrl,
+        UnofficialNotice = AboutViewState.UnofficialNoticeLine,
+        Engine = new AboutEngineInfo
+        {
+            ProbeState = EngineState.Broken,
+            ProbeMessage = string.IsNullOrWhiteSpace(message)
+                ? "Could not load engine version and licence files."
+                : message.Trim(),
+            VersionSummary = "Could not load version details",
+            CommitSummary = MissingValue,
+        },
+        License = new AboutDocumentInfo
+        {
+            Title = "llmfit licence (MIT)",
+            MissingMessage = "Could not load the llmfit LICENSE file. Press Refresh to try again.",
+        },
+        ThirdPartyNotices = new AboutDocumentInfo
+        {
+            Title = "Third-party notices",
+            MissingMessage = "Could not load THIRD-PARTY-NOTICES.txt. Press Refresh to try again.",
+        },
+    };
+
     public static AboutViewState Build(
         string appVersion,
         EngineStatus probeStatus,
@@ -274,7 +303,7 @@ public static class AboutViewStateBuilder
         var license = new AboutDocumentInfo
         {
             Title = "llmfit licence (MIT)",
-            Text = "MIT License\n\nCopyright (c) 2026 Alex Jones\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction.",
+            Text = FullMitLicenseText,
             SourcePath = "engine\\LICENSE",
         };
         var notices = new AboutDocumentInfo
@@ -285,6 +314,25 @@ public static class AboutViewStateBuilder
         };
         return Build(appVersion, probe, manifest, license, notices);
     }
+
+    internal const string FullMitLicenseText =
+        "MIT License\n\n"
+        + "Copyright (c) 2026 Alex Jones\n\n"
+        + "Permission is hereby granted, free of charge, to any person obtaining a copy\n"
+        + "of this software and associated documentation files (the \"Software\"), to deal\n"
+        + "in the Software without restriction, including without limitation the rights\n"
+        + "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n"
+        + "copies of the Software, and to permit persons to whom the Software is\n"
+        + "furnished to do so, subject to the following conditions:\n\n"
+        + "The above copyright notice and this permission notice shall be included in all\n"
+        + "copies or substantial portions of the Software.\n\n"
+        + "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n"
+        + "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n"
+        + "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n"
+        + "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n"
+        + "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n"
+        + "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\n"
+        + "SOFTWARE.";
 
     private static string NormalizeVersion(string? version) =>
         string.IsNullOrWhiteSpace(version) ? MissingValue : version.Trim();

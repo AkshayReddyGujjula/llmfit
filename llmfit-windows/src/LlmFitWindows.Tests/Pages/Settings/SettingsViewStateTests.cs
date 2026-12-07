@@ -24,7 +24,7 @@ public sealed class SettingsViewStateTests : IDisposable
     }
 
     [Fact]
-    public void JsonSettingsStore_round_trips_theme_and_all_llmfit_options_and_keeps_fresh_folder_clean()
+    public void JsonSettingsStore_round_trips_options_and_encrypts_api_key_with_dpapi()
     {
         var dataFolder = new DataFolder(_tempDir, DataFolderKind.Given);
         var store = new JsonSettingsStore(dataFolder.SettingsFile);
@@ -38,6 +38,7 @@ public sealed class SettingsViewStateTests : IDisposable
         Directory.CreateDirectory(llamaDir);
         var customModels = Path.Combine(_tempDir, "custom_models.json");
         File.WriteAllText(customModels, "[]");
+        const string secretKey = "lmstudio-secret-token-value-98765";
 
         AppSettings? changedEvent = null;
         store.Changed += (_, next) => changedEvent = next;
@@ -51,7 +52,7 @@ public sealed class SettingsViewStateTests : IDisposable
             CustomModelsPath = customModels,
             OllamaHost = "http://127.0.0.1:11434",
             LmStudioHost = "http://127.0.0.1:1234",
-            LmStudioApiKey = "test-token-value",
+            LmStudioApiKey = secretKey,
             DockerModelRunnerHost = "http://localhost:12434",
             VllmHost = "http://localhost:8000",
             VllmPort = "8001",
@@ -64,8 +65,15 @@ public sealed class SettingsViewStateTests : IDisposable
         Assert.NotNull(changedEvent);
         Assert.True(File.Exists(store.FilePath));
 
+        // Prove settings.json holds ONLY the encrypted form, never the plain key or legacy field.
+        var rawJson = File.ReadAllText(store.FilePath);
+        Assert.DoesNotContain(secretKey, rawJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"lmStudioApiKey\":", rawJson, StringComparison.Ordinal);
+        Assert.Contains("\"lmStudioApiKeyProtected\":", rawJson, StringComparison.Ordinal);
+
         var reloaded = new JsonSettingsStore(dataFolder.SettingsFile);
         Assert.Null(reloaded.Problem);
+        Assert.False(reloaded.Current.LmStudioApiKeyUnreadable);
         Assert.Equal(ThemeChoice.Dark, reloaded.Current.Theme);
         Assert.Equal(llamaDir, reloaded.Current.LlamaCppPath);
         Assert.Equal("http://127.0.0.1:8081", reloaded.Current.LlamaServerHost);
@@ -73,13 +81,78 @@ public sealed class SettingsViewStateTests : IDisposable
         Assert.Equal(customModels, reloaded.Current.CustomModelsPath);
         Assert.Equal("http://127.0.0.1:11434", reloaded.Current.OllamaHost);
         Assert.Equal("http://127.0.0.1:1234", reloaded.Current.LmStudioHost);
-        Assert.Equal("test-token-value", reloaded.Current.LmStudioApiKey);
+        Assert.Equal(secretKey, reloaded.Current.LmStudioApiKey);
         Assert.Equal("http://localhost:12434", reloaded.Current.DockerModelRunnerHost);
         Assert.Equal("http://localhost:8000", reloaded.Current.VllmHost);
         Assert.Equal("8001", reloaded.Current.VllmPort);
         Assert.Equal("http://localhost:8080", reloaded.Current.MlxLmHost);
         Assert.Equal("http://localhost:8082", reloaded.Current.RamaLamaHost);
         Assert.Equal("http://localhost:8002", reloaded.Current.FerrumHost);
+    }
+
+    [Fact]
+    public void JsonSettingsStore_migrates_legacy_plain_api_key_once_and_removes_plain_field()
+    {
+        const string legacySecret = "legacy-plain-lmstudio-key-42";
+        var settingsPath = Path.Combine(_tempDir, "settings.json");
+        File.WriteAllText(settingsPath, $$"""
+            {
+              "version": 1,
+              "theme": "Light",
+              "lmStudioApiKey": "{{legacySecret}}",
+              "ollamaHost": "http://localhost:11434"
+            }
+            """);
+
+        var store = new JsonSettingsStore(settingsPath);
+        Assert.Null(store.Problem);
+        Assert.Equal(legacySecret, store.Current.LmStudioApiKey);
+        Assert.False(store.Current.LmStudioApiKeyUnreadable);
+        Assert.False(string.IsNullOrWhiteSpace(store.Current.LmStudioApiKeyProtected));
+
+        var migratedJson = File.ReadAllText(settingsPath);
+        Assert.DoesNotContain(legacySecret, migratedJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"lmStudioApiKey\":", migratedJson, StringComparison.Ordinal);
+        Assert.Contains("\"lmStudioApiKeyProtected\":", migratedJson, StringComparison.Ordinal);
+
+        // Reloading the migrated file decrypts the key cleanly.
+        var reloaded = new JsonSettingsStore(settingsPath);
+        Assert.Null(reloaded.Problem);
+        Assert.Equal(legacySecret, reloaded.Current.LmStudioApiKey);
+        Assert.False(reloaded.Current.LmStudioApiKeyUnreadable);
+    }
+
+    [Fact]
+    public void JsonSettingsStore_handles_unreadable_protected_key_without_crashing_and_shows_note()
+    {
+        var settingsPath = Path.Combine(_tempDir, "settings.json");
+        File.WriteAllText(settingsPath, """
+            {
+              "version": 1,
+              "theme": "Dark",
+              "lmStudioApiKeyProtected": "bm90LWEtdmFsaWQtZHBhcGktYmxvYi1mcm9tLWFub3RoZXItcGM="
+            }
+            """);
+
+        var store = new JsonSettingsStore(settingsPath);
+        Assert.Null(store.Problem);
+        Assert.Null(store.Current.LmStudioApiKey);
+        Assert.True(store.Current.LmStudioApiKeyUnreadable);
+        Assert.False(store.Current.ToEngineDefaults().Environment.ContainsKey(EngineOptionMetadata.EnvLmStudioApiKey));
+
+        var view = SettingsViewStateBuilder.FromStores(new DataFolder(_tempDir, DataFolderKind.Portable), store);
+        Assert.Equal(SettingsViewState.UnreadableLmStudioKeyMessage, view.LmStudioApiKeyNote);
+
+        // Saving an unrelated setting (Theme) preserves the unreadable note until the user saves/clears providers.
+        store.Update(s => s with { Theme = ThemeChoice.Light });
+        Assert.True(store.Current.LmStudioApiKeyUnreadable);
+        Assert.Null(store.Current.LmStudioApiKey);
+
+        // Typing a new key replaces the unreadable blob and clears the note.
+        store.Update(s => s with { LmStudioApiKey = "fresh-key-on-this-pc", LmStudioApiKeyUnreadable = false });
+        Assert.False(store.Current.LmStudioApiKeyUnreadable);
+        Assert.Equal("fresh-key-on-this-pc", store.Current.LmStudioApiKey);
+        Assert.DoesNotContain("fresh-key-on-this-pc", File.ReadAllText(settingsPath), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -132,59 +205,59 @@ public sealed class SettingsViewStateTests : IDisposable
     }
 
     [Fact]
-    public void Saved_llama_cpp_path_and_env_vars_flow_through_EngineHost_to_command_line()
+    public void DirtyMerge_preserves_unsaved_edits_when_theme_or_another_group_saves()
     {
-        var llamaDir = Path.Combine(_tempDir, "llama-cpp");
-        Directory.CreateDirectory(llamaDir);
-
-        var store = new JsonSettingsStore(Path.Combine(_tempDir, "settings.json"));
-        using var host = new EngineHost(() => TestPaths.FakeExe);
-        EngineSettingsRuntime.AttachToHost(store, host);
-
-        Assert.Null(host.Defaults.LlamaCppPath);
-        Assert.Empty(host.Defaults.Environment);
-
-        store.Update(s => s with
+        var prevSaved = new EngineOptions
         {
-            LlamaCppPath = llamaDir,
-            OllamaHost = "http://127.0.0.1:11434",
-            VllmPort = "9000",
-        });
+            LlamaCppPath = @"C:\old\llama",
+            OllamaHost = null,
+            LmStudioApiKey = null,
+        };
+        var currentBoxes = new EngineOptions
+        {
+            LlamaCppPath = @"C:\new\llama",
+            OllamaHost = "http://10.0.0.5:11434",   // unsaved edit
+            LmStudioApiKey = "unsaved-token",        // unsaved edit
+        };
 
-        // EngineHost reads store.Current on every call without restarting.
-        var applied = host.Defaults.ApplyTo(LlmFitCommands.System());
-        var args = applied.ToArgumentList();
+        // Saving only Theme leaves all saved EngineOptions equal to prevSaved: unsaved edits stay intact.
+        var afterTheme = SettingsDirtyMerge.MergeAll(currentBoxes, prevSaved, prevSaved);
+        Assert.Equal(@"C:\new\llama", afterTheme.LlamaCppPath);
+        Assert.Equal("http://10.0.0.5:11434", afterTheme.OllamaHost);
+        Assert.Equal("unsaved-token", afterTheme.LmStudioApiKey);
 
-        Assert.Contains("--llama-cpp-path=" + llamaDir, args);
-        Assert.Equal(["--llama-cpp-path=" + llamaDir], LlamaCppSetting.ToArgs(store.Current.LlamaCppPath));
-        Assert.Equal(llamaDir, applied.Environment[EngineOptionMetadata.EnvLlamaCppPath]);
-        Assert.Equal("http://127.0.0.1:11434", applied.Environment[EngineOptionMetadata.EnvOllamaHost]);
-        Assert.Equal("9000", applied.Environment[EngineOptionMetadata.EnvVllmPort]);
-
-        // Clearing immediately updates EngineHost.Defaults so blank fields inherit OS env.
-        store.Update(s => EngineOptions.Default.ApplyTo(s));
-        var cleared = host.Defaults.ApplyTo(LlmFitCommands.System());
-        Assert.DoesNotContain(cleared.ToArgumentList(), a => a.StartsWith("--llama-cpp-path=", StringComparison.Ordinal));
-        Assert.Empty(cleared.Environment);
+        // Saving only LlamaCppPath updates LlamaCppPath while preserving unsaved OllamaHost and LmStudioApiKey.
+        var savedLlama = prevSaved with { LlamaCppPath = @"C:\new\llama" };
+        var afterLlamaSave = SettingsDirtyMerge.MergeAll(currentBoxes, prevSaved, savedLlama);
+        Assert.Equal(@"C:\new\llama", afterLlamaSave.LlamaCppPath);
+        Assert.Equal("http://10.0.0.5:11434", afterLlamaSave.OllamaHost);
+        Assert.Equal("unsaved-token", afterLlamaSave.LmStudioApiKey);
     }
 
     [Fact]
-    public async Task EngineHost_passes_saved_llama_cpp_path_when_invoking_fake_engine()
+    public void InheritedNoteFor_shows_values_for_all_variables_and_masks_secret_key()
     {
-        var llamaDir = Path.Combine(_tempDir, "llama-live-fake");
-        Directory.CreateDirectory(llamaDir);
-
-        var store = new JsonSettingsStore(Path.Combine(_tempDir, "settings.json"));
-        using var host = new EngineHost(() => TestPaths.FakeExe);
-        EngineSettingsRuntime.AttachToHost(store, host);
-        store.Update(s => s with
+        var state = new SettingsViewState
         {
-            LlamaCppPath = llamaDir,
-            OllamaHost = "http://127.0.0.1:11434",
-        });
+            Theme = ThemeChoice.System,
+            Options = EngineOptions.Default,
+            StorageKind = DataFolderKind.Portable,
+            StoragePath = _tempDir,
+            InheritedEnvironment = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [EngineOptionMetadata.EnvOllamaHost] = "http://env-host:11434",
+                [EngineOptionMetadata.EnvLmStudioApiKey] = "super-secret-env-key",
+            },
+        };
 
-        var result = await host.Client.SystemAsync();
-        Assert.Contains("--llama-cpp-path=" + llamaDir, result.Arguments);
+        Assert.Equal("Inherited from OLLAMA_HOST: http://env-host:11434",
+            state.InheritedNoteFor(EngineOptionMetadata.EnvOllamaHost, null));
+        Assert.Null(state.InheritedNoteFor(EngineOptionMetadata.EnvOllamaHost, "http://override:11434"));
+
+        var secretNote = state.InheritedNoteFor(EngineOptionMetadata.EnvLmStudioApiKey, null, isSecret: true);
+        Assert.NotNull(secretNote);
+        Assert.Contains("LMSTUDIO_API_KEY", secretNote);
+        Assert.DoesNotContain("super-secret-env-key", secretNote);
     }
 
     [Fact]
@@ -280,6 +353,7 @@ public sealed class SettingsViewStateTests : IDisposable
               "theme": "Dark",
               "storageKind": "PerUser",
               "storagePath": "C:\\Users\\user\\AppData\\Local\\LlmFitWindows",
+              "lmStudioApiKeyUnreadable": true,
               "options": {
                 "llamaCppPath": "C:\\missing\\llama",
                 "ollamaHost": "http://localhost:11434"
@@ -293,6 +367,7 @@ public sealed class SettingsViewStateTests : IDisposable
         Assert.Equal(ThemeChoice.Dark, parsed.Theme);
         Assert.Equal("Folder not found.", parsed.ErrorFor(nameof(EngineOptions.LlamaCppPath)));
         Assert.Equal("http://localhost:11434", parsed.Options.OllamaHost);
+        Assert.Equal(SettingsViewState.UnreadableLmStudioKeyMessage, parsed.LmStudioApiKeyNote);
     }
 
     [Fact]
@@ -315,5 +390,103 @@ public sealed class SettingsViewStateTests : IDisposable
             var state = SettingsViewStateBuilder.FromStateData(data);
             Assert.False(string.IsNullOrWhiteSpace(state.StoragePath));
         }
+    }
+}
+
+[Collection(ProcessCollection.Name)]
+public sealed class SettingsEngineHostIntegrationTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public SettingsEngineHostIntegrationTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "llmfit-settings-proc-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public async Task All_13_managed_variables_and_llama_cpp_flag_reach_fake_child_process()
+    {
+        var llamaDir = Path.Combine(_tempDir, "llama-child");
+        Directory.CreateDirectory(llamaDir);
+        var customModels = Path.Combine(_tempDir, "custom_models.json");
+        File.WriteAllText(customModels, "[]");
+
+        var expectedByVar = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [EngineOptionMetadata.EnvLlamaCppPath] = llamaDir,
+            [EngineOptionMetadata.EnvLlamaServerHost] = "http://127.0.0.1:8181",
+            [EngineOptionMetadata.EnvLlamaServerPort] = "8181",
+            [EngineOptionMetadata.EnvCustomModels] = customModels,
+            [EngineOptionMetadata.EnvOllamaHost] = "http://127.0.0.1:11435",
+            [EngineOptionMetadata.EnvLmStudioHost] = "http://127.0.0.1:1235",
+            [EngineOptionMetadata.EnvLmStudioApiKey] = "child-process-token-xyz",
+            [EngineOptionMetadata.EnvDockerModelRunnerHost] = "http://localhost:12435",
+            [EngineOptionMetadata.EnvVllmHost] = "http://localhost:8005",
+            [EngineOptionMetadata.EnvVllmPort] = "8005",
+            [EngineOptionMetadata.EnvMlxLmHost] = "http://localhost:8085",
+            [EngineOptionMetadata.EnvRamaLamaHost] = "http://localhost:8086",
+            [EngineOptionMetadata.EnvFerrumHost] = "http://localhost:8006",
+        };
+
+        // Guard: test covers every managed Settings environment variable.
+        Assert.Equal(
+            EngineOptionMetadata.ManagedEnvironmentVariables.OrderBy(x => x, StringComparer.Ordinal),
+            expectedByVar.Keys.OrderBy(x => x, StringComparer.Ordinal));
+
+        var store = new JsonSettingsStore(Path.Combine(_tempDir, "settings.json"));
+        store.Update(s => s with
+        {
+            LlamaCppPath = expectedByVar[EngineOptionMetadata.EnvLlamaCppPath],
+            LlamaServerHost = expectedByVar[EngineOptionMetadata.EnvLlamaServerHost],
+            LlamaServerPort = expectedByVar[EngineOptionMetadata.EnvLlamaServerPort],
+            CustomModelsPath = expectedByVar[EngineOptionMetadata.EnvCustomModels],
+            OllamaHost = expectedByVar[EngineOptionMetadata.EnvOllamaHost],
+            LmStudioHost = expectedByVar[EngineOptionMetadata.EnvLmStudioHost],
+            LmStudioApiKey = expectedByVar[EngineOptionMetadata.EnvLmStudioApiKey],
+            DockerModelRunnerHost = expectedByVar[EngineOptionMetadata.EnvDockerModelRunnerHost],
+            VllmHost = expectedByVar[EngineOptionMetadata.EnvVllmHost],
+            VllmPort = expectedByVar[EngineOptionMetadata.EnvVllmPort],
+            MlxLmHost = expectedByVar[EngineOptionMetadata.EnvMlxLmHost],
+            RamaLamaHost = expectedByVar[EngineOptionMetadata.EnvRamaLamaHost],
+            FerrumHost = expectedByVar[EngineOptionMetadata.EnvFerrumHost],
+        });
+
+        using var fake = new FakeEngine();
+        fake.Scenario(new
+        {
+            log = fake.LogFile,
+            log_env = EngineOptionMetadata.ManagedEnvironmentVariables,
+            steps = new object[]
+            {
+                new { out_file = Path.Combine(TestPaths.RealFixtures, "system.json") },
+            },
+            exit = 0,
+        });
+
+        using var host = fake.Host(() => store.Current.ToEngineDefaults());
+        var result = await host.Client.SystemAsync();
+
+        Assert.True(result.IsOk, result.Message);
+        Assert.Contains("--llama-cpp-path=" + llamaDir, result.Arguments);
+
+        var lines = fake.LogLines();
+        Assert.Contains(lines, l => l.StartsWith("ARGS ", StringComparison.Ordinal) && l.Contains("--llama-cpp-path=" + llamaDir, StringComparison.Ordinal));
+        foreach (var varName in EngineOptionMetadata.ManagedEnvironmentVariables)
+        {
+            var expectedLine = $"ENV {varName}={expectedByVar[varName]}";
+            Assert.Contains(expectedLine, lines);
+        }
+
+        // Clearing immediately stops passing the flag and env overrides on the next call.
+        store.Update(s => EngineOptions.Default.ApplyTo(s));
+        var cleared = host.Defaults.ApplyTo(LlmFitCommands.System());
+        Assert.DoesNotContain(cleared.ToArgumentList(), a => a.StartsWith("--llama-cpp-path=", StringComparison.Ordinal));
+        Assert.Empty(cleared.Environment);
     }
 }

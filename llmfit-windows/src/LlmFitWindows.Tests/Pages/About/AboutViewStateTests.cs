@@ -156,12 +156,27 @@ public sealed class AboutViewStateTests : IDisposable
     }
 
     [Fact]
+    public void LoadFailed_exits_loading_state_and_reports_error_message()
+    {
+        var failed = AboutViewStateBuilder.LoadFailed("0.1.0", "Unexpected I/O error.");
+
+        Assert.False(failed.IsLoading);
+        Assert.Equal(ProductInfo.ProductName, failed.ProductName);
+        Assert.Equal("0.1.0", failed.AppVersion);
+        Assert.Equal(EngineState.Broken, failed.Engine.ProbeState);
+        Assert.Equal("Unexpected I/O error.", failed.Engine.ProbeMessage);
+        Assert.Equal("llmfit by Alex Jones", failed.AuthorCredit);
+        Assert.Equal(ProductInfo.LlmFitRepoUrl, failed.RepoUrl);
+    }
+
+    [Fact]
     public void FromStateData_handles_null_and_mismatch_states()
     {
         var fallback = AboutViewStateBuilder.FromStateData(null);
         Assert.Equal(ProductInfo.ProductName, fallback.ProductName);
         Assert.False(fallback.IsLoading);
         Assert.True(fallback.License.IsAvailable);
+        Assert.Contains("THE SOFTWARE IS PROVIDED \"AS IS\"", fallback.License.Text);
 
         using var doc = JsonDocument.Parse("""
             {
@@ -183,31 +198,13 @@ public sealed class AboutViewStateTests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAsync_against_built_engine_uses_EngineHost_and_reads_real_version_and_manifest()
-    {
-        var repoAppRoot = Path.Combine(TestPaths.RepoRoot, "llmfit-windows");
-        var builtExe = Path.Combine(repoAppRoot, "engine", "llmfit.exe");
-        if (!File.Exists(builtExe)) return;
-
-        using var host = new EngineHost(() => builtExe);
-        var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
-            host: host,
-            appFolder: repoAppRoot);
-
-        Assert.Equal(EngineState.Ready, state.Engine.ProbeState);
-        Assert.False(string.IsNullOrWhiteSpace(state.Engine.ProbedVersion));
-        Assert.False(string.IsNullOrWhiteSpace(state.Engine.ManifestVersion));
-        Assert.False(state.Engine.VersionsDisagree);
-        Assert.True(state.License.IsAvailable);
-    }
-
-    [Fact]
-    public void About_ui_states_and_feature_set_are_valid()
+    public void About_ui_states_carry_full_repo_mit_license_and_valid_feature_set()
     {
         var features = new AboutFeatures();
         Assert.Equal(AppPage.About, features.Page);
         Assert.Contains("gflag-version", features.FeatureIds);
+
+        var repoLicense = File.ReadAllText(Path.Combine(TestPaths.RepoRoot, "LICENSE")).Replace("\r\n", "\n").Trim();
 
         var statesDir = Path.Combine(AppContext.BaseDirectory, "ui-states");
         foreach (var name in new[] { "about-filled.json", "about-no-engine.json", "about-version-mismatch.json" })
@@ -220,6 +217,29 @@ public sealed class AboutViewStateTests : IDisposable
             Assert.Equal(ProductInfo.ProductName, state.ProductName);
             Assert.Equal("llmfit by Alex Jones", state.AuthorCredit);
             Assert.Equal(ProductInfo.LlmFitRepoUrl, state.RepoUrl);
+            Assert.Equal(repoLicense, state.License.Text?.Replace("\r\n", "\n").Trim());
         }
+    }
+}
+
+[Collection(ProcessCollection.Name)]
+public sealed class AboutLiveEngineTests
+{
+    [LiveEngineFact("built")]
+    public async Task LoadAsync_against_built_engine_uses_EngineHost_and_reads_real_version_and_manifest()
+    {
+        var builtExe = LiveEngines.Require("built");
+        using var host = new EngineHost(() => builtExe);
+
+        var state = await AboutLoader.LoadAsync(
+            appVersion: "0.1.0",
+            host: host,
+            appFolder: TestPaths.AppRoot);
+
+        Assert.Equal(EngineState.Ready, state.Engine.ProbeState);
+        Assert.False(string.IsNullOrWhiteSpace(state.Engine.ProbedVersion));
+        Assert.False(string.IsNullOrWhiteSpace(state.Engine.ManifestVersion));
+        Assert.False(state.Engine.VersionsDisagree);
+        Assert.True(state.License.IsAvailable);
     }
 }
