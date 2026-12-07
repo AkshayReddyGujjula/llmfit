@@ -1,0 +1,2 @@
+No GGUF models found for 'qwen-unknown-gguf'. Try a different search term.
+Tip: use 'llmfit hf-search <query>' to browse available models.

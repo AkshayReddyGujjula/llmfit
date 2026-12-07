@@ -1,0 +1,17 @@
+
+  === Benchmark Results ===
+  Model:    qwen2.5:0.5b
+  Provider: ollama
+  Runs:     3
+
+  TPS:      41.5 avg  (40.8 min / 42.0 max)
+  TTFT:     39 ms avg
+  Latency:  7385 ms avg
+  Output:   300 tokens avg
+
+  Run  TPS      TTFT     Latency  Tokens
+  ───  ───────  ───────  ───────  ──────
+    1    41.7   38 ms   7442 ms    300
+    2    40.8   40 ms   7361 ms    300
+    3    42.0   39 ms   7352 ms    300
+

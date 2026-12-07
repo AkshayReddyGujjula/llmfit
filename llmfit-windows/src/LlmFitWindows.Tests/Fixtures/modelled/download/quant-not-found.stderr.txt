@@ -1,0 +1,6 @@
+No GGUF file found matching quantization 'Q5_K_M' in bartowski/Qwen2.5-0.5B-Instruct-GGUF.
+
+Available files:
+  Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB)
+  Qwen2.5-0.5B-Instruct-Q8_0.gguf (0.5 GB)
+  Qwen2.5-0.5B-Instruct-f16.gguf (1.0 GB)

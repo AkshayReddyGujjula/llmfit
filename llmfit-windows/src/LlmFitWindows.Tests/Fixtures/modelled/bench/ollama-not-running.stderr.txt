@@ -1,0 +1,1 @@
+Error: Warmup request failed (is the model loaded?): Ollama request failed: io: No connection could be made because the target machine actively refused it. (os error 10061)

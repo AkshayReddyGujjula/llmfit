@@ -1,0 +1,25 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  llmfit — Model Database Update
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Fetching 100 trending models from HuggingFace...
+  Received 100 trending text-generation models
+  Received 25 trending image-text-to-text models
+  Received 25 trending any-to-any models
+  Received 25 trending text-to-speech models
+Fetching 50 top-downloaded models...
+  Received 50 download-ranked text-generation models
+  Received 12 download-ranked image-text-to-text models
+  Received 12 download-ranked any-to-any models
+  Received 12 download-ranked text-to-speech models
+Processing 212 unique models (fetching config.json for KV cache metadata)...
+Saving 112 cached models (0 new)...
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  No new models found — cache is up to date.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Total cached: 112
+  Cache file  : C:\Users\user\AppData\Roaming\llmfit\hf_models_cache.json
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Run 'llmfit' or 'llmfit fit' to see results with the updated list.

@@ -1,0 +1,13 @@
+Searching HuggingFace for GGUF models matching 'qwen2.5 gguf'...
+
+Repository                                         Type
+-----------------------------------------------------------------
+bartowski/Qwen2.5-0.5B-Instruct-GGUF               text-generation
+bartowski/Qwen2.5-1.5B-Instruct-GGUF               text-generation
+bartowski/Qwen2.5-7B-Instruct-GGUF                 text-generation
+bartowski/Qwen2.5-Coder-7B-Instruct-GGUF           text-generation
+Qwen/Qwen2.5-0.5B-Instruct-GGUF                    text-generation
+unsloth/Qwen2.5-7B-Instruct-GGUF                   text-generation
+
+To download: llmfit download <repository>
+To list files: llmfit download <repository> --list

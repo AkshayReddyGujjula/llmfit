@@ -1,0 +1,19 @@
+Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF...
+Selected Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) for 16 GB memory budget
+
+Downloading Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) to C:\Users\user\AppData\Local\llmfit\models
+[K  0.0% - Connecting to Qwen2.5-0.5B-Instruct-Q4_K_M.gguf...
+[K  0.0% - Downloading Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB)...
+[K  12.4% - Downloading 0.0/0.4 GB
+[K  24.9% - Downloading 0.1/0.4 GB
+[K  50.2% - Downloading 0.2/0.4 GB
+[K  74.8% - Downloading 0.3/0.4 GB
+[K  100.0% - Saved Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+[K  100.0% - Download complete!
+
+✓
+ Download complete!
+  Saved to: C:\Users\user\AppData\Local\llmfit\models\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf
+
+  Run with: llmfit run Qwen2.5-0.5B-Instruct-Q4_K_M
+  Or directly: llama-cli -m C:\Users\user\AppData\Local\llmfit\models\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf -cnv

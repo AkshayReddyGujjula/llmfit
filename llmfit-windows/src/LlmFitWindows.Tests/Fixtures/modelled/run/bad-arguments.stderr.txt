@@ -1,0 +1,6 @@
+error: the following required arguments were not provided:
+  <MODEL>
+
+Usage: llmfit.exe run <MODEL>
+
+For more information, try '--help'.

@@ -1,0 +1,1 @@
+Error: Endpoint at http://127.0.0.1:1234 did not identify as LM Studio

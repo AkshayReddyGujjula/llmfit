@@ -1,0 +1,14 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  llmfit — Model Database Update
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Fetching 100 trending models from HuggingFace...
+  Warning: trending text-generation fetch failed — HuggingFace API error: host not found
+  Warning: trending image-text-to-text fetch failed — HuggingFace API error: host not found
+  Warning: trending any-to-any fetch failed — HuggingFace API error: host not found
+  Warning: trending text-to-speech fetch failed — HuggingFace API error: host not found
+Fetching 50 top-downloaded models...
+  Warning: downloads text-generation fetch failed — HuggingFace API error: host not found
+  Warning: downloads image-text-to-text fetch failed — HuggingFace API error: host not found
+  Warning: downloads any-to-any fetch failed — HuggingFace API error: host not found
+  Warning: downloads text-to-speech fetch failed — HuggingFace API error: host not found

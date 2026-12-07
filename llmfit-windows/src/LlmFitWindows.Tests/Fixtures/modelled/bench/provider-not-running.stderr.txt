@@ -1,0 +1,1 @@
+Error: No inference provider found. Start Ollama, vLLM, Ferrum, LM Studio, MLX, or llama-server first.

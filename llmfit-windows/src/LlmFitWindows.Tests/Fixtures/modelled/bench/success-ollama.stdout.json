@@ -1,0 +1,38 @@
+{
+  "result": {
+    "model": "qwen2.5:0.5b",
+    "provider": "ollama",
+    "runs": [
+      {
+        "output_tokens": 300,
+        "prompt_tokens": 24,
+        "total_ms": 7442.0,
+        "tps": 41.7,
+        "ttft_ms": 38.4
+      },
+      {
+        "output_tokens": 300,
+        "prompt_tokens": 31,
+        "total_ms": 7361.0,
+        "tps": 40.8,
+        "ttft_ms": 40.2
+      },
+      {
+        "output_tokens": 300,
+        "prompt_tokens": 58,
+        "total_ms": 7352.0,
+        "tps": 42.0,
+        "ttft_ms": 38.7
+      }
+    ],
+    "summary": {
+      "avg_output_tokens": 300.0,
+      "avg_total_ms": 7385.0,
+      "avg_tps": 41.5,
+      "avg_ttft_ms": 39.1,
+      "max_tps": 42.0,
+      "min_tps": 40.8,
+      "num_runs": 3
+    }
+  }
+}
