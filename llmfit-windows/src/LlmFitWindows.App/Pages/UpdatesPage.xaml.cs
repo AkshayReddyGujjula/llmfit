@@ -14,7 +14,6 @@ public sealed partial class UpdatesPage : AppPageBase
 {
     private sealed record EngineMetadata(string? Version, string? Commit);
 
-    private static bool s_registeredCloseChecks;
     private static LongCommandRunner Runner => EngineHost.Shared.Long;
     private static LongCommand? ActiveCatalogueCommand => Runner.Current is
         { Kind: LlmFitCommandKind.Update, IsRunning: true } command ? command : null;
@@ -48,13 +47,6 @@ public sealed partial class UpdatesPage : AppPageBase
         }
 
         _onPage = true;
-        if (!s_registeredCloseChecks)
-        {
-            App.AddCloseCheck(ConfirmStopOnCloseAsync);
-            App.AddShutdownStep(StopOnShutdownAsync);
-            s_registeredCloseChecks = true;
-        }
-
         Runner.RunningChanged += OnRunnerChanged;
         NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
         if (Runner.Current is { Kind: LlmFitCommandKind.Update } command)
@@ -368,29 +360,5 @@ public sealed partial class UpdatesPage : AppPageBase
         if (state == "running") ShowOperation("Updating catalogue...", detail, progress, running: true);
         else if (Enum.TryParse<LongCommandState>(state, ignoreCase: true, out var end))
             ShowCompleted(new CatalogueResult(end, detail, progress), clearing: false);
-    }
-
-    private static async Task<bool> ConfirmStopOnCloseAsync()
-    {
-        if (ActiveCatalogueCommand is not { } command || App.MainWindow?.Content?.XamlRoot is not { } root) return true;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = root,
-            Title = "A cache command is running",
-            Content = "Stop the command and close the app?",
-            PrimaryButtonText = "Stop and close",
-            CloseButtonText = "Keep open",
-            DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
-        command.Cancel();
-        return true;
-    }
-
-    private static async Task StopOnShutdownAsync()
-    {
-        if (ActiveCatalogueCommand is not { } command) return;
-        command.Cancel();
-        await command.Completion;
     }
 }
