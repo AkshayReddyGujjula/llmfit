@@ -122,22 +122,20 @@ public sealed class ParserToleranceTests
 
     /// <summary>Full-size parse: the real 33 MB fit output when this machine has it. Streaming keeps the memory
     /// use to the parsed rows, and it is fast enough for a page load.</summary>
-    [Fact]
+    [NeedsFileFact("The full fit capture", @"llmfit-windows-run\core\raw-built\fit-full.json")]
     public async Task FullFit_FromTheRealCapture_IsFastAndMemorySafe()
     {
         var path = Path.Combine(TestPaths.FullCaptures, "fit-full.json");
-        if (!File.Exists(path)) return; // The full capture is kept only on the capture machine (TEMP).
         var (count, elapsed, grownMb) = await Measure(() => LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit, path), d => d.Models!.Count);
         Assert.True(count > 10_000, $"{count} models");
         Assert.True(elapsed < TimeSpan.FromSeconds(15), $"took {elapsed}");
         Assert.True(grownMb < 600, $"managed heap grew {grownMb} MB");
     }
 
-    [Fact]
+    [NeedsFileFact("The full list capture", @"llmfit-windows-run\core\raw-built\list-full.json")]
     public async Task FullList_FromTheRealCapture_IsFastAndMemorySafe()
     {
         var path = Path.Combine(TestPaths.FullCaptures, "list-full.json");
-        if (!File.Exists(path)) return;
         var (count, elapsed, grownMb) = await Measure(() => LlmFitParsers.ParseFileAsync(LlmFitParsers.Catalog, path), d => d.Count);
         Assert.True(count > 10_000, $"{count} entries");
         Assert.True(elapsed < TimeSpan.FromSeconds(15), $"took {elapsed}");

@@ -7,24 +7,15 @@ namespace LlmFitWindows.Tests.Contract;
 
 /// <summary>
 /// Gates 2 and 5 against the real engines: the built engine (v1.1.22 plus the fix) and the official v1.1.22
-/// binary, each when present on this machine. Same JSON shape and same app behaviour are required; values may
-/// differ (on an Intel integrated-graphics laptop the graphics memory pool differs, and everything that follows).
+/// binary. Same JSON shape and same app behaviour are required; values may differ (on an Intel integrated-graphics
+/// laptop the graphics memory pool differs, and everything that follows). Each check is one fact per engine; a
+/// missing engine shows its facts as skipped with the reason, and a release run (LLMFIT_WINDOWS_RELEASE=1) fails
+/// instead and checks that the official engine is the published binary (see <see cref="LiveEngines"/>).
 /// Only commands that are safe to run on this laptop are used (see <see cref="Safe"/>).
 /// </summary>
 [Collection(ProcessCollection.Name)]
 public sealed class LiveEngineTests
 {
-    public static TheoryData<string> Engines
-    {
-        get
-        {
-            var d = new TheoryData<string>();
-            if (File.Exists(TestPaths.BuiltEngine)) d.Add("built");
-            if (File.Exists(TestPaths.OfficialEngine)) d.Add("official");
-            if (d.Count == 0) d.Add("none");
-            return d;
-        }
-    }
 
     private static readonly HashSet<LlmFitCommandKind> SafeKinds =
     [
@@ -51,12 +42,18 @@ public sealed class LiveEngineTests
         public void Dispose() => _inner.Dispose();
     }
 
-    internal static string? ExeFor(string engine) => engine switch
-    {
-        "built" => TestPaths.BuiltEngine,
-        "official" => TestPaths.OfficialEngine,
-        _ => null,
-    };
+    [LiveEngineFact("built")] public Task Built_VersionGate_SaysReady() => VersionGate_SaysReady("built");
+    [LiveEngineFact("official")] public Task Official_VersionGate_SaysReady() => VersionGate_SaysReady("official");
+    [LiveEngineFact("built")] public Task Built_QuickCommands_KeepTheContract() => QuickCommands_KeepTheContract("built");
+    [LiveEngineFact("official")] public Task Official_QuickCommands_KeepTheContract() => QuickCommands_KeepTheContract("official");
+    [LiveEngineFact("built")] public Task Built_PlanningCommands_KeepTheContract() => PlanningCommands_KeepTheContract("built");
+    [LiveEngineFact("official")] public Task Official_PlanningCommands_KeepTheContract() => PlanningCommands_KeepTheContract("official");
+    [LiveEngineFact("built")] public Task Built_FullList_StreamsFromTheRealPipe() => FullList_StreamsFromTheRealPipe("built");
+    [LiveEngineFact("official")] public Task Official_FullList_StreamsFromTheRealPipe() => FullList_StreamsFromTheRealPipe("official");
+    [LiveEngineFact("built")] public Task Built_Failures_AreTheSame() => Failures_AreTheSameOnBothEngines("built");
+    [LiveEngineFact("official")] public Task Official_Failures_AreTheSame() => Failures_AreTheSameOnBothEngines("official");
+
+    private static string ExeFor(string engine) => LiveEngines.Require(engine);
 
     private static readonly OutputParser<byte[]> Bytes = async (s, ct) =>
     {
@@ -73,21 +70,17 @@ public sealed class LiveEngineTests
         return FixtureContractTests.Mirror(parser, r.Value!);
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task VersionGate_SaysReady(string engine)
+    private static async Task VersionGate_SaysReady(string engine)
     {
-        if (ExeFor(engine) is not { } exe) return;
+        var exe = ExeFor(engine);
         var s = await EngineProbe.CheckAsync(exe);
         Assert.Equal(EngineState.Ready, s.State);
         Assert.True(s.Version! >= EngineVersion.TryParse("1.1.22")!);
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task QuickCommands_KeepTheContract(string engine)
+    private static async Task QuickCommands_KeepTheContract(string engine)
     {
-        if (ExeFor(engine) is not { } exe) return;
+        var exe = ExeFor(engine);
         using var runner = new Safe(exe);
         ContractChecks.System(await RunMirrored(runner, LlmFitCommands.System(), LlmFitParsers.System));
         ContractChecks.System(await RunMirrored(runner, LlmFitCommands.System(new GlobalOptions { Memory = "8G" }), LlmFitParsers.System));
@@ -111,11 +104,9 @@ public sealed class LiveEngineTests
         ContractChecks.Doctor(doctor.Value!);
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task PlanningCommands_KeepTheContract(string engine)
+    private static async Task PlanningCommands_KeepTheContract(string engine)
     {
-        if (ExeFor(engine) is not { } exe) return;
+        var exe = ExeFor(engine);
         using var runner = new Safe(exe);
         const string m1 = "Qwen/Qwen2.5-7B-Instruct";
         StageThreeContract.Diff(await RunMirrored(runner,
@@ -145,11 +136,9 @@ public sealed class LiveEngineTests
         StageThreeContract.HfSearch(hf.Value!);
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task FullList_StreamsFromTheRealPipe(string engine)
+    private static async Task FullList_StreamsFromTheRealPipe(string engine)
     {
-        if (ExeFor(engine) is not { } exe) return;
+        var exe = ExeFor(engine);
         using var runner = new Safe(exe);
         var r = await new LlmFitClient(runner).ListAsync();
         Assert.True(r.IsOk, r.Message);
@@ -157,11 +146,9 @@ public sealed class LiveEngineTests
         ContractChecks.Catalog(r.Value.Take(200).ToList());
     }
 
-    [Theory]
-    [MemberData(nameof(Engines))]
-    public async Task Failures_AreTheSameOnBothEngines(string engine)
+    private static async Task Failures_AreTheSameOnBothEngines(string engine)
     {
-        if (ExeFor(engine) is not { } exe) return;
+        var exe = ExeFor(engine);
         using var runner = new Safe(exe);
         var client = new LlmFitClient(runner);
 
@@ -194,12 +181,11 @@ public sealed class LiveEngineTests
     }
 
     /// <summary>Gate 5, shape: both engines print the same keys and JSON types for the same commands.</summary>
-    [Fact]
+    [LiveEngineFact("built", "official")]
     public async Task BothEngines_PrintTheSameShape()
     {
-        if (!File.Exists(TestPaths.BuiltEngine) || !File.Exists(TestPaths.OfficialEngine)) return;
-        using var built = new Safe(TestPaths.BuiltEngine);
-        using var official = new Safe(TestPaths.OfficialEngine);
+        using var built = new Safe(LiveEngines.Require("built"));
+        using var official = new Safe(LiveEngines.Require("official"));
         var invocations = new[]
         {
             LlmFitCommands.System(), LlmFitCommands.HardwareList(), LlmFitCommands.HardwareShow("nvidia-rtx-4090"),

@@ -7,13 +7,17 @@ namespace LlmFitWindows.Tests.Features;
 /// <summary>
 /// Gate 6: every "app" row of docs\feature-inventory.md is declared by exactly its page's
 /// <see cref="IPageFeatureSet"/> in Core\Features, and no page declares an id that is not an app row of that page.
-/// While page lanes are still adding their feature sets, app rows of pages that have no feature set yet are listed
-/// in the test output rather than failing. Set LLMFIT_WINDOWS_GATE6=strict (the final gate run does) to fail on
-/// them too; the check also becomes strict by itself once every page with app rows has a feature set.
+/// Strict by default: an app row whose page has no feature set fails. A development run can set
+/// LLMFIT_WINDOWS_GATE6=lenient; the strict test then shows as skipped (never silently green) and the lenient one
+/// lists the undeclared rows. What this gate proves is that the declarations match the table; it does not prove
+/// that a page implements what it declares (the page tests and the UI walk do that).
 /// </summary>
 public sealed class FeatureInventoryGateTests(ITestOutputHelper output)
 {
-    public const string StrictVariable = "LLMFIT_WINDOWS_GATE6";
+    public const string ModeVariable = "LLMFIT_WINDOWS_GATE6";
+
+    public static bool IsLenient =>
+        string.Equals(Environment.GetEnvironmentVariable(ModeVariable), "lenient", StringComparison.OrdinalIgnoreCase);
 
     [Fact]
     public void Inventory_IsWellFormed()
@@ -24,20 +28,20 @@ public sealed class FeatureInventoryGateTests(ITestOutputHelper output)
         Assert.Contains(rows, r => r.IsApp);
     }
 
-    [Fact]
-    public void Gate6_FeatureSetsMatchTheInventory()
+    [Gate6Fact(lenient: false)]
+    public void Gate6_FeatureSetsMatchTheInventory() => RunGate(strict: true);
+
+    [Gate6Fact(lenient: true)]
+    public void Gate6_Lenient_ListsPagesWithoutAFeatureSet() => RunGate(strict: false);
+
+    private void RunGate(bool strict)
     {
         var rows = FeatureInventory.Read();
         var sets = PageFeatureSets.Discover();
-        var pagesWithAppRows = rows.Where(r => r.IsApp).Select(r => r.Page).ToHashSet(StringComparer.Ordinal);
-        var everyPageHasASet = pagesWithAppRows.All(p => sets.Any(s => s.Page.ToString() == p));
-        var strict = everyPageHasASet
-                     || string.Equals(Environment.GetEnvironmentVariable(StrictVariable), "strict", StringComparison.OrdinalIgnoreCase);
-
         var problems = FeatureInventory.GateProblems(rows, sets, strict, out var notYet);
 
         output.WriteLine($"Feature sets found: {string.Join(", ", sets.Select(s => $"{s.GetType().Name} ({s.Page}, {s.FeatureIds.Count} ids)"))}");
-        output.WriteLine(strict ? "Mode: strict (every page with app rows must declare them)." : "Mode: pages without a feature set are listed, not failed.");
+        output.WriteLine(strict ? "Mode: strict (every page with app rows must declare them)." : "Mode: lenient (development only).");
         foreach (var page in notYet.GroupBy(r => r.Page))
             output.WriteLine($"Not declared yet, no {page.Key} feature set: {string.Join(", ", page.Select(r => r.Id))}");
 
@@ -176,4 +180,17 @@ public abstract class SampleAbstractFeatures : IPageFeatureSet
 {
     public AppPage Page => AppPage.Settings;
     public IReadOnlyCollection<string> FeatureIds => [];
+}
+
+/// <summary>The strict gate runs unless LLMFIT_WINDOWS_GATE6=lenient; the lenient listing runs only then. Whichever
+/// is not running shows as skipped with the reason.</summary>
+public sealed class Gate6FactAttribute : FactAttribute
+{
+    public Gate6FactAttribute(bool lenient)
+    {
+        if (lenient && !FeatureInventoryGateTests.IsLenient)
+            Skip = $"Development mode only ({FeatureInventoryGateTests.ModeVariable}=lenient); the strict gate runs instead.";
+        else if (!lenient && FeatureInventoryGateTests.IsLenient)
+            Skip = $"Skipped: {FeatureInventoryGateTests.ModeVariable}=lenient is set, so the strict gate 6 did not run. Unset it for a real gate run.";
+    }
 }
