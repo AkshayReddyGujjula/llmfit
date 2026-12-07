@@ -882,6 +882,41 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
+    public async Task PendingDownloadServerAndChat_ReserveSharedSlotDuringColdVersionCheck()
+    {
+        using var fake = new FakeEngine().VersionDelay(1500);
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        var (session, host, _, term) = Make(fake);
+        using (host)
+        {
+            var dlTask = session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running);
+            Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
+            session.CancelDownload();
+            Assert.False((await dlTask).Started);
+            Assert.Null(host.Long.BusyKind);
+
+            var svTask = session.StartServerAsync(new RunRequest { Model = ModelFile });
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
+            session.StopServer();
+            Assert.False((await svTask).Started);
+            Assert.Null(host.Long.BusyKind);
+
+            var chatTask = session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            await Wait.UntilAsync(() => session.State.ChatRunning);
+            Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
+            host.Long.BeginClosing();
+            var chat = await chatTask;
+            Assert.False(chat.Opened);
+            Assert.Equal(LlmFitMessages.Closing, chat.Reason);
+            Assert.Null(host.Long.BusyKind);
+            Assert.Empty(term.Opened);
+            Assert.Empty(fake.LogLines());
+        }
+    }
+
+    [Fact]
     public async Task BusyReason_ReflectsHeldHfSearch_AcrossSessions()
     {
         using var fake = new FakeEngine();

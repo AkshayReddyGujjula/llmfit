@@ -699,8 +699,19 @@ public sealed class GetModelsSession
         if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseChat(model, BusyReason());
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        IDisposable? hold = null;
+        var handedOver = false;
         try
         {
+            // Reserve the shared slot before the async version check so app close sees the pending chat immediately.
+            hold = _host.Long.TryHold(LlmFitCommandKind.Run, StopChat, out var busyWhy);
+            if (hold is null)
+            {
+                var why = busyWhy ?? LlmFitMessages.Busy("another task");
+                FinishChatRefused(model, why, startCts);
+                return new ChatStart(false, why);
+            }
+
             lock (_gate)
             {
                 _chatStartCts = startCts;
@@ -727,6 +738,11 @@ public sealed class GetModelsSession
                 FinishChatRefused(model, status.Message, startCts);
                 return new ChatStart(false, status.Message);
             }
+            if (_host.Long.IsClosing)
+            {
+                FinishChatRefused(model, LlmFitMessages.Closing, startCts);
+                return new ChatStart(false, LlmFitMessages.Closing);
+            }
 
             var startInfo = ChatTerminal.Build(status.ExePath, _host.Defaults, r, ModelsDir, out var buildWhy);
             if (startInfo is null)
@@ -742,18 +758,9 @@ public sealed class GetModelsSession
                 return new ChatStart(false, LlmFitMessages.Cancelled);
             }
 
-            var hold = _host.Long.TryHold(LlmFitCommandKind.Run, StopChat, out var busyWhy);
-            if (hold is null)
-            {
-                var why = busyWhy ?? LlmFitMessages.Busy("another task");
-                FinishChatRefused(model, why, startCts);
-                return new ChatStart(false, why);
-            }
-
             var term = _terminal.TryOpen(startInfo, out var openWhy);
             if (term is null)
             {
-                hold.Dispose();
                 var why = openWhy ?? "Windows did not open the terminal window.";
                 FinishChatRefused(model, why, startCts);
                 return new ChatStart(false, why);
@@ -764,7 +771,7 @@ public sealed class GetModelsSession
             {
                 _chatSession = term;
                 _chatHold = hold;
-                cancelNow = startCts.IsCancellationRequested;
+                cancelNow = startCts.IsCancellationRequested || _host.Long.IsClosing;
                 if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
                 if (!cancelNow)
                 {
@@ -780,17 +787,19 @@ public sealed class GetModelsSession
                     };
                 }
             }
+            handedOver = true;
             _ = WatchChatAsync(term, hold, model);
             if (cancelNow)
             {
                 StopChat();
-                return new ChatStart(false, LlmFitMessages.Cancelled);
+                return new ChatStart(false, _host.Long.IsClosing ? LlmFitMessages.Closing : LlmFitMessages.Cancelled);
             }
             RaiseChanged();
             return new ChatStart(true, null);
         }
         finally
         {
+            if (!handedOver) hold?.Dispose();
             lock (_gate) if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
             startCts.Dispose();
             EndStart();

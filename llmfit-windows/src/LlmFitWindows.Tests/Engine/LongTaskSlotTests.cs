@@ -115,4 +115,41 @@ public sealed class LongTaskSlotTests
         Assert.Equal(1, Volatile.Read(ref disposedCancelled));
         hold2!.Dispose();
     }
+
+    [Fact]
+    public async Task TryStartAsync_ReservesSlotDuringVersionCheck_AndBeginClosingBlocksLaunchAndNewStarts()
+    {
+        using var fake = new FakeEngine().VersionDelay(1200);
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host();
+
+        var pending = host.Long.TryStartAsync(LlmFitCommands.Download(new DownloadOptions { Model = "a/b" }));
+        // The slot is reserved synchronously before the async version check returns, so app close sees it immediately.
+        Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
+        Assert.True(host.Long.IsBusy);
+
+        // Concurrent starts see the reserved slot and are refused.
+        var concurrent = await host.Long.TryStartAsync(LlmFitCommands.Update());
+        Assert.False(concurrent.Started);
+        Assert.Contains("Another long task", concurrent.Reason);
+
+        // Accepting close stops the pending reservation from launching once the version check finishes.
+        host.Long.BeginClosing();
+        Assert.True(host.Long.IsClosing);
+
+        var outcome = await pending.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(outcome.Started);
+        Assert.Equal(LlmFitMessages.Closing, outcome.Reason);
+        Assert.Null(host.Long.BusyKind);
+        Assert.Empty(fake.LogLines());
+
+        // New starts and holds are refused immediately after BeginClosing.
+        var afterClose = await host.Long.TryStartAsync(LlmFitCommands.Update());
+        Assert.False(afterClose.Started);
+        Assert.Equal(LlmFitMessages.Closing, afterClose.Reason);
+        Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var syncWhy));
+        Assert.Equal(LlmFitMessages.Closing, syncWhy);
+        Assert.Null(host.Long.TryHold(LlmFitCommandKind.HfSearch, out var holdWhy));
+        Assert.Equal(LlmFitMessages.Closing, holdWhy);
+    }
 }

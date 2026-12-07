@@ -273,6 +273,8 @@ public sealed class LongCommandRunner : IDisposable
     private LongCommand? _current;
     private LlmFitCommandKind? _held;
     private Action? _heldCancel;
+    private object? _reservation;
+    private bool _closing;
     private bool _disposed;
 
     public LongCommandRunner(string? exePath = null)
@@ -373,10 +375,24 @@ public sealed class LongCommandRunner : IDisposable
         return Launch(invocation, args, exe, onEvent, out command, out reason);
     }
 
+    /// <summary>True once <see cref="BeginClosing"/> or <see cref="Dispose"/> has been called.</summary>
+    public bool IsClosing
+    {
+        get { lock (_gate) return _closing || _disposed; }
+    }
+
+    /// <summary>Stops accepting new long commands or slot reservations (for example once app close is accepted,
+    /// before shutdown disposes the runner). Pending starts waiting on the version check will not launch after
+    /// this call.</summary>
+    public void BeginClosing()
+    {
+        lock (_gate) _closing = true;
+    }
+
     /// <summary>Starts a long command, waiting (without blocking) for the engine's version check when it has not
-    /// finished. The same refusals as <see cref="TryStart(LlmFitInvocation, out LongCommand?, out string?)"/>, except
-    /// that it never refuses because the check is still running. <paramref name="ct"/> stops the wait only; once
-    /// started, the command is stopped with <see cref="LongCommand.Cancel"/>.
+    /// finished. Reserves the one-long-task slot before awaiting the version check, so the app's close check sees
+    /// the pending start immediately and concurrent starts are refused. <paramref name="ct"/> stops the wait only;
+    /// once started, the command is stopped with <see cref="LongCommand.Cancel"/>.
     /// <code>
     /// var start = await EngineHost.Shared.Long.TryStartAsync(LlmFitCommands.Update(), e => Show(e), ct);
     /// if (start.Started) await start.Command!.Completion; else ShowError(start.Reason);
@@ -386,22 +402,64 @@ public sealed class LongCommandRunner : IDisposable
     {
         ct.ThrowIfCancellationRequested();
         if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
-        if (EngineCheck is { } check)
+
+        var reservation = new object();
+        using var pendingCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        lock (_gate)
         {
-            EngineStatus status;
-            try
+            ct.ThrowIfCancellationRequested();
+            reason = Refusal();
+            if (reason is not null) return LongStart.Refused(reason);
+            _held = invocation.Kind;
+            _reservation = reservation;
+            _heldCancel = () =>
             {
-                status = await check(exe, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                return LongStart.Refused(LlmFitMessages.Closing);
-            }
-            if (!status.IsReady) return LongStart.Refused(status.Message);
+                try { pendingCts.Cancel(); } catch (ObjectDisposedException) { }
+            };
         }
-        return Launch(invocation, args, exe, onEvent, out var command, out reason, ct)
-            ? new LongStart(true, command, null)
-            : LongStart.Refused(reason!);
+        RaiseBusyChanged();
+
+        var handedOver = false;
+        try
+        {
+            if (EngineCheck is { } check)
+            {
+                EngineStatus status;
+                try
+                {
+                    status = await check(exe, pendingCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return LongStart.Refused(IsClosing ? LlmFitMessages.Closing : LlmFitMessages.Cancelled);
+                }
+                if (!status.IsReady) return LongStart.Refused(status.Message);
+            }
+            if (Launch(invocation, args, exe, onEvent, out var command, out reason, ct, reservation))
+            {
+                handedOver = true;
+                return new LongStart(true, command, null);
+            }
+            return LongStart.Refused(reason!);
+        }
+        finally
+        {
+            if (!handedOver)
+            {
+                var released = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_reservation, reservation))
+                    {
+                        _held = null;
+                        _heldCancel = null;
+                        _reservation = null;
+                        released = true;
+                    }
+                }
+                if (released) RaiseBusyChanged();
+            }
+        }
     }
 
     /// <summary>The checks before the version gate: a long command, allowed arguments, a free slot, an engine file.</summary>
@@ -432,17 +490,35 @@ public sealed class LongCommandRunner : IDisposable
         return true;
     }
 
-    /// <summary>Starts llmfit if the slot is still free (checked again under the lock).</summary>
+    /// <summary>Starts llmfit if the slot is still free (or owned by <paramref name="reservation"/>), checked under the lock.</summary>
     private bool Launch(LlmFitInvocation invocation, IReadOnlyList<string> args, string exe,
         Action<LongCommandEvent>? onEvent, out LongCommand? command, out string? reason,
-        CancellationToken ct = default)
+        CancellationToken ct = default, object? reservation = null)
     {
         command = null;
         lock (_gate)
         {
             ct.ThrowIfCancellationRequested();
-            reason = Refusal();
-            if (reason is not null) return false;
+            if (_disposed || _closing)
+            {
+                reason = LlmFitMessages.Closing;
+                return false;
+            }
+            if (reservation is null)
+            {
+                reason = Refusal();
+                if (reason is not null) return false;
+            }
+            else if (!ReferenceEquals(_reservation, reservation))
+            {
+                reason = LlmFitMessages.Cancelled;
+                return false;
+            }
+            else if (_current is { IsRunning: true } running)
+            {
+                reason = LlmFitMessages.Busy(Word(running.Kind));
+                return false;
+            }
             var created = new LongCommand(invocation, args);
             if (onEvent is not null) created.Event += onEvent;
             var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
@@ -450,6 +526,12 @@ public sealed class LongCommandRunner : IDisposable
             {
                 reason = failure ?? "llmfit did not start.";
                 return false;
+            }
+            if (reservation is not null)
+            {
+                _held = null;
+                _heldCancel = null;
+                _reservation = null;
             }
             created.StartDelivery();
             command = created;
@@ -501,7 +583,7 @@ public sealed class LongCommandRunner : IDisposable
     /// <summary>Why a new long task cannot start now, or null. Call under the lock.</summary>
     private string? Refusal()
     {
-        if (_disposed) return LlmFitMessages.Closing;
+        if (_disposed || _closing) return LlmFitMessages.Closing;
         if (_current is { IsRunning: true } running) return LlmFitMessages.Busy(Word(running.Kind));
         if (_held is { } held) return LlmFitMessages.Busy(Word(held));
         return null;
