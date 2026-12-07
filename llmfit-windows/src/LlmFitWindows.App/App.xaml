@@ -14,15 +14,29 @@
                  the NavigationView itself (MainWindow.xaml). -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
-                    <!-- Stock accent controls (AccentButtonStyle, check boxes, toggles, links) use the Azure accent. -->
+                    <!-- Stock accent controls (AccentButtonStyle, check boxes, toggles, links) use the Azure accent of the
+                         app icon, whatever the Windows accent is: the whole ramp, in both themes (Light draws with
+                         Dark1, Dark with Light2). -->
+                    <Color x:Key="SystemAccentColor">#0E88E5</Color>
+                    <Color x:Key="SystemAccentColorLight1">#2EA6F2</Color>
+                    <Color x:Key="SystemAccentColorLight2">#4CC2FF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#99DBFF</Color>
                     <Color x:Key="SystemAccentColorDark1">#0068BA</Color>
+                    <Color x:Key="SystemAccentColorDark2">#004C8A</Color>
+                    <Color x:Key="SystemAccentColorDark3">#00335E</Color>
                     <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="NavPaneBrush" />
                     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="NavPaneBrush" />
                     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="NavPaneBrush" />
                     <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{ThemeResource FocusColor}" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
+                    <Color x:Key="SystemAccentColor">#0E88E5</Color>
+                    <Color x:Key="SystemAccentColorLight1">#2EA6F2</Color>
                     <Color x:Key="SystemAccentColorLight2">#4CC2FF</Color>
+                    <Color x:Key="SystemAccentColorLight3">#99DBFF</Color>
+                    <Color x:Key="SystemAccentColorDark1">#0068BA</Color>
+                    <Color x:Key="SystemAccentColorDark2">#004C8A</Color>
+                    <Color x:Key="SystemAccentColorDark3">#00335E</Color>
                     <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="NavPaneBrush" />
                     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="NavPaneBrush" />
                     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="NavPaneBrush" />
