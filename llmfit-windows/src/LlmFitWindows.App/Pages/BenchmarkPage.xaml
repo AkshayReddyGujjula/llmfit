@@ -1,17 +1,155 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Benchmark page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
+<!-- Benchmark: llmfit bench (JSON output) against model servers that are already running. llmfit prints its result only at
+     the end, so the running state has no percent. Every number shown is from llmfit's JSON document. -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.BenchmarkPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
-    xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
-            <TextBlock x:Name="PageTitle" Text="Benchmark" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE9D9;" Title="Not built yet" Body="llmfit bench and its saved results come here." />
+    xmlns:controls="using:LlmFitWindows.App.Controls"
+    xmlns:gm="using:LlmFitWindows.App.Pages.GetModels">
+
+    <pages:AppPageBase.Resources>
+        <ResourceDictionary>
+            <Style x:Key="CodeSurfaceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="12" />
+            </Style>
+            <Style x:Key="CodeTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
+                <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+            </Style>
+            <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallSecondaryTextStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+        </ResourceDictionary>
+    </pages:AppPageBase.Resources>
+
+    <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="24">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="PageTitle" Text="Benchmark" Style="{StaticResource PageTitleStyle}" Margin="0"
+                           AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Benchmark_Title" />
+                <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                           Text="llmfit bench measures models on model servers that are already running (Ollama, LM Studio, llama-server, vLLM, MLX, Ferrum). It does not start them." />
+            </StackPanel>
+
+            <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="Benchmark_Busy" />
+
+            <!-- Running: llmfit prints nothing until the end. -->
+            <Border x:Name="RunningCard" Style="{StaticResource CardBorderLargeStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="Benchmark_Running">
+                <StackPanel Spacing="12">
+                    <controls:LoadingBlock x:Name="RunningBlock" Text="llmfit is benchmarking. It shows the result when every run is done." />
+                    <TextBlock x:Name="ElapsedText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <controls:EmptyState x:Name="ProblemView" Visibility="Collapsed" AutomationProperties.AutomationId="Benchmark_Problem" />
+            <Border x:Name="ProblemSurface" Style="{StaticResource CodeSurfaceStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="Benchmark_ProblemText">
+                <TextBlock x:Name="ProblemText" Style="{StaticResource CodeTextStyle}" />
+            </Border>
+            <gm:Notice x:Name="EndBar" AutomationProperties.AutomationId="Benchmark_End" />
+
+            <StackPanel x:Name="ResultPanel" Spacing="16" Visibility="Collapsed" AutomationProperties.AutomationId="Benchmark_Result" />
+
+            <TextBlock x:Name="CommandText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                       Visibility="Collapsed" />
+            <Border x:Name="SetupCard" Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="Benchmark_Setup">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="What to measure" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <RadioButtons x:Name="ModeButtons" SelectedIndex="0" MaxColumns="3" SelectionChanged="ModeButtons_SelectionChanged"
+                                  AutomationProperties.Name="Benchmark kind" AutomationProperties.AutomationId="Benchmark_Mode">
+                        <x:String>Speed (tokens per second)</x:String>
+                        <x:String>Quality by role (--quality)</x:String>
+                        <x:String>Tool calls (--tool-calls)</x:String>
+                    </RadioButtons>
+                    <CheckBox x:Name="AllBox" Content="Every model on every running server (--all)" Checked="AllBox_Changed" Unchecked="AllBox_Changed"
+                              AutomationProperties.AutomationId="Benchmark_All" />
+                    <Grid x:Name="SetupGrid" ColumnSpacing="12" RowSpacing="12">
+                        <StackPanel x:Name="ModelPanel" Spacing="4">
+                            <TextBlock Text="Model (as the server names it)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="ModelBox" PlaceholderText="For example: qwen2.5:7b"
+                                     AutomationProperties.Name="Model" AutomationProperties.AutomationId="Benchmark_Model" />
+                        </StackPanel>
+                        <StackPanel x:Name="ProviderPanel" Spacing="4">
+                            <TextBlock Text="Server (--provider)" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ProviderBox" SelectedIndex="0" HorizontalAlignment="Stretch"
+                                      AutomationProperties.Name="Server" AutomationProperties.AutomationId="Benchmark_Provider">
+                                <x:String>auto</x:String>
+                                <x:String>ollama</x:String>
+                                <x:String>lmstudio</x:String>
+                                <x:String>llamacpp</x:String>
+                                <x:String>vllm</x:String>
+                                <x:String>mlx</x:String>
+                                <x:String>ferrum</x:String>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel x:Name="UrlPanel" Spacing="4">
+                            <TextBlock Text="Server address (--url, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="UrlBox" PlaceholderText="The server's default"
+                                     AutomationProperties.Name="Server address" AutomationProperties.AutomationId="Benchmark_Url" />
+                        </StackPanel>
+                        <StackPanel x:Name="RunsPanel" Spacing="4">
+                            <TextBlock Text="Counted runs (--runs)" Style="{StaticResource FieldLabelStyle}" />
+                            <NumberBox x:Name="RunsBox" Minimum="1" Maximum="100" SpinButtonPlacementMode="Hidden" PlaceholderText="3"
+                                       AutomationProperties.Name="Counted runs" AutomationProperties.AutomationId="Benchmark_Runs" />
+                        </StackPanel>
+                        <StackPanel x:Name="RolesPanel" Spacing="4">
+                            <TextBlock Text="Roles (--roles, comma list, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="RolesBox" PlaceholderText="All roles"
+                                     AutomationProperties.Name="Roles" AutomationProperties.AutomationId="Benchmark_Roles" />
+                        </StackPanel>
+                        <StackPanel x:Name="ConfigPanel" Spacing="4">
+                            <TextBlock Text="Quality config (--quality-config, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ConfigBox" PlaceholderText="llmfit's built-in tests"
+                                         AutomationProperties.Name="Quality config file" AutomationProperties.AutomationId="Benchmark_Config" />
+                                <Button Grid.Column="1" Content="Browse" Click="ConfigBrowse_Click"
+                                        AutomationProperties.Name="Choose a quality config file" AutomationProperties.AutomationId="Benchmark_ConfigBrowse" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="SkipPanel" Spacing="4">
+                            <TextBlock Text="Skip models containing (--skip, comma list)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="SkipBox" PlaceholderText="None"
+                                     AutomationProperties.Name="Skip models" AutomationProperties.AutomationId="Benchmark_Skip" />
+                        </StackPanel>
+                        <StackPanel x:Name="StorePanel" Spacing="4">
+                            <TextBlock Text="Save results to (LLMFIT_BENCH_STORE, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="StoreBox" PlaceholderText="llmfit's own folder"
+                                         AutomationProperties.Name="Results folder" AutomationProperties.AutomationId="Benchmark_Store" />
+                                <Button Grid.Column="1" Content="Browse" Click="StoreBrowse_Click"
+                                        AutomationProperties.Name="Choose the results folder" AutomationProperties.AutomationId="Benchmark_StoreBrowse" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                    <CheckBox x:Name="RoutingBox" Content="Also show the routing matrix (--routing)" AutomationProperties.AutomationId="Benchmark_Routing" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="StartButton" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
+                                Click="StartButton_Click" AutomationProperties.AutomationId="Benchmark_Start" />
+                        <Button x:Name="CancelButton" Content="Cancel" MinWidth="96" Click="CancelButton_Click" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="Benchmark_Cancel" />
+                    </StackPanel>
+                    <gm:Notice x:Name="StartBar" AutomationProperties.AutomationId="Benchmark_StartProblem" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

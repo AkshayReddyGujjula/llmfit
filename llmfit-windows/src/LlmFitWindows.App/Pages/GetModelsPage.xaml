@@ -1,17 +1,278 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Get models page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
+<!-- Get models: llmfit's hf-search, download (with live progress and Cancel) and run (a terminal chat, or a
+     background llama-server with Stop). Every word shown about a model comes from llmfit's own output. -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.GetModelsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
-    xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
-            <TextBlock x:Name="PageTitle" Text="Get models" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE896;" Title="Not built yet" Body="llmfit hf-search, download and run come here." />
+    xmlns:controls="using:LlmFitWindows.App.Controls"
+    xmlns:gm="using:LlmFitWindows.App.Pages.GetModels">
+
+    <pages:AppPageBase.Resources>
+        <ResourceDictionary>
+            <Style x:Key="CodeSurfaceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SurfaceAltBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="12" />
+            </Style>
+            <Style x:Key="CodeTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
+                <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+            </Style>
+            <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallSecondaryTextStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+        </ResourceDictionary>
+    </pages:AppPageBase.Resources>
+
+    <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="24">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="PageTitle" Text="Get models" Style="{StaticResource PageTitleStyle}" Margin="0"
+                           AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="GetModels_Title" />
+                <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                           Text="Find GGUF models on HuggingFace, download one with llmfit, and run it with your llama.cpp." />
+            </StackPanel>
+
+            <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="GetModels_Busy" />
+
+            <!-- ============ hf-search ============ -->
+            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Search HuggingFace" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search lists GGUF repositories that match your words." />
+                    </StackPanel>
+                    <Grid x:Name="SearchRow" ColumnSpacing="8" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBox x:Name="QueryBox" PlaceholderText="For example: qwen2.5 7b" KeyDown="QueryBox_KeyDown"
+                                 AutomationProperties.Name="Search words" AutomationProperties.AutomationId="GetModels_Query" />
+                        <NumberBox x:Name="LimitBox" Grid.Column="1" Value="10" Minimum="1" Maximum="100" Width="120"
+                                   SpinButtonPlacementMode="Hidden" PlaceholderText="Results"
+                                   AutomationProperties.Name="Number of results (--limit)" AutomationProperties.AutomationId="GetModels_Limit" />
+                        <Button x:Name="SearchButton" Grid.Column="2" Content="Search" Style="{StaticResource AccentButtonStyle}"
+                                MinWidth="96" Click="SearchButton_Click" AutomationProperties.AutomationId="GetModels_SearchButton" />
+                    </Grid>
+                    <gm:Notice x:Name="NetworkBar" AutomationProperties.AutomationId="GetModels_NoNetwork" />
+                    <controls:LoadingBlock x:Name="SearchLoading" Text="Searching HuggingFace with llmfit..." Visibility="Collapsed"
+                                           AutomationProperties.AutomationId="GetModels_SearchLoading" />
+                    <controls:EmptyState x:Name="SearchEmpty" Visibility="Collapsed" Glyph="&#xE721;"
+                                         AutomationProperties.AutomationId="GetModels_SearchEmpty" />
+                    <StackPanel x:Name="SearchResults" Spacing="8" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="GetModels_SearchResults" />
+                </StackPanel>
+            </Border>
+
+            <!-- ============ download ============ -->
+            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_DownloadCard">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Download" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Style="{StaticResource FieldLabelStyle}"
+                                   Text="llmfit download fetches one GGUF file (and its parts) into llama.cpp's models folder. With no quantization, llmfit picks the file that fits your memory." />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Repository or model name" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="DownloadModelBox" PlaceholderText="For example: bartowski/Qwen2.5-7B-Instruct-GGUF"
+                                 AutomationProperties.Name="Repository or model name" AutomationProperties.AutomationId="GetModels_DownloadModel" />
+                    </StackPanel>
+                    <Grid x:Name="DownloadOptionsGrid" ColumnSpacing="12" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel x:Name="QuantPanel" Spacing="4">
+                            <TextBlock Text="Quantization (--quant, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="QuantBox" PlaceholderText="For example: Q4_K_M"
+                                     AutomationProperties.Name="Quantization" AutomationProperties.AutomationId="GetModels_Quant" />
+                        </StackPanel>
+                        <StackPanel x:Name="BudgetPanel" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Memory budget in GB (--budget, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <NumberBox x:Name="BudgetBox" Minimum="0.1" Maximum="4096" SpinButtonPlacementMode="Hidden"
+                                       PlaceholderText="llmfit decides"
+                                       AutomationProperties.Name="Memory budget in GB" AutomationProperties.AutomationId="GetModels_Budget" />
+                        </StackPanel>
+                        <StackPanel x:Name="OutputDirPanel" Grid.Row="1" Spacing="4">
+                            <TextBlock Text="Save to folder (--output-dir, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="OutputDirBox" PlaceholderText="llmfit's models folder"
+                                         AutomationProperties.Name="Save to folder" AutomationProperties.AutomationId="GetModels_OutputDir" />
+                                <Button x:Name="OutputDirBrowse" Grid.Column="1" Content="Browse" Click="OutputDirBrowse_Click"
+                                        AutomationProperties.Name="Choose the folder to save to" AutomationProperties.AutomationId="GetModels_OutputDirBrowse" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="ModelsDirPanel" Grid.Row="1" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="Models folder (LLMFIT_MODELS_DIR, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ModelsDirBox" PlaceholderText="llmfit's default" LostFocus="ModelsDirBox_LostFocus"
+                                         AutomationProperties.Name="Models folder for download and run" AutomationProperties.AutomationId="GetModels_ModelsDir" />
+                                <Button x:Name="ModelsDirBrowse" Grid.Column="1" Content="Browse" Click="ModelsDirBrowse_Click"
+                                        AutomationProperties.Name="Choose the models folder" AutomationProperties.AutomationId="GetModels_ModelsDirBrowse" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="DownloadButton" Content="Download" Style="{StaticResource AccentButtonStyle}" MinWidth="112"
+                                Click="DownloadButton_Click" AutomationProperties.AutomationId="GetModels_DownloadButton" />
+                        <Button x:Name="ListFilesButton" Content="List files" MinWidth="96" Click="ListFilesButton_Click"
+                                AutomationProperties.Name="List the GGUF files in this repository (--list)"
+                                AutomationProperties.AutomationId="GetModels_ListFiles" />
+                        <Button x:Name="CancelDownloadButton" Content="Cancel" MinWidth="96" Click="CancelDownloadButton_Click"
+                                Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_CancelDownload" />
+                    </StackPanel>
+
+                    <!-- Running download -->
+                    <StackPanel x:Name="ProgressPanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_Progress">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ProgressRing x:Name="WaitRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="ProgressStatusText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <TextBlock x:Name="ProgressPercentText" Grid.Column="1" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold" />
+                        </Grid>
+                        <ProgressBar x:Name="DownloadProgress" Minimum="0" Maximum="100" IsIndeterminate="False"
+                                     AutomationProperties.Name="Download progress" />
+                        <TextBlock x:Name="ChosenRepoText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                    </StackPanel>
+
+                    <!-- Ended download or file list -->
+                    <gm:Notice x:Name="DownloadResultBar" AutomationProperties.AutomationId="GetModels_DownloadResult" />
+                    <Border x:Name="DownloadErrorSurface" Style="{StaticResource CodeSurfaceStyle}" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="GetModels_DownloadError">
+                        <TextBlock x:Name="DownloadErrorText" Style="{StaticResource CodeTextStyle}" />
+                    </Border>
+
+                    <!-- download -list -->
+                    <StackPanel x:Name="FilesPanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_Files">
+                        <TextBlock x:Name="FilesTitle" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level3" />
+                        <StackPanel x:Name="FilesList" Spacing="4" />
+                    </StackPanel>
+
+                    <Expander x:Name="DownloadLogExpander" Header="What llmfit printed" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                              AutomationProperties.AutomationId="GetModels_DownloadLog">
+                        <TextBlock x:Name="DownloadLogText" Style="{StaticResource CodeTextStyle}" />
+                    </Expander>
+                </StackPanel>
+            </Border>
+
+            <!-- ============ run ============ -->
+            <Border x:Name="ServerCard" Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_RunCard">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Run with llama.cpp" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Style="{StaticResource FieldLabelStyle}"
+                                   Text="llmfit run starts your installed llama.cpp on a downloaded GGUF file. Type a path, or part of a file name in llmfit's models folder. The llama.cpp folder comes from Settings." />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Model file" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="RunModelBox" PlaceholderText="For example: Qwen2.5-7B-Instruct-Q4_K_M"
+                                 AutomationProperties.Name="Model file name or path" AutomationProperties.AutomationId="GetModels_RunModel" />
+                    </StackPanel>
+                    <Grid x:Name="RunOptionsGrid" ColumnSpacing="12" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel x:Name="PortPanel" Spacing="4">
+                            <TextBlock Text="Server port (--port)" Style="{StaticResource FieldLabelStyle}" />
+                            <NumberBox x:Name="PortBox" Minimum="1" Maximum="65535" SpinButtonPlacementMode="Hidden" PlaceholderText="8080"
+                                       AutomationProperties.Name="Server port" AutomationProperties.AutomationId="GetModels_Port" />
+                        </StackPanel>
+                        <StackPanel x:Name="NglPanel" Grid.Column="1" Spacing="4">
+                            <TextBlock Text="GPU layers (--ngl)" Style="{StaticResource FieldLabelStyle}" />
+                            <NumberBox x:Name="NglBox" Minimum="-1" Maximum="1000" SpinButtonPlacementMode="Hidden" PlaceholderText="-1 (all)"
+                                       AutomationProperties.Name="GPU layers" AutomationProperties.AutomationId="GetModels_Ngl" />
+                        </StackPanel>
+                        <StackPanel x:Name="CtxPanel" Grid.Column="2" Spacing="4">
+                            <TextBlock Text="Context size (--ctx-size)" Style="{StaticResource FieldLabelStyle}" />
+                            <NumberBox x:Name="CtxBox" Minimum="1" Maximum="10000000" SpinButtonPlacementMode="Hidden" PlaceholderText="4096"
+                                       AutomationProperties.Name="Context size" AutomationProperties.AutomationId="GetModels_Ctx" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel x:Name="RunButtons" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ChatButton" Content="Chat in a terminal" Click="ChatButton_Click"
+                                AutomationProperties.AutomationId="GetModels_Chat" />
+                        <Button x:Name="StartServerButton" Content="Start server" Style="{StaticResource AccentButtonStyle}"
+                                Click="StartServerButton_Click" AutomationProperties.AutomationId="GetModels_StartServer" />
+                        <Button x:Name="StopServerButton" Content="Stop" MinWidth="96" Click="StopServerButton_Click" Visibility="Collapsed"
+                                AutomationProperties.Name="Stop the server (ends llmfit and llama-server)"
+                                AutomationProperties.AutomationId="GetModels_StopServer" />
+                    </StackPanel>
+                    <TextBlock x:Name="ChatStatusText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                               Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+
+                    <controls:LoadingBlock x:Name="ServerStarting" Text="Starting llmfit run..." Visibility="Collapsed"
+                                           AutomationProperties.AutomationId="GetModels_ServerStarting" />
+                    <StackPanel x:Name="ServerRunningPanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_ServerRunning">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Style="{StaticResource PillBorderStyle}" Background="{ThemeResource PositiveFillBrush}"
+                                    BorderBrush="{ThemeResource PositiveTextBrush}">
+                                <TextBlock Text="Running" Style="{StaticResource AppCaptionTextStyle}" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PositiveTextBrush}" />
+                            </Border>
+                            <TextBlock x:Name="ServerPortText" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBlock Text="Where it runs, as llmfit and llama-server printed it:" Style="{StaticResource FieldLabelStyle}" />
+                        <Border Style="{StaticResource CodeSurfaceStyle}">
+                            <TextBlock x:Name="ServerWhereText" Style="{StaticResource CodeTextStyle}" />
+                        </Border>
+                    </StackPanel>
+                    <gm:Notice x:Name="ServerResultBar" AutomationProperties.AutomationId="GetModels_ServerResult" />
+                    <Border x:Name="ServerErrorSurface" Style="{StaticResource CodeSurfaceStyle}" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="GetModels_ServerError">
+                        <TextBlock x:Name="ServerErrorText" Style="{StaticResource CodeTextStyle}" />
+                    </Border>
+                    <Expander x:Name="ServerLogExpander" Header="What llmfit and llama-server printed" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                              AutomationProperties.AutomationId="GetModels_ServerLog">
+                        <TextBlock x:Name="ServerLogText" Style="{StaticResource CodeTextStyle}" />
+                    </Expander>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

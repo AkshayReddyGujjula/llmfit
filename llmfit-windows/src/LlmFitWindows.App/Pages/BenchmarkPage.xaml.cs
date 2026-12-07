@@ -1,11 +1,451 @@
+using LlmFitWindows.App.Pages.GetModels;
+using LlmFitWindows.App.Controls;
+using LlmFitWindows.Core.ViewState.Benchmark;
+using LlmFitWindows.Core.Wire;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using static LlmFitWindows.App.Pages.GetModels.PageLayout;
+
 namespace LlmFitWindows.App.Pages;
 
-/// <summary>The Benchmark page. Stub from the shell.</summary>
+/// <summary>
+/// The Benchmark page: <c>llmfit bench --json</c> (speed, quality by role with the routing matrix, or the tool-call
+/// probe) against servers that already run, with Cancel. llmfit prints its document only at the end, so the running
+/// state shows how long it has run, not a percent. The work lives in <see cref="BenchmarkSession.Shared"/>.
+/// In UI walk runs the page draws <see cref="AppPageBase.StateData"/> and never runs llmfit.
+/// </summary>
 public sealed partial class BenchmarkPage : AppPageBase
 {
+    private BenchmarkSession? _session;
+    private BenchmarkViewState _last = new();
+    private DispatcherQueueTimer? _timer;
+    private bool _loaded;
+    private bool _prefilled;
+    private int _tileColumns;
+
     public BenchmarkPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => IsReady = true;
+        PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = true;
+        try
+        {
+            if (IsToolRun)
+            {
+                var state = BenchmarkStateData.FromJson(StateData);
+                Prefill(state.Request);
+                Render(state);
+                IsReady = true;
+                return;
+            }
+            _session = BenchmarkSession.Shared;
+            _session.Changed += OnSessionChanged;
+            var live = _session.State;
+            Prefill(live.Request);
+            Render(live);
+            _timer = DispatcherQueue.CreateTimer();
+            _timer.Interval = TimeSpan.FromSeconds(1);
+            _timer.Tick += (_, _) => { if (_last.Phase == BenchPhase.Running) ShowElapsed(_last); };
+            _timer.Start();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "Benchmark: load");
+        }
+        IsReady = true;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = false;
+        _timer?.Stop();
+        _timer = null;
+        if (_session is not null) _session.Changed -= OnSessionChanged;
+        _session = null;
+    }
+
+    private void OnSessionChanged()
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_loaded && _session is { } s) Render(s.State);
+        });
+    }
+
+    public override bool HandleShortcut(AppShortcut shortcut)
+    {
+        if (shortcut != AppShortcut.Cancel || _session is not { } s || s.State.Phase != BenchPhase.Running) return false;
+        s.Cancel();
+        return true;
+    }
+
+    // ---------------- form ----------------
+
+    private void Prefill(BenchmarkRequest r)
+    {
+        if (_prefilled) return;
+        _prefilled = true;
+        var routeModel = Route?.Parameter;
+        ModeButtons.SelectedIndex = (int)r.Mode;
+        AllBox.IsChecked = r.All;
+        ModelBox.Text = r.Model ?? routeModel ?? "";
+        var providers = ProviderBox.Items.OfType<string>().ToList();
+        var idx = r.Provider is null ? 0 : providers.FindIndex(p => p.Equals(r.Provider, StringComparison.OrdinalIgnoreCase));
+        ProviderBox.SelectedIndex = idx < 0 ? 0 : idx;
+        UrlBox.Text = r.Url ?? "";
+        if (r.Runs is { } runs) RunsBox.Value = runs;
+        RolesBox.Text = string.Join(",", r.Roles);
+        ConfigBox.Text = r.QualityConfig ?? "";
+        SkipBox.Text = string.Join(",", r.Skip);
+        StoreBox.Text = r.ResultsDir ?? "";
+        RoutingBox.IsChecked = r.Routing;
+        UpdateFormFor();
+    }
+
+    private BenchMode Mode => ModeButtons.SelectedIndex switch { 1 => BenchMode.Quality, 2 => BenchMode.ToolCalls, _ => BenchMode.Throughput };
+
+    /// <summary>Shows only the options llmfit uses for the chosen kind.</summary>
+    private void UpdateFormFor()
+    {
+        var mode = Mode;
+        var all = AllBox.IsChecked == true && mode != BenchMode.ToolCalls;
+        AllBox.Visibility = Vis(mode != BenchMode.ToolCalls);
+        ModelPanel.Visibility = Vis(!all);
+        RunsPanel.Visibility = Vis(mode != BenchMode.Quality);
+        RolesPanel.Visibility = Vis(mode == BenchMode.Quality);
+        ConfigPanel.Visibility = Vis(mode == BenchMode.Quality);
+        RoutingBox.Visibility = Vis(mode == BenchMode.Quality);
+        SkipPanel.Visibility = Vis(all);
+        StorePanel.Visibility = Vis(mode == BenchMode.Throughput);
+        Relayout(PageColumn.ActualWidth);
+    }
+
+    private void ModeButtons_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
+
+    private void AllBox_Changed(object sender, RoutedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
+
+    private static IReadOnlyList<string> CommaList(string text) =>
+        text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+
+    private BenchmarkRequest Request() => new()
+    {
+        Mode = Mode,
+        All = AllBox.IsChecked == true,
+        Model = ModelBox.Text,
+        Provider = ProviderBox.SelectedItem as string,
+        Url = UrlBox.Text,
+        Runs = IntOf(RunsBox),
+        Routing = RoutingBox.IsChecked == true,
+        Roles = CommaList(RolesBox.Text),
+        QualityConfig = ConfigBox.Text,
+        Skip = CommaList(SkipBox.Text),
+        ResultsDir = StoreBox.Text,
+    };
+
+    private void Relayout(double width)
+    {
+        if (width <= 0 || double.IsNaN(width)) return;
+        var cells = new FrameworkElement[] { ModelPanel, ProviderPanel, UrlPanel, RunsPanel, RolesPanel, ConfigPanel, SkipPanel, StorePanel }
+            .Where(c => c.Visibility == Visibility.Visible).ToList();
+        foreach (var c in new FrameworkElement[] { ModelPanel, ProviderPanel, UrlPanel, RunsPanel, RolesPanel, ConfigPanel, SkipPanel, StorePanel })
+            if (c.Visibility != Visibility.Visible) { Grid.SetRow(c, 0); Grid.SetColumn(c, 0); }
+        Flow(SetupGrid, cells, width < 640 ? 1 : 2);
+        var cols = width >= 900 ? 5 : width >= 560 ? 3 : width >= 360 ? 2 : 1;
+        if (cols != _tileColumns)
+        {
+            _tileColumns = cols;
+            if (_last.Phase == BenchPhase.Done) RenderResult(_last);
+        }
+    }
+
+    // ---------------- render ----------------
+
+    private void Render(BenchmarkViewState s)
+    {
+        _last = s;
+        var running = s.Phase == BenchPhase.Running;
+        // Only this page starts bench, so a running bench is this page's; any other busy reason is another page's task.
+        if (s.Busy is not null && !running) BusyBar.Show(NoticeKind.Info, "One task at a time", s.Busy);
+        else BusyBar.Hide();
+        StartButton.IsEnabled = s.Busy is null;
+        ToolTipService.SetToolTip(StartButton, s.Busy);
+        CancelButton.Visibility = Vis(running);
+
+        RunningCard.Visibility = Vis(running);
+        if (running) ShowElapsed(s);
+
+        CommandText.Text = s.CommandText is null ? "" : "llmfit command: " + s.CommandText;
+        CommandText.Visibility = Vis(s.CommandText is not null);
+
+        EndBar.Hide();
+        ProblemView.Visibility = Visibility.Collapsed;
+        ProblemSurface.Visibility = Visibility.Collapsed;
+        ResultPanel.Visibility = Visibility.Collapsed;
+        switch (s.Phase)
+        {
+            case BenchPhase.Cancelled:
+                EndBar.Show(NoticeKind.Info, "Benchmark cancelled", s.Message);
+                break;
+            case BenchPhase.Failed:
+                ShowProblem(s);
+                break;
+            case BenchPhase.Done when s.Problem == BenchProblem.NoResults:
+                ShowProblem(s);
+                break;
+            case BenchPhase.Done:
+                RenderResult(s);
+                break;
+        }
+    }
+
+    private void ShowElapsed(BenchmarkViewState s)
+    {
+        if (s.StartedAt is not { } at) { ElapsedText.Text = ""; return; }
+        var t = DateTimeOffset.Now - at;
+        ElapsedText.Text = t.TotalMinutes >= 1
+            ? $"Running for {(int)t.TotalMinutes} min {t.Seconds} s. Cancel stops llmfit and loses the runs so far."
+            : $"Running for {t.Seconds} s. Cancel stops llmfit and loses the runs so far.";
+    }
+
+    private void ShowProblem(BenchmarkViewState s)
+    {
+        (ProblemView.Glyph, ProblemView.Title) = s.Problem switch
+        {
+            BenchProblem.ProviderNotRunning => ("\uE774", "No model server answered"),
+            BenchProblem.ModelNotFound => ("\uE721", "The server does not have that model"),
+            BenchProblem.BadOptions => ("\uE783", "llmfit did not accept these options"),
+            BenchProblem.NoResults => ("\uE9D9", "llmfit returned no results"),
+            _ => ("\uE783", "The benchmark did not finish"),
+        };
+        ProblemView.Body = s.Problem switch
+        {
+            BenchProblem.ProviderNotRunning => "Start the server first (for example Ollama or LM Studio), then try again. llmfit said:",
+            BenchProblem.NoResults => s.Message ?? "",
+            _ => "llmfit said:",
+        };
+        ProblemView.Visibility = Visibility.Visible;
+        var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : s.Problem == BenchProblem.NoResults ? "" : s.Message ?? "";
+        ProblemText.Text = lines;
+        ProblemSurface.Visibility = Vis(lines.Length > 0);
+    }
+
+    private void RenderResult(BenchmarkViewState s)
+    {
+        ResultPanel.Children.Clear();
+        ResultPanel.Visibility = Visibility.Visible;
+        var d = s.Document;
+        if (d is null) return;
+        var heading = Text("Result", "AppSubtitleTextStyle");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        ResultPanel.Children.Add(heading);
+
+        if (d.Result is { } one) ResultPanel.Children.Add(ThroughputCard(one));
+        foreach (var r in d.Results ?? []) ResultPanel.Children.Add(ThroughputCard(r));
+        foreach (var q in d.QualityResults ?? []) ResultPanel.Children.Add(QualityCard(q));
+        if (d.Routing is { Count: > 0 } routing) ResultPanel.Children.Add(RoutingCard(routing, d.RunnerUps ?? []));
+        if (d.Verdict is not null) ResultPanel.Children.Add(ToolProbeCard(d));
+        if (s.SavedNote is { } note) ResultPanel.Children.Add(Text(note, "AppBodySmallSecondaryTextStyle", select: true));
+    }
+
+    private static string N(LlmNumber? n) => LlmNumber.Show(n);
+
+    private static Border Card(UIElement content) => new()
+    {
+        Style = (Style)Application.Current.Resources["CardBorderLargeStyle"],
+        Child = content,
+    };
+
+    private static TextBlock CardHeading(string text)
+    {
+        var t = Text(text, "AppBodyTextStyle", semiBold: true, select: true);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(t, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+        return t;
+    }
+
+    private Grid Tiles(params MetricTile[] tiles)
+    {
+        var g = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        foreach (var t in tiles) g.Children.Add(t);
+        Flow(g, tiles, Math.Max(1, Math.Min(_tileColumns == 0 ? 3 : _tileColumns, tiles.Length)));
+        return g;
+    }
+
+    private static MetricTile Tile(string label, string value, string unit = "", string note = "") =>
+        new() { Label = label, Value = value, Unit = unit, Note = note };
+
+    private Border ThroughputCard(BenchResult r)
+    {
+        var p = new StackPanel { Spacing = 12 };
+        p.Children.Add(CardHeading($"{r.Model ?? "-"} via {r.Provider ?? "-"}"));
+        var sum = r.Summary;
+        p.Children.Add(Tiles(
+            Tile("Speed", N(sum?.AvgTps), "tok/s avg", $"{N(sum?.MinTps)} min / {N(sum?.MaxTps)} max"),
+            Tile("First token", N(sum?.AvgTtftMs), sum?.AvgTtftMs is null ? "" : "ms avg", sum?.AvgTtftMs is null ? "n/a (streaming required)" : ""),
+            Tile("Latency", N(sum?.AvgTotalMs), "ms avg"),
+            Tile("Output", N(sum?.AvgOutputTokens), "tokens avg"),
+            Tile("Runs", N(sum?.NumRuns))));
+
+        var runs = r.Runs ?? [];
+        if (runs.Count > 0)
+        {
+            var table = new StackPanel { Spacing = 6 };
+            table.Children.Add(Row(["Run", "Speed (tok/s)", "", "First token (ms)", "Latency (ms)", "Prompt tokens", "Output tokens"], header: true, firstWeight: 0.6));
+            var max = runs.Select(x => x.Tps?.Value ?? 0).DefaultIfEmpty(0).Max();
+            for (var i = 0; i < runs.Count; i++)
+            {
+                var run = runs[i];
+                table.Children.Add(Divider());
+                var row = Row([(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), N(run.Tps), "", N(run.TtftMs), N(run.TotalMs), N(run.PromptTokens), N(run.OutputTokens)], firstWeight: 0.6);
+                var bar = Bar(run.Tps?.Value ?? 0, max);
+                Grid.SetColumn(bar, 2);
+                row.Children.Add(bar);
+                table.Children.Add(row);
+            }
+            var exp = new Expander
+            {
+                Header = $"Each counted run ({runs.Count})",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = table,
+                IsExpanded = true,
+            };
+            p.Children.Add(exp);
+        }
+        return Card(p);
+    }
+
+    /// <summary>A bar for one run's speed next to the fastest run, drawn with two star columns (no number is made).</summary>
+    private static Grid Bar(double value, double max)
+    {
+        var g = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4) };
+        g.Background = (Brush)Application.Current.Resources["MeterTrackBrush"];
+        var v = Math.Max(0, value);
+        var rest = Math.Max(0, max - v);
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(v <= 0 ? 0.0001 : v, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(rest <= 0 ? 0.0001 : rest, GridUnitType.Star) });
+        g.Children.Add(new Border { Background = (Brush)Application.Current.Resources["AccentBrush"], CornerRadius = new CornerRadius(4) });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(g, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return g;
+    }
+
+    private Border QualityCard(QualityResult q)
+    {
+        var p = new StackPanel { Spacing = 12 };
+        p.Children.Add(CardHeading($"{q.Model ?? "-"} via {q.Provider ?? "-"}"));
+        p.Children.Add(Tiles(
+            Tile("Quality", N(q.OverallQuality), "of 10"),
+            Tile("Speed", N(q.OverallSpeed), "t/s"),
+            Tile("Composite", N(q.OverallComposite))));
+        var roles = q.Roles ?? [];
+        if (roles.Count > 0)
+        {
+            var table = new StackPanel { Spacing = 6 };
+            table.Children.Add(Row(["Role", "Quality", "Speed (t/s)", "Composite", "Tests"], header: true));
+            foreach (var r in roles)
+            {
+                table.Children.Add(Divider());
+                table.Children.Add(Row([r.Role ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), N(r.TestCount)]));
+            }
+            p.Children.Add(table);
+        }
+        var tests = q.TestResults ?? [];
+        if (tests.Count > 0)
+        {
+            var list = new StackPanel { Spacing = 10 };
+            foreach (var t in tests)
+            {
+                var item = new StackPanel { Spacing = 2 };
+                item.Children.Add(Text($"{t.TestName ?? "-"} ({t.Role ?? "-"})", "AppBodySmallTextStyle", semiBold: true, select: true));
+                item.Children.Add(Text(
+                    $"Quality {N(t.Quality)} · {N(t.TokPerSec)} tok/s · Composite {N(t.Composite)} · First token {N(t.TtftMs)} ms · {N(t.WallTimeSec)} s · {N(t.EvalTokens)} tokens",
+                    "AppCaptionTextStyle", select: true));
+                if (!string.IsNullOrEmpty(t.Error)) item.Children.Add(Text("Error: " + t.Error, "AppBodySmallTextStyle", select: true));
+                if (!string.IsNullOrEmpty(t.ResponsePreview))
+                    item.Children.Add(new Border
+                    {
+                        Style = (Style)Resources["CodeSurfaceStyle"],
+                        Child = new TextBlock { Style = (Style)Resources["CodeTextStyle"], Text = t.ResponsePreview },
+                    });
+                list.Children.Add(item);
+            }
+            p.Children.Add(new Expander
+            {
+                Header = $"Each test ({tests.Count})",
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Content = list,
+            });
+        }
+        return Card(p);
+    }
+
+    private static Border RoutingCard(IReadOnlyList<RoutingPick> routing, IReadOnlyList<RoutingPick> runnerUps)
+    {
+        var p = new StackPanel { Spacing = 8 };
+        p.Children.Add(CardHeading("Routing matrix"));
+        p.Children.Add(Row(["Role", "Best model", "Quality", "Speed (t/s)", "Composite"], header: true));
+        foreach (var r in routing)
+        {
+            p.Children.Add(Divider());
+            p.Children.Add(Row([r.Role ?? "-", r.Model ?? "-", N(r.Quality), N(r.Speed), N(r.Composite)]));
+        }
+        if (runnerUps.Count > 0)
+        {
+            p.Children.Add(Text("Runner-ups", "AppBodySmallTextStyle", semiBold: true));
+            p.Children.Add(Row(["Role", "Model", "Quality", "Speed (t/s)", "Composite", "Note"], header: true));
+            foreach (var r in runnerUps)
+            {
+                p.Children.Add(Divider());
+                p.Children.Add(Row([r.Role ?? "-", r.Model ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), r.Note ?? "-"]));
+            }
+        }
+        return Card(p);
+    }
+
+    private static Border ToolProbeCard(BenchDocument d)
+    {
+        var attempts = d.Attempts ?? [];
+        var p = new StackPanel { Spacing = 8 };
+        p.Children.Add(CardHeading($"{d.Model ?? "-"} ({d.Provider ?? "-"}): tool calls {d.Verdict}"));
+        p.Children.Add(Text($"{N(d.Passed)}/{attempts.Count} attempts returned a usable call", "AppBodyTextStyle", select: true));
+        for (var i = 0; i < attempts.Count; i++)
+            p.Children.Add(Text($"Attempt {i + 1}: {attempts[i]}", "AppBodySmallSecondaryTextStyle", select: true));
+        return Card(p);
+    }
+
+    // ---------------- actions ----------------
+
+    private void StartButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun || _session is not { } s) return;
+        StartBar.Hide();
+        if (!s.Start(Request(), out var why)) StartBar.Show(NoticeKind.Warning, "The benchmark did not start", why);
+    }
+
+    private void CancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsToolRun) _session?.Cancel();
+    }
+
+    private async void ConfigBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun) return;
+        try { if (await PickFileAsync(".yaml", ".yml") is { } p) ConfigBox.Text = p; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Benchmark: choose file"); }
+    }
+
+    private async void StoreBrowse_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun) return;
+        try { if (await PickFolderAsync() is { } p) StoreBox.Text = p; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Benchmark: choose folder"); }
     }
 }
