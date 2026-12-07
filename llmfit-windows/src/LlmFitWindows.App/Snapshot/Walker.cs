@@ -9,7 +9,7 @@ namespace LlmFitWindows.App.Snapshots;
 /// picture is taken by its own snapshot process (so one broken page cannot stop the walk), off-screen and without
 /// taking focus, with its own data folder. Writes the pictures, walk.log (one line per failed case: EMPTY when all is
 /// well) and walk-summary.txt. Exit code 0 when walk.log is empty, else 2.
-/// Environment: LLMFITWINDOWS_WALK_FILTER=shell-models-stub,models-nothing-fits (only those states);
+/// Environment: LLMFITWINDOWS_WALK_FILTER=models-nothing-fits,about-filled (only those states);
 /// LLMFITWINDOWS_WALK_PARALLEL=2 (1 to 4, default 2); LLMFITWINDOWS_WALK_SIZES=960x540,1366x768 (default all four).</summary>
 public static class Walker
 {
@@ -18,6 +18,10 @@ public static class Walker
 
     /// <summary>Above this RAM use (percent) the walk waits before starting another snapshot.</summary>
     public const int MemoryCapPercent = 88;
+
+    /// <summary>How long one case (one snapshot process) may take before the walk kills it. The snapshot's own hard limit
+    /// is a little shorter (<see cref="Snapshot.HardTimeoutMs"/>), so a slow case writes its log before it is killed.</summary>
+    public const int CaseTimeoutSeconds = 120;
 
     public sealed record Case(UiState State, string Theme, string Size)
     {
@@ -106,12 +110,12 @@ public static class Walker
 
         using var proc = Process.Start(psi);
         if (proc is null) return "could not start the snapshot process";
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(CaseTimeoutSeconds));
         try { await proc.WaitForExitAsync(cts.Token); }
         catch (OperationCanceledException)
         {
             try { proc.Kill(entireProcessTree: true); } catch (Exception) { }
-            return "killed after 90 s";
+            return $"killed after {CaseTimeoutSeconds} s";
         }
         if (proc.ExitCode == 0 && File.Exists(png)) return null;
         var detail = ReadErrors(Path.ChangeExtension(png, ".log"));

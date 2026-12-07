@@ -28,7 +28,14 @@ internal static class Snapshot
 {
     public const int ReadyTimeoutMs = 20_000;
     public const int SettleMs = 500;
-    public const int HardTimeoutMs = 60_000;
+
+    /// <summary>A stuck snapshot exits with 3 after this long: a little under the walk's own limit per case, so the log
+    /// says why before the walk would kill the process.</summary>
+    public const int HardTimeoutMs = (Walker.CaseTimeoutSeconds - 5) * 1000;
+
+    /// <summary>The picture's mean brightness (0 to 255) must be at least this in Light and at most
+    /// 255 minus this in Dark; anything else means the theme asked for was not drawn.</summary>
+    public const double ThemeLumaMargin = 128;
 
     public static async Task<int> RunAsync(MainWindow window, LaunchOptions o, ILogger appLog)
     {
@@ -36,22 +43,34 @@ internal static class Snapshot
         var logPath = Path.ChangeExtension(outPath, ".log");
         var lines = new List<string>();
         var errors = new List<string>();
+        var logLock = new object();
         void Log(string s)
         {
-            lines.Add($"{DateTime.Now:HH:mm:ss.fff} {s}");
-            try { File.WriteAllLines(logPath, lines); } catch (Exception) { }
+            lock (logLock)
+            {
+                lines.Add($"{DateTime.Now:HH:mm:ss.fff} {s}");
+                try { File.WriteAllLines(logPath, lines); } catch (Exception) { }
+            }
             appLog.LogInformation("Snapshot: {Line}", s);
         }
 
-        // Hard limit so a stuck snapshot never leaves a window behind.
+        // Hard limit so a stuck snapshot never leaves a window behind. Cancelled when the run ends.
+        using var hardLimit = new CancellationTokenSource();
         _ = Task.Run(async () =>
         {
-            await Task.Delay(HardTimeoutMs);
+            try { await Task.Delay(HardTimeoutMs, hardLimit.Token); }
+            catch (OperationCanceledException) { return; }
             Log("TIMEOUT (hard limit)");
             Environment.Exit(3);
         });
+        try { return await RunCoreAsync(window, o, appLog, outPath, errors, Log); }
+        finally { hardLimit.Cancel(); }
+    }
 
-        ErrorReporter.Reported += (ex, where) => errors.Add($"{where}: {ex.GetType().Name}: {ex.Message}");
+    private static async Task<int> RunCoreAsync(MainWindow window, LaunchOptions o, ILogger appLog, string outPath,
+        List<string> errors, Action<string> Log)
+    {
+        ErrorReporter.Reported += (ex, where) => { lock (errors) errors.Add($"{where}: {ex.GetType().Name}: {ex.Message}"); };
 
         try
         {
@@ -79,7 +98,7 @@ internal static class Snapshot
             if (!ready)
             {
                 Log($"TIMEOUT page {page.GetType().Name} not ready after {ReadyTimeoutMs / 1000} s");
-                await CaptureAsync(window, outPath, Log);
+                await CaptureAsync(window, outPath, null, [], Log);
                 return 3;
             }
             var root = window.Root;
@@ -87,13 +106,26 @@ internal static class Snapshot
             if (o.Pane is { } pane && !window.SetMenuPaneOpen(pane == PaneOverride.Expanded))
                 errors.Add("pane: the menu cannot stay open below 1008 logical px wide");
             await Task.Delay(SettleMs);
+
+            // The probe goes in after the page is ready and has built its content, so the page cannot drop it.
+            FrameworkElement? probe = null;
+            var probeKind = LayoutProbe.Requested();
+            if (probeKind is not null) probe = LayoutProbe.Inject(window, page, probeKind, errors, Log);
+
             root.UpdateLayout();
             for (var f = 0; f < 2; f++) await NextFrame();
 
             Log($"page={page.GetType().Name} theme={root.ActualTheme} scale={root.XamlRoot.RasterizationScale} " +
                 $"client={root.ActualWidth:0}x{root.ActualHeight:0} logical menu={(window.IsMenuCollapsed ? "collapsed" : "expanded")}");
+            var expectedTheme = ExpectedTheme(o);
+            CheckTheme(window, page, expectedTheme, errors, Log);
             LayoutCheck.Run(window, page, errors, Log);
-            await CaptureAsync(window, outPath, Log);
+            // The text checks measure live text blocks without their limits; lay the page out again before the picture.
+            root.UpdateLayout();
+            for (var f = 0; f < 2; f++) await NextFrame();
+            if (probe is not null && !LayoutProbe.IsInTree(probe, window.Root))
+                errors.Add($"probe: '{probeKind}' was added but is gone from the page by the time the checks ran (the page rebuilt its content)");
+            await CaptureAsync(window, outPath, expectedTheme, errors, Log);
         }
         catch (Exception ex)
         {
@@ -144,7 +176,34 @@ internal static class Snapshot
         log($"size check: asked {want}, content {w:0}x{h:0}, menu {(window.IsMenuCollapsed ? "collapsed" : "expanded")}");
     }
 
-    private static async Task CaptureAsync(MainWindow window, string outPath, Action<string> log)
+    /// <summary>The theme the window must be drawn in: --theme, else the saved choice, else Windows' app theme. Null in a
+    /// Windows contrast theme (the contrast colours win and are not light or dark).</summary>
+    private static ElementTheme? ExpectedTheme(LaunchOptions o)
+    {
+        if (TokenColors.IsHighContrast) return null;
+        return o.Theme switch
+        {
+            ThemeOverride.Light => ElementTheme.Light,
+            ThemeOverride.Dark => ElementTheme.Dark,
+            _ => Appearance.Current switch
+            {
+                Core.Settings.ThemeChoice.Light => ElementTheme.Light,
+                Core.Settings.ThemeChoice.Dark => ElementTheme.Dark,
+                _ => Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light,
+            },
+        };
+    }
+
+    /// <summary>The window, the page and the menu must all be in the expected theme.</summary>
+    private static void CheckTheme(MainWindow window, FrameworkElement page, ElementTheme? expected, List<string> errors, Action<string> log)
+    {
+        if (expected is not { } want) { log("theme check: skipped (Windows contrast theme)"); return; }
+        foreach (var (what, e) in new (string, FrameworkElement)[] { ("window", window.Root), ("page", page), ("menu", window.Menu) })
+            if (e.ActualTheme != want) errors.Add($"theme: the {what} is drawn {e.ActualTheme}, but {want} was asked for");
+        log($"theme check: expected {want}");
+    }
+
+    private static async Task CaptureAsync(MainWindow window, string outPath, ElementTheme? expected, List<string> errors, Action<string> log)
     {
         var root = window.Root;
         var scale = root.XamlRoot.RasterizationScale;
@@ -155,6 +214,7 @@ internal static class Snapshot
         var px = (await rtb.GetPixelsAsync()).ToArray();
         var bg = TokenColors.Get("ContentLayerColor", root.ActualTheme);
         FlattenPremultiplied(px, bg.B, bg.G, bg.R);
+        CheckBrightness("picture", px, expected, errors, log);
         await WritePngAsync(outPath, px, (uint)rtb.PixelWidth, (uint)rtb.PixelHeight, 96 * scale);
         log($"png {outPath} {rtb.PixelWidth}x{rtb.PixelHeight}");
         px = null;
@@ -162,8 +222,31 @@ internal static class Snapshot
         // 2) PrintWindow of OUR window only (never the desktop), with the window's own buttons.
         var winPath = Path.ChangeExtension(outPath, ".window.png");
         var (wpx, w, h) = Native.CaptureWindow(window.Hwnd);
+        // The window's caption-button strip (top right, title bar height) must be in the theme too.
+        var captionH = Math.Min(h, (int)Math.Round(32 * scale));
+        var captionW = Math.Min(w, (int)Math.Round(140 * scale));
+        var strip = new byte[captionW * captionH * 4];
+        for (var y = 0; y < captionH; y++)
+            System.Buffer.BlockCopy(wpx, (y * w + (w - captionW)) * 4, strip, y * captionW * 4, captionW * 4);
+        CheckBrightness("window title bar", strip, expected, errors, log);
         await WritePngAsync(winPath, wpx, (uint)w, (uint)h, 96 * scale);
         log($"window.png {winPath} {w}x{h}");
+    }
+
+    /// <summary>Mean brightness of BGRA pixels: a Light picture is mostly light, a Dark one mostly dark.</summary>
+    private static void CheckBrightness(string what, byte[] bgra, ElementTheme? expected, List<string> errors, Action<string> log)
+    {
+        if (bgra.Length == 0) return;
+        double sum = 0;
+        var n = 0;
+        for (var i = 0; i < bgra.Length; i += 16, n++) // every fourth pixel is plenty
+            sum += 0.0722 * bgra[i] + 0.7152 * bgra[i + 1] + 0.2126 * bgra[i + 2];
+        var mean = sum / n;
+        log($"brightness: {what} mean {mean:0} of 255");
+        if (expected == ElementTheme.Light && mean < ThemeLumaMargin)
+            errors.Add($"theme: the {what} is dark (mean brightness {mean:0}) but Light was asked for");
+        if (expected == ElementTheme.Dark && mean > 255 - ThemeLumaMargin)
+            errors.Add($"theme: the {what} is light (mean brightness {mean:0}) but Dark was asked for");
     }
 
     private static async Task<bool> WaitAsync(Action<Action> subscribe, int timeoutMs)

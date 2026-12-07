@@ -53,8 +53,12 @@ shell, the routes or the tokens; ask the shell owner instead.
    `AutomationProperties.Name`. Every control must be reachable with Tab and work with Enter or Space.
 8. A disabled control shows its reason in visible text beside it. No dead buttons: a feature that is not built has no
    button.
-9. A long llmfit command (download, run, bench, update): register `App.AddCloseCheck(...)` to ask before the app
-   closes while it runs, and `App.AddShutdownStep(...)` to stop it (each step gets 10 s).
+9. Closing: the shell already asks before closing while llmfit's long command runs (download, run, bench, update,
+   hf-search) and stops it on exit. A page with other work of its own calls `AddCloseCheckWhileShown(() => ...)`
+   once in its constructor: return one sentence ("A model download is still running.") or null. The shell asks every
+   check and shows one dialog; a check that throws or does not answer within 5 s counts as "may be running". For a
+   stop step use `AddShutdownStepWhileShown(...)` (background thread, 10 s). Both stay registered only while the page
+   is shown. `App.AddCloseCheck` and `App.AddShutdownStep` return an `IDisposable` for anything else.
 10. Empty and error states use `controls:EmptyState`; loading uses `controls:LoadingBlock`. Never a blank area.
 
 ## Tokens and controls
@@ -124,13 +128,13 @@ One JSON file per state in `llmfit-windows/tests/ui-states/`. Adding a file adds
 ```powershell
 $exe = "llmfit-windows\src\LlmFitWindows.App\bin\Debug\net10.0-windows10.0.26100.0\win-x64\LlmFitWindows.exe"
 # One picture (writes .png, .window.png and .log). The window opens off-screen and never takes focus.
-Start-Process $exe -Wait -ArgumentList '--snapshot','models','"<folder>\models.png"','--theme','Dark','--state','shell-models-stub','--size','1366x768'
+Start-Process $exe -Wait -ArgumentList '--snapshot','models','"<folder>\models.png"','--theme','Dark','--state','models-nothing-fits','--size','1366x768'
 # Every state x 4 sizes x 2 themes.
 Start-Process $exe -Wait -ArgumentList '--walk','"<folder>"'
 ```
 
 The exe is a Windows app, so PowerShell does not wait for it unless you use `Start-Process -Wait`. Run both through
-the shared build lock. Options: `LLMFITWINDOWS_WALK_FILTER=models-nothing-fits,shell-models-stub` (only those
+the shared build lock. Options: `LLMFITWINDOWS_WALK_FILTER=models-nothing-fits,about-filled` (only those
 states), `LLMFITWINDOWS_WALK_SIZES=960x540` (only those sizes), `LLMFITWINDOWS_WALK_PARALLEL=2` (1 to 4; the 4K
 pictures always run one at a time). Without `--size` a snapshot uses the start size. `--pane compact` closes the menu
 to icons on a wide window.
@@ -151,6 +155,10 @@ settings. **Open the PNGs and look at them**, in light and dark. A clean walk pr
 
 ### Prove the checks
 
-A state whose `data` holds `"layoutProbe": "overflow"`, `"clip"`, `"overlap"` or `"offcentre"` adds one known-broken
-element to the page (tool runs only). Each such snapshot must fail with that check. Put probe states only in the
-build output's `ui-states\` folder while you test, never in `tests/ui-states` (they fail on purpose).
+A state whose `data` holds `"layoutProbe": "<kind>"` gets one known-broken thing (tool runs only), added by the
+snapshot after the page is ready. Each such snapshot must fail with the matching check. The kinds are listed in
+`Snapshot\LayoutProbe.cs`: `overflow`, `clip`, `clip-button`, `clip-runs`, `clip-vertical`, `clip-menu` (needs the
+menu open, 1366 wide or more), `overlap`, `overlap-visual`, `offcentre`, `theme` and `dropped` (the probe is removed
+again, as a page that rebuilds its column would). An unknown kind, a page with no column to put the probe in, or a
+probe gone by the time the checks run is an error too. Put probe states only in the build output's `ui-states\`
+folder while you test, never in `tests/ui-states` (they fail on purpose).
