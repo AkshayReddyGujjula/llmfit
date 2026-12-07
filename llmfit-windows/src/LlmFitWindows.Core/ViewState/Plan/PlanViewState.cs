@@ -421,7 +421,7 @@ public static class StorageViewBuilder
                 Quant = PlanViewBuilder.Show(m.BestQuant),
                 Fit = PlanViewBuilder.Show(m.FitLevel),
                 FitLevel = m.Fit,
-                Runtime = LlmFitTerms.ShowRuntime(m.Runtime),
+                Runtime = LlmFitCliFormat.Runtime(m.Runtime),
                 Score = LlmFitCliFormat.Fixed(m.Score, 1),
                 DiskGb = LlmFitCliFormat.Fixed(m.DiskSizeGb, 2),
                 Context = LlmNumber.Show(m.EffectiveContextLength),

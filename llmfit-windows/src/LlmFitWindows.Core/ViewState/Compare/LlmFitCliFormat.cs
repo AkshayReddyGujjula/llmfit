@@ -81,6 +81,11 @@ public static class LlmFitCliFormat
     /// <summary><see cref="Rounded(double, int)"/> for a value llmfit printed, or "-".</summary>
     public static string Rounded(LlmNumber? n, int decimals) => n is { } v ? Rounded(v.Value, decimals) : LlmNumber.Missing;
 
+    /// <summary>llmfit's runtime label (<c>fit.rs:147-157</c>) for any spelling, including the Rust variant
+    /// "BitNet" that diff and storage print and <see cref="LlmFitTerms.ParseRuntime"/> does not read yet.</summary>
+    public static string Runtime(string? s) =>
+        string.Equals(s?.Trim(), "BitNet", StringComparison.OrdinalIgnoreCase) ? LlmFitTerms.Display(Wire.Runtime.BitnetCpp) : LlmFitTerms.ShowRuntime(s);
+
     /// <summary>A whole number llmfit printed (cores, counts, tokens), or "-".</summary>
     public static string Whole(LlmNumber? n) => LlmNumber.Show(n);
 

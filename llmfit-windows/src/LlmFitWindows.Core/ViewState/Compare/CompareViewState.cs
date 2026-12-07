@@ -221,7 +221,7 @@ public static class CompareViewStateBuilder
             // display.rs:400-407: fit emoji and text. The page shows the text with its own fit icon.
             new CompareRow("Fit", models.Select(m => new CompareCell { Text = LlmFitTerms.ShowFitLevel(m.FitLevel) }).ToList()),
             new CompareRow("Run Mode", models.Select(m => new CompareCell { Text = LlmFitTerms.ShowRunMode(m.RunMode) }).ToList()),
-            new CompareRow("Runtime", models.Select(m => new CompareCell { Text = LlmFitTerms.ShowRuntime(m.Runtime) }).ToList()),
+            new CompareRow("Runtime", models.Select(m => new CompareCell { Text = LlmFitCliFormat.Runtime(m.Runtime) }).ToList()),
             // display.rs:420-432: {:.1}% and a delta. Lower is better (tui_ui.rs:1466-1470).
             new CompareRow("Memory %", models.Select((m, i) => Delta(m.UtilizationPct is null ? LlmNumber.Missing : Fixed1(m.UtilizationPct) + "%", i,
                 V(m.UtilizationPct) - V(b.UtilizationPct), higherIsBetter: false, m.UtilizationPct is null || b.UtilizationPct is null)).ToList(),

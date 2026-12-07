@@ -55,6 +55,14 @@ public class LlmFitCliFormatTests
         Assert.Equal(expected, LlmFitCliFormat.GbPerSession(gb));
 
     [Theory]
+    [InlineData("LlamaCpp", "llama.cpp")]
+    [InlineData("BitNet", "bitnet.cpp")]
+    [InlineData("Vllm", "vLLM")]
+    [InlineData(null, "-")]
+    public void Runtime_uses_llmfits_label_for_every_spelling(string? raw, string expected) =>
+        Assert.Equal(expected, LlmFitCliFormat.Runtime(raw));
+
+    [Theory]
     [InlineData(28.888009218077602, 1, "28.9")]
     [InlineData(100.0, 1, "100.0")]
     [InlineData(8.933897337600001, 2, "8.93")]
