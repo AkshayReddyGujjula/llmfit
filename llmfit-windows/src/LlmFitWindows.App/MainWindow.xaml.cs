@@ -39,10 +39,13 @@ public sealed partial class MainWindow : Window
             TitleIcon.Source = new BitmapImage(new Uri(icon));
         }
 
+        MenuProductName.Text = ProductInfo.ProductName;
+
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarRow);
         HookAppearance();
-        RootGrid.ActualThemeChanged += (_, _) => ColourCaptionButtons();
+        RootGrid.ActualThemeChanged += (_, _) => { ColourCaptionButtons(); ShowLogo(); };
+        ShowLogo();
         WatchContrastTheme();
         ColourCaptionButtons();
 
@@ -81,6 +84,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The title bar's product name, checked by the snapshot tool for clipping.</summary>
     internal TextBlock TitleTextBlock => TitleText;
+
+    /// <summary>The product name in the side menu's header, checked for clipping while the menu is open.</summary>
+    internal TextBlock MenuProductNameBlock => MenuProductName;
 
     /// <summary>The route the current page was opened with.</summary>
     public RouteArgs? CurrentRoute => (ContentFrame.Content as AppPageBase)?.Route;
@@ -293,6 +299,24 @@ public sealed partial class MainWindow : Window
         };
         if (RootGrid.RequestedTheme != requested) RootGrid.RequestedTheme = requested;
         ColourCaptionButtons();
+    }
+
+    private ElementTheme? _logoTheme;
+
+    /// <summary>The side menu's logo: the dark-theme file on a dark theme, else the light one (both from
+    /// llmfit-windows\assets\icon\, copied beside the exe as Assets\logo-*.png).</summary>
+    private void ShowLogo()
+    {
+        var theme = RootGrid.ActualTheme == ElementTheme.Dark ? ElementTheme.Dark : ElementTheme.Light;
+        if (_logoTheme == theme) return;
+        var file = Path.Combine(AppContext.BaseDirectory, "Assets", theme == ElementTheme.Dark ? "logo-dark.png" : "logo-light.png");
+        if (!File.Exists(file))
+        {
+            Program.Log.LogWarning("Logo file missing: {File}", file);
+            return;
+        }
+        _logoTheme = theme;
+        MenuLogo.Source = new BitmapImage(new Uri(file));
     }
 
     /// <summary>ActualThemeChanged does not always fire when Windows turns a contrast theme on or off, so also listen

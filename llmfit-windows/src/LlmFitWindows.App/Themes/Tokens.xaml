@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Design tokens: a monochrome accent, a blue menu marker, and green, amber and red only for llmfit's own fit
-     levels and errors. ThemeDictionaries MUST come before every other entry (WinUI error WMC0035 otherwise).
+<!-- Design tokens: Fluent Azure accent and menu marker (from the app icon), calm neutral surfaces, and green, teal,
+     amber and red only for llmfit's own fit levels and errors. ThemeDictionaries MUST come before every other entry (WinUI error WMC0035 otherwise).
      High contrast: fills use the window colour, text the window text colour, strokes and accent the highlight. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -12,29 +12,29 @@
             <Color x:Key="NavPaneColor">#FFFFFF</Color>
             <Color x:Key="CardFillColor">#FFFFFF</Color>
             <Color x:Key="SurfaceAltColor">#F5F5F6</Color>
-            <Color x:Key="SelectedFillColor">#EFEFF1</Color>
+            <Color x:Key="SelectedFillColor">#EBF4FC</Color>
             <Color x:Key="CardStrokeColor">#E1E1E5</Color>
             <Color x:Key="StrokeStrongColor">#8C8C96</Color>
             <Color x:Key="DividerColor">#ECECEF</Color>
             <Color x:Key="TextPrimaryColor">#141416</Color>
             <Color x:Key="TextSecondaryColor">#5B5B66</Color>
-            <Color x:Key="AccentColor">#212226</Color>
-            <Color x:Key="AccentFillColor">#212226</Color>
+            <Color x:Key="AccentColor">#0068BA</Color>
+            <Color x:Key="AccentFillColor">#0068BA</Color>
             <Color x:Key="OnAccentColor">#FFFFFF</Color>
-            <Color x:Key="FocusColor">#141416</Color>
-            <Color x:Key="MarkerColor">#0F6CBD</Color>
+            <Color x:Key="FocusColor">#005091</Color>
+            <Color x:Key="MarkerColor">#0068BA</Color>
             <Color x:Key="PositiveSolidColor">#157A3E</Color>
             <Color x:Key="OnPositiveSolidColor">#FFFFFF</Color>
-            <Color x:Key="PositiveFillColor">#E4F5EA</Color>
-            <Color x:Key="PositiveTextColor">#0E6631</Color>
+            <Color x:Key="PositiveFillColor">#E1F5EE</Color>
+            <Color x:Key="PositiveTextColor">#0B6849</Color>
             <Color x:Key="CautionFillColor">#FFF3D9</Color>
             <Color x:Key="CautionTextColor">#8A4A00</Color>
-            <Color x:Key="CriticalFillColor">#FDE6E3</Color>
-            <Color x:Key="CriticalTextColor">#A3200F</Color>
+            <Color x:Key="CriticalFillColor">#FDE8EA</Color>
+            <Color x:Key="CriticalTextColor">#B01E2B</Color>
             <Color x:Key="MeterTrackColor">#E6E6EA</Color>
             <Color x:Key="MeterTrackStrokeColor">#00E6E6EA</Color>
-            <Color x:Key="MemoryColor">#2558B8</Color>
-            <Color x:Key="SpeedColor">#0A6F8A</Color>
+            <Color x:Key="MemoryColor">#0068BA</Color>
+            <Color x:Key="SpeedColor">#097282</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
@@ -68,29 +68,29 @@
             <Color x:Key="NavPaneColor">#000000</Color>
             <Color x:Key="CardFillColor">#0D0D0F</Color>
             <Color x:Key="SurfaceAltColor">#161619</Color>
-            <Color x:Key="SelectedFillColor">#1C1C20</Color>
+            <Color x:Key="SelectedFillColor">#102438</Color>
             <Color x:Key="CardStrokeColor">#26262B</Color>
             <Color x:Key="StrokeStrongColor">#6A6A74</Color>
             <Color x:Key="DividerColor">#1A1A1E</Color>
             <Color x:Key="TextPrimaryColor">#F4F4F6</Color>
             <Color x:Key="TextSecondaryColor">#A4A4AE</Color>
-            <Color x:Key="AccentColor">#F4F4F6</Color>
-            <Color x:Key="AccentFillColor">#F4F4F6</Color>
-            <Color x:Key="OnAccentColor">#0D0D0F</Color>
-            <Color x:Key="FocusColor">#F4F4F6</Color>
-            <Color x:Key="MarkerColor">#6CB8F6</Color>
+            <Color x:Key="AccentColor">#4CC2FF</Color>
+            <Color x:Key="AccentFillColor">#4CC2FF</Color>
+            <Color x:Key="OnAccentColor">#071521</Color>
+            <Color x:Key="FocusColor">#70D0FF</Color>
+            <Color x:Key="MarkerColor">#4CC2FF</Color>
             <Color x:Key="PositiveSolidColor">#2DB866</Color>
             <Color x:Key="OnPositiveSolidColor">#00230F</Color>
-            <Color x:Key="PositiveFillColor">#0B2615</Color>
-            <Color x:Key="PositiveTextColor">#6BDB97</Color>
+            <Color x:Key="PositiveFillColor">#0A261D</Color>
+            <Color x:Key="PositiveTextColor">#5CE0B5</Color>
             <Color x:Key="CautionFillColor">#2A1F05</Color>
             <Color x:Key="CautionTextColor">#F0B54A</Color>
-            <Color x:Key="CriticalFillColor">#2E0F0C</Color>
-            <Color x:Key="CriticalTextColor">#FF9183</Color>
+            <Color x:Key="CriticalFillColor">#301016</Color>
+            <Color x:Key="CriticalTextColor">#FF8795</Color>
             <Color x:Key="MeterTrackColor">#242428</Color>
             <Color x:Key="MeterTrackStrokeColor">#00242428</Color>
-            <Color x:Key="MemoryColor">#86A8F0</Color>
-            <Color x:Key="SpeedColor">#55BFD6</Color>
+            <Color x:Key="MemoryColor">#4CC2FF</Color>
+            <Color x:Key="SpeedColor">#3DCBE0</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
