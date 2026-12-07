@@ -1,5 +1,5 @@
 # Generates AppIcon-256.png, AppIcon.ico (16, 20, 24, 32, 40, 48, 64, 128, 256),
-# logo-light.png (64x64) and logo-dark.png (64x64) for LLMFit for Windows.
+# logo-light.png (64x64) and logo-dark.png (64x64) for the app.
 # Uses built-in .NET System.Drawing only (no downloads or external packages).
 
 Set-StrictMode -Version Latest

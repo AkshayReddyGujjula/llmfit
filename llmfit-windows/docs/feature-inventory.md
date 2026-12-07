@@ -1,4 +1,4 @@
-# llmfit feature inventory for LLMFit for Windows
+# llmfit feature inventory for the Windows app
 
 This is the feature contract for llmfit 1.1.22 on branch `windows-gui`. It covers commands, flags, environment variables read by llmfit, and terminal UI keys and views. The CLI was checked against `--help`, `llmfit-tui/src/main.rs` and `llmfit-tui/src/cluster_cli.rs`. Terminal keys and views follow `llmfit-tui/src/tui_events.rs`, `llmfit-tui/src/tui_app.rs` and `llmfit-tui/src/tui_ui.rs`. Where help or the guides differ from the release code, the code and binary decide.
 
