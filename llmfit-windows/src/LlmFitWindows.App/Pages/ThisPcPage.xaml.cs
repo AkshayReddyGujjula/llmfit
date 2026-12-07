@@ -742,16 +742,18 @@ public sealed partial class ThisPcPage : AppPageBase
                 AutomationProperties.SetName(btn, $"Inspect hardware profile {p.Name}");
 
                 var content = new StackPanel { Spacing = 4 };
-                var topLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                topLine.Children.Add(new TextBlock
+                // Name and origin each get their own wrapping line inside the row: a user profile's origin is a full
+                // file path, which ran past the page column in a fixed-width chip.
+                content.Children.Add(new TextBlock
                 {
                     Text = p.Name,
                     Style = AppStyle("AppBodySmallTextStyle"),
                     FontWeight = FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
                 });
-                topLine.Children.Add(new LabelChip { Text = p.Origin });
-                content.Children.Add(topLine);
+                var origin = Caption(p.Origin);
+                ToolTipService.SetToolTip(origin, p.Origin);
+                content.Children.Add(origin);
 
                 var specsText = $"RAM: {WithUnit(p.TotalRamGbText, " GB")}  |  Unified: {p.UnifiedMemoryText}  |  " +
                                 $"GPU BW: {WithUnit(p.GpuBandwidthGbpsText, " GB/s")}  |  " +
