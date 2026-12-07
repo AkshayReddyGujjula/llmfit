@@ -11,14 +11,36 @@ internal static class ModelsText
     private const string Missing = ModelRowView.Missing;
     private const string Dot = " · ";
 
-    /// <summary>The line under the name: provider, size, use case, release date, and llmfit's installed mark.</summary>
-    public static string SubLine(ModelRowView r)
+    /// <summary>The line under the name: provider, size, use case, release date, and llmfit's installed mark. The
+    /// wide table has no Runtime or Disk column, so there the line also carries them (the CLI's Runtime column and the
+    /// terminal UI's Disk column).</summary>
+    public static string SubLine(ModelRowView r, bool wide = false)
     {
         var parts = new List<string>();
         if (r.Installed) parts.Add("Installed " + ModelRowView.MeasuredMark);
         foreach (var p in new[] { r.Provider, r.Params, r.UseCase, r.Date })
             if (p != Missing) parts.Add(p);
+        if (wide && r.HasFit)
+        {
+            if (r.Runtime != Missing) parts.Add("Runtime " + r.Runtime);
+            if (r.DiskGb != Missing) parts.Add($"Disk {r.DiskGb} GB");
+        }
         return parts.Count == 0 ? Missing : string.Join(Dot, parts);
+    }
+
+    /// <summary>llmfit's <c>estimate_basis</c> for the row's speed (method, bandwidths, efficiency, assumed
+    /// context), each value as printed. Empty when llmfit gave none.</summary>
+    public static string EstimateBasis(ModelRowView r)
+    {
+        if (r.Source?.EstimateBasis is not { } b) return "";
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(b.Method)) parts.Add("method " + b.Method);
+        if (b.GpuBandwidthGbps is { } g) parts.Add($"GPU bandwidth {g.Text} GB/s");
+        if (b.DdrBandwidthGbps is { } d) parts.Add($"RAM bandwidth {d.Text} GB/s");
+        if (b.Efficiency is { } e) parts.Add("efficiency " + e.Text);
+        if (b.AssumedContext is { } c) parts.Add($"assumed context {c.Text} tokens");
+        if (b.LocalCalibration is { } l) parts.Add("local calibration " + l.Text);
+        return parts.Count == 0 ? "" : "llmfit's estimate basis: " + string.Join(Dot, parts);
     }
 
     /// <summary>The speed cell: llmfit's value, with its tick when measured (display.rs:753).</summary>
@@ -50,6 +72,8 @@ internal static class ModelsText
         ("Memory", Memory(r)),
         ("Quant", r.Quant),
         ("Context", r.Context),
+        ("Runtime", r.Runtime),
+        ("Disk", r.DiskGb == Missing ? Missing : r.DiskGb + " GB"),
     ];
 
     /// <summary>Fills a wrap panel with the stacked layout's labelled values.</summary>

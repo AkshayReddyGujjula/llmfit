@@ -61,7 +61,7 @@ public sealed partial class ModelRow : UserControl
         _wide = wide;
 
         NameText.Text = row.Name;
-        SubText.Text = ModelsText.SubLine(row);
+        SubText.Text = ModelsText.SubLine(row, wide);
         Pill.Set(row);
         ScoreCell.Text = row.Score;
         TpsCell.Text = ModelsText.TpsWithConfidence(row);
@@ -75,7 +75,8 @@ public sealed partial class ModelRow : UserControl
 
         AutomationProperties.SetAutomationId(RowButton, automationId);
         AutomationProperties.SetName(RowButton, ModelsText.AccessibleName(row));
-        ToolTipService.SetToolTip(RowButton, "Open " + row.Name);
+        var basis = ModelsText.EstimateBasis(row);
+        ToolTipService.SetToolTip(RowButton, basis.Length == 0 ? "Open " + row.Name : "Open " + row.Name + Environment.NewLine + basis);
     }
 
     private void Layout_(bool wide)

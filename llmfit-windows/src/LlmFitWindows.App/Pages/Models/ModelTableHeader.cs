@@ -31,17 +31,27 @@ public sealed partial class ModelTableHeader : Grid
         Add(SortButton("ctx", "Context"), 8);
     }
 
-    /// <summary>Marks the current sort key and direction.</summary>
-    public void ShowSort(string key, bool reversed)
+    /// <summary>True when the heading for <paramref name="key"/> can sort now: in the catalogue only the keys
+    /// <c>list --sort</c> honours (display.rs:53-84).</summary>
+    public static bool CanSort(string key, bool catalogue) =>
+        !catalogue || SortKey.CatalogueKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Marks the current sort key and direction. In the catalogue the headings for keys <c>list</c> cannot
+    /// sort by are turned off.</summary>
+    public void ShowSort(string key, bool reversed, bool catalogue = false)
     {
         foreach (var (k, (button, arrow)) in _sortable)
         {
-            var on = string.Equals(k, key, StringComparison.OrdinalIgnoreCase);
+            button.IsEnabled = CanSort(k, catalogue);
+            ToolTipService.SetToolTip(button, button.IsEnabled
+                ? $"Sort by {SortKey.Find(k).Label} (llmfit {(catalogue ? "list" : "fit")} --sort {k}). Press again to reverse."
+                : $"llmfit list cannot sort by {SortKey.Find(k).Label}.");
+            var on = button.IsEnabled && string.Equals(k, key, StringComparison.OrdinalIgnoreCase);
             arrow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             arrow.Glyph = reversed ? "" : "";
             var label = SortKey.Find(k).Label;
             AutomationProperties.SetName(button, on
-                ? $"Sorted by {label}{(reversed ? ", reversed" : "")}. Press to {(reversed ? "show llmfit's order" : "reverse")}"
+                ? $"Sorted by {label}{(reversed ? ", ascending" : "")}. Press to {(reversed ? "show llmfit's order" : "reverse")}"
                 : $"Sort by {label}");
         }
     }

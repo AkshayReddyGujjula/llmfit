@@ -2,7 +2,7 @@
 <!-- One model row: the whole row is one button that opens Model detail (hover 4 % fill, pressed 8 %, focus ring).
      Two layouts, set by IsWide:
        wide (table): fit pill | name + sub line | Score | tok/s | Mode | Mem % | Memory | Quant | Context, the columns
-         lined up with ModelTableHeader (ModelColumns).
+         lined up with ModelTableHeader (ModelColumns); the sub line also carries the runtime and disk size.
        stacked (narrow windows and pick cards): name + pill, the sub line, then llmfit's values as labelled facts.
      Every value is text llmfit printed; names wrap, nothing is trimmed. -->
 <UserControl

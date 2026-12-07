@@ -128,7 +128,7 @@
                 <controls:LoadingBlock x:Name="PicksLoading" Text="Running llmfit recommend..." Visibility="Collapsed"
                                        AutomationProperties.AutomationId="Models_PicksLoading" />
                 <TextBlock x:Name="PicksMessage" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
-                           AutomationProperties.AutomationId="Models_PicksMessage" />
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_PicksMessage" />
                 <models:ModelsWrapPanel x:Name="PicksPanel" MinItemWidth="300" MaxColumns="3" FillWhenFew="True" HorizontalSpacing="12" VerticalSpacing="12"
                                         AutomationProperties.AutomationId="Models_Picks" />
             </StackPanel>
@@ -153,8 +153,9 @@
 
                 <models:ModelsWrapPanel HorizontalSpacing="12" VerticalSpacing="8">
                     <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBox x:Name="SearchBox" Width="260" PlaceholderText="Search (Ctrl+E)" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
-                                 VerticalAlignment="Center" AutomationProperties.AutomationId="Models_Search" AutomationProperties.Name="Search models (llmfit search)"
+                        <TextBox x:Name="SearchBox" Width="300" PlaceholderText="Name, provider or size (Ctrl+E)" TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
+                                 VerticalAlignment="Center" AutomationProperties.AutomationId="Models_Search"
+                                 AutomationProperties.Name="Search by name, provider or size (llmfit search)"
                                  ToolTipService.ToolTip="llmfit search: every word must match the name, provider or size (Ctrl+E)" />
                         <Button x:Name="ClearSearchButton" VerticalAlignment="Center" Click="ClearSearch_Click"
                                 AutomationProperties.AutomationId="Models_ClearSearch" AutomationProperties.Name="Clear search"
@@ -171,7 +172,7 @@
                                   AutomationProperties.AutomationId="Models_Sort" AutomationProperties.Name="Sort by (llmfit --sort)" />
                         <ToggleButton x:Name="ReverseToggle" VerticalAlignment="Center" Click="ReverseToggle_Click"
                                       AutomationProperties.AutomationId="Models_Reverse" AutomationProperties.Name="Reverse the order"
-                                      ToolTipService.ToolTip="Show llmfit's order the other way round. Too Tight models stay last, as in llmfit.">
+                                      ToolTipService.ToolTip="llmfit's ascending order: only the sort key flips. Too Tight models and models with no date stay last, and ties stay A to Z, as in llmfit.">
                             <FontIcon Glyph="&#xE8CB;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
                         </ToggleButton>
                     </StackPanel>
@@ -265,7 +266,7 @@
                             <models:ModelsWrapPanel x:Name="QuantPanel" HorizontalSpacing="16" VerticalSpacing="4" AutomationProperties.AutomationId="Models_Quants" />
                             <TextBlock Text="Run mode" Style="{StaticResource AppCaptionTextStyle}" />
                             <models:ModelsWrapPanel x:Name="RunModePanel" HorizontalSpacing="16" VerticalSpacing="4" AutomationProperties.AutomationId="Models_RunModes" />
-                            <TextBlock Text="Size" Style="{StaticResource AppCaptionTextStyle}" />
+                            <TextBlock Text="Size (llmfit's parameter count, read from llmfit list)" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap" />
                             <models:ModelsWrapPanel x:Name="BucketPanel" HorizontalSpacing="16" VerticalSpacing="4" AutomationProperties.AutomationId="Models_Sizes" />
                         </StackPanel>
                         <Button x:Name="ClearFiltersButton" Content="Clear filters" Click="ClearFilters_Click"
@@ -277,6 +278,10 @@
                            Text="llmfit list shows the catalogue, including your custom entries, with no scores for this PC. Fit, memory and speed show as -." />
                 <TextBlock x:Name="CountText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_Count" />
+                <!-- Why the rows on screen may not match the controls yet (an older result while llmfit runs), and when
+                     the size filter reads llmfit's rounded params_b. -->
+                <TextBlock x:Name="TableNote" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_TableNote" />
 
                 <controls:LoadingBlock x:Name="TableLoading" Visibility="Collapsed" AutomationProperties.AutomationId="Models_Loading" />
                 <controls:EmptyState x:Name="TableEmpty" Visibility="Collapsed" ActionClicked="TableEmpty_ActionClicked" />

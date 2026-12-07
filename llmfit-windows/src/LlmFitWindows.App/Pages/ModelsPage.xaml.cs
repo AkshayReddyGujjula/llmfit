@@ -22,8 +22,10 @@ namespace LlmFitWindows.App.Pages;
 /// <item>the top picks: <c>recommend</c> with its flags.</item>
 /// </list>
 /// The terminal UI's filters with no llmfit flag, the order (reverse, installed first) and the search are applied to
-/// the rows llmfit returned by <see cref="ModelsView"/> in Core. The last results are kept for the session, so coming
-/// back from Model detail does not run llmfit again (F5 does).
+/// the rows llmfit returned by <see cref="ModelsView"/> in Core. The last finished results are kept for the session,
+/// so coming back from Model detail does not run llmfit again (F5 does); a stopped or failed call is not kept, and a
+/// change of engine or llama.cpp folder in Settings drops them all. The size filter and the ascending Params order read
+/// llmfit's unrounded parameter counts from <c>list</c>, fetched once when first needed.
 /// </summary>
 public sealed partial class ModelsPage : AppPageBase
 {
@@ -38,23 +40,40 @@ public sealed partial class ModelsPage : AppPageBase
         public static ModelsLoad? Hits;
         public static PicksQuery? PicksFor;
         public static PicksLoad? PicksLoad;
+        public static RawParams? RawParams;
+        public static string? RawParamsProblem;
         public static IReadOnlyList<string> ProviderOptions = [];
         public static IReadOnlyList<string> QuantOptions = [];
-        public static CancellationTokenSource? TableCts, SearchCts, PicksCts;
+        public static string? FitSortBeforeCatalogue;
+        public static string? EngineStamp;
+        public static CancellationTokenSource? TableCts, SearchCts, PicksCts, RawCts;
 
         public static void CancelAll()
         {
-            foreach (var c in new[] { TableCts, SearchCts, PicksCts }) try { c?.Cancel(); } catch (ObjectDisposedException) { }
+            foreach (var c in new[] { TableCts, SearchCts, PicksCts, RawCts }) try { c?.Cancel(); } catch (ObjectDisposedException) { }
+        }
+
+        /// <summary>Forgets every llmfit result (a new engine or llama.cpp folder gives different answers).</summary>
+        public static void Forget()
+        {
+            Table = null; TableFor = null; Hits = null; HitsFor = null; PicksLoad = null; PicksFor = null;
+            RawParams = null; RawParamsProblem = null;
         }
     }
 
     private ModelsQuery _query = ModelsQuery.Default;
     private PicksQuery _picksQuery = PicksQuery.Default;
     private ModelsLoad _table = ModelsLoad.Loading;
+    private ModelsQuery? _tableFor;
     private ModelsLoad? _hits;
-    private PicksLoad _picks = PicksLoad.Loading;
-    private int _tableGen, _searchGen, _picksGen;
-    private bool _tableRunning, _searchRunning, _picksRunning;
+    private string? _hitsFor;
+    private PicksLoad? _picks = PicksLoad.Loading;
+    private PicksQuery? _picksFor;
+    private PicksLoad? _picksShown;
+    private RawParams? _raw;
+    private int _tableGen, _searchGen, _picksGen, _rawGen;
+    private bool _tableRunning, _searchRunning, _picksRunning, _rawRunning;
+    private bool _virtualisationChecked;
     private bool _syncing;
     private bool _wide;
     private ModelsView? _view;
@@ -75,6 +94,14 @@ public sealed partial class ModelsPage : AppPageBase
 
     private static GlobalOptions? Globals => null;
 
+    /// <summary>What the cached results depend on: the engine file and the settings every call gets.</summary>
+    private static string CurrentEngineStamp()
+    {
+        var d = EngineHost.Shared.Defaults;
+        return string.Join('|', EngineHost.Shared.ExePath, d.LlamaCppPath ?? "",
+            string.Join(';', d.Environment.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value)));
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
@@ -86,19 +113,38 @@ public sealed partial class ModelsPage : AppPageBase
             return;
         }
 
+        // A different engine or llama.cpp folder (Settings) gives different answers: start again.
+        var stamp = CurrentEngineStamp();
+        if (Session.EngineStamp != stamp) Session.Forget();
+        Session.EngineStamp = stamp;
+
         _query = Session.Query;
         _picksQuery = Session.Picks;
+        _raw = Session.RawParams;
         SyncControls();
-        if (Session.Table is { } t && Session.TableFor is { } tf && tf.SameCall(_query) && t.Outcome is not ModelsOutcome.Cancelled)
+        // Only finished results are kept: a stopped, failed or timed-out call runs again.
+        if (Session.Table is { IsReady: true } t && Session.TableFor is { } tf && tf.SameCall(_query))
+        {
             _table = t;
+            _tableFor = tf;
+        }
         else StartTable();
         if (_query.HasSearch)
         {
-            if (Session.Hits is { } h && Session.HitsFor == _query.Search.Trim()) _hits = h;
+            if (Session.Hits is { IsReady: true } h && Session.HitsFor == _query.Search.Trim())
+            {
+                _hits = h;
+                _hitsFor = Session.HitsFor;
+            }
             else StartSearch();
         }
-        if (Session.PicksLoad is { } p && _picksQuery.SameCall(Session.PicksFor) && p.Load.Outcome is not ModelsOutcome.Cancelled) _picks = p;
+        if (Session.PicksLoad is { Load.IsReady: true } p && _picksQuery.SameCall(Session.PicksFor))
+        {
+            _picks = p;
+            _picksFor = Session.PicksFor;
+        }
         else StartPicks();
+        EnsureRawParams();
         Render();
         IsReady = true;
     }
@@ -123,10 +169,14 @@ public sealed partial class ModelsPage : AppPageBase
         _query = data.Query;
         _picksQuery = data.PicksQuery;
         _table = data.Load;
+        _tableFor = data.Query;
         _hits = data.SearchHits is { } hits ? new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = hits } : null;
+        _hitsFor = data.Query.Search.Trim();
         _picks = data.Picks;
+        _picksFor = data.PicksQuery;
+        _raw = data.RawParams;
         _tableRunning = data.Outcome == ModelsOutcome.Loading;
-        _picksRunning = data.Picks.Load.Outcome == ModelsOutcome.Loading;
+        _picksRunning = data.Picks?.Load.Outcome == ModelsOutcome.Loading;
         Session.ProviderOptions = data.View.ProviderOptions;
         Session.QuantOptions = data.View.QuantOptions;
         SyncControls();
@@ -135,6 +185,26 @@ public sealed partial class ModelsPage : AppPageBase
         PickOptionsToggle.IsChecked = data.ShowPickOptions;
         PickOptionsPanel.Visibility = data.ShowPickOptions ? Visibility.Visible : Visibility.Collapsed;
         Render();
+        Rows.LayoutUpdated += CheckVirtualisation;
+    }
+
+    /// <summary>Most rows the table may have built at once. The repeater builds the rows in and near the window, a
+    /// few dozen even at 4K; a table that builds thousands is not virtualised.</summary>
+    private const int MaxBuiltRows = 400;
+
+    /// <summary>UI walks only: fails the snapshot (through the error reporter) if the table builds far more rows than
+    /// fit on screen, so a large state proves the 15 000 row table stays virtualised.</summary>
+    private void CheckVirtualisation(object? sender, object e)
+    {
+        if (_virtualisationChecked || _shown.Count <= MaxBuiltRows) return;
+        var built = 0;
+        var n = VisualTreeHelper.GetChildrenCount(Rows);
+        for (var i = 0; i < n; i++)
+            if (VisualTreeHelper.GetChild(Rows, i) is ModelRow { Visibility: Visibility.Visible }) built++;
+        if (built <= MaxBuiltRows) return;
+        _virtualisationChecked = true;
+        ErrorReporter.Report(new InvalidOperationException(
+            $"The Models table built {built} of {_shown.Count} rows at once; it should build only the rows near the window."), "Models table");
     }
 
     // ----- llmfit calls -----
@@ -152,17 +222,51 @@ public sealed partial class ModelsPage : AppPageBase
             : await ModelsLoader.FitAsync(Client, query, Globals, ct);
         if (gen != _tableGen) return;
         _tableRunning = false;
+        // A stopped call leaves the last finished rows on screen; anything else replaces them.
+        if (load.Outcome == ModelsOutcome.Cancelled && _table.IsReady && _tableFor?.Source == query.Source)
+        {
+            Render();
+            return;
+        }
         _table = load;
+        _tableFor = query;
         Session.Table = load;
         Session.TableFor = query;
         if (load.IsReady)
         {
-            var view = ModelsView.Build(query with { Filters = ModelsFilters.None, Search = "" }, load.Rows, null);
-            // The provider picker lists the providers in llmfit's rows before --providers narrowed them.
-            if (query.Source == ModelsSource.Fit && query.Providers.Count == 0) Session.ProviderOptions = view.ProviderOptions;
-            if (query.Source == ModelsSource.Fit) Session.QuantOptions = view.QuantOptions;
-            FillQuantBoxes();
+            var view = ModelsView.Build(query with { Filters = ModelsFilters.None, Search = "", Providers = null }, load.Rows, null);
+            if (query.Source == ModelsSource.Fit)
+            {
+                // The provider picker lists the providers in llmfit's rows before --providers narrowed them.
+                if (query.Providers is null) Session.ProviderOptions = view.ProviderOptions;
+                // The quantisation boxes come from the widest call (no narrowing flag), so a flag never hides a
+                // value that is filtering; FillQuantBoxes also keeps every selected value.
+                if (!query.HasFitFlags || Session.QuantOptions.Count == 0) Session.QuantOptions = view.QuantOptions;
+                FillQuantBoxes();
+            }
+            else if (Session.RawParams is null)
+            {
+                // The catalogue rows carry llmfit's raw parameter counts: keep only that map.
+                Session.RawParams = _raw = RawParams.From(load.Rows);
+            }
         }
+        Render();
+    }
+
+    /// <summary>Reads <c>list</c> once for llmfit's raw parameter counts when the view needs them.</summary>
+    private async void EnsureRawParams()
+    {
+        if (IsToolRun || _raw is not null || _rawRunning || !_query.NeedsRawParams || Session.RawParamsProblem is not null) return;
+        Swap(ref Session.RawCts, out var ct);
+        var gen = ++_rawGen;
+        _rawRunning = true;
+        Render();
+        var (load, raw) = await ModelsLoader.RawParamsAsync(Client, Globals, ct);
+        if (gen != _rawGen) return;
+        _rawRunning = false;
+        if (raw is not null) Session.RawParams = _raw = raw;
+        else if (load.Outcome != ModelsOutcome.Cancelled)
+            Session.RawParamsProblem = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
         Render();
     }
 
@@ -187,7 +291,14 @@ public sealed partial class ModelsPage : AppPageBase
         var load = await ModelsLoader.SearchAsync(Client, text, Globals, ct);
         if (gen != _searchGen) return;
         _searchRunning = false;
+        // A stopped search leaves the last finished hits on screen (marked as older) and is not kept.
+        if (load.Outcome == ModelsOutcome.Cancelled && _hits is { IsReady: true })
+        {
+            Render();
+            return;
+        }
         _hits = load;
+        _hitsFor = text;
         Session.Hits = load;
         Session.HitsFor = text;
         Render();
@@ -204,7 +315,13 @@ public sealed partial class ModelsPage : AppPageBase
         var load = await ModelsLoader.PicksAsync(Client, q, Globals, ct);
         if (gen != _picksGen) return;
         _picksRunning = false;
+        if (load.Load.Outcome == ModelsOutcome.Cancelled && _picks is { Load.IsReady: true })
+        {
+            Render();
+            return;
+        }
         _picks = load;
+        _picksFor = q;
         Session.PicksLoad = load;
         Session.PicksFor = q;
         Render();
@@ -223,11 +340,17 @@ public sealed partial class ModelsPage : AppPageBase
         StartTable();
         if (_query.HasSearch) StartSearch();
         StartPicks();
+        // A list that could not be read is tried again.
+        Session.RawParamsProblem = null;
+        EnsureRawParams();
     }
 
+    /// <summary>Stop (and Esc): cancels every running llmfit call and the search waiting to start.</summary>
     private void StopAll()
     {
+        _searchTimer?.Stop();
         Session.CancelAll();
+        Render();
     }
 
     /// <summary>Takes a new query: runs llmfit again only when a flag changed, else redraws from the rows llmfit
@@ -244,6 +367,7 @@ public sealed partial class ModelsPage : AppPageBase
             if (searchNow || !next.HasSearch) StartSearch();
             else DebounceSearch();
         }
+        EnsureRawParams();
         Render();
     }
 
@@ -287,9 +411,10 @@ public sealed partial class ModelsPage : AppPageBase
         if (_tableRunning) parts.Add(_query.Source == ModelsSource.Catalogue ? "llmfit list" : "llmfit fit");
         if (_searchRunning) parts.Add("llmfit search");
         if (_picksRunning) parts.Add("llmfit recommend");
+        if (_rawRunning) parts.Add("llmfit list (parameter counts)");
         var running = parts.Count > 0;
         RunningPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        StopButton.Visibility = running && !IsToolRun ? Visibility.Visible : Visibility.Collapsed;
+        StopButton.Visibility = (running || _searchTimer?.IsRunning == true) && !IsToolRun ? Visibility.Visible : Visibility.Collapsed;
         RunningText.Text = running ? $"Running {string.Join(", ", parts)}." : "";
         RunningRing.IsActive = running && Motion.Enabled;
         RunningRing.Visibility = Motion.Enabled ? Visibility.Visible : Visibility.Collapsed;
@@ -298,24 +423,38 @@ public sealed partial class ModelsPage : AppPageBase
 
     private void RenderPicks()
     {
-        var load = _picks.Load;
         PicksCaption.Text = "llmfit recommend" + string.Concat(LlmFitCommands.Recommend(_picksQuery.ToRecommendOptions()).Flags.Select(f => " " + f));
-        // With no engine the table says so; the picks section would only repeat it.
-        PicksSection.Visibility = load.Outcome == ModelsOutcome.NoEngine ? Visibility.Collapsed : Visibility.Visible;
+        // A UI state with no picks data has no section. With an engine problem the table says so; the picks section
+        // would only repeat it.
+        if (_picks is not { } picks || ModelsLoad.IsEngineProblem(picks.Load.Outcome))
+        {
+            PicksSection.Visibility = Visibility.Collapsed;
+            PicksPanel.Children.Clear();
+            _picksShown = null;
+            return;
+        }
+        PicksSection.Visibility = Visibility.Visible;
+        var load = picks.Load;
         var loading = load.Outcome == ModelsOutcome.Loading || (_picksRunning && !load.IsReady);
         PicksLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        // While recommend runs with new options, the cards on screen are for the old ones.
+        var stale = load.IsReady && _picksRunning && !_picksQuery.SameCall(_picksFor);
 
         string? message = null;
-        if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : OutcomeTitle(load.Outcome);
+        if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
+        else if (stale) message = "These picks are for the previous options. llmfit recommend is running with the new ones.";
         else if (load.IsReady && load.Rows.Count == 0) message = "llmfit recommend returned no models for these options.";
         PicksMessage.Text = message ?? "";
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        PicksPanel.Opacity = stale ? 0.5 : 1.0;
 
+        if (ReferenceEquals(_picksShown, picks)) return;
+        _picksShown = picks;
         PicksPanel.Children.Clear();
         if (!load.IsReady) return;
         for (var i = 0; i < load.Rows.Count; i++)
         {
-            var cmd = i < _picks.LlamaCppCommands.Count ? _picks.LlamaCppCommands[i] : null;
+            var cmd = i < picks.LlamaCppCommands.Count ? picks.LlamaCppCommands[i] : null;
             PicksPanel.Children.Add(PickCard(load.Rows[i], cmd, i));
         }
     }
@@ -350,17 +489,21 @@ public sealed partial class ModelsPage : AppPageBase
         var catalogue = _query.Source == ModelsSource.Catalogue;
         FitFilterGroup.Visibility = AvailabilityGroup.Visibility = InstalledFirstBox.Visibility = FiltersToggle.Visibility =
             catalogue ? Visibility.Collapsed : Visibility.Visible;
-        if (catalogue) FiltersPanel.Visibility = Visibility.Collapsed;
+        // The panel follows its toggle; the catalogue has no such filters, so it is hidden there and back on return.
+        FiltersPanel.Visibility = !catalogue && FiltersToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TableNote.Visibility = Visibility.Collapsed;
+        RowsCard.Opacity = 1.0;
         CatalogueNote.Visibility = catalogue ? Visibility.Visible : Visibility.Collapsed;
         // llmfit prints its tok/s note under a fit table only.
         FooterNotes.Visibility = Visibility.Collapsed;
-        FiltersToggleText.Text = _query.Filters.IsActive || _query.ToolUse || _query.ShowIncompatible || _query.Providers.Count > 0 || _query.Limit is not null
+        FiltersToggleText.Text = _query.Filters.IsActive || _query.ToolUse || _query.ShowIncompatible || _query.Providers is not null || _query.Limit is not null
             ? "More filters (on)" : "More filters";
-        ProvidersButton.Content = _query.Providers.Count switch
+        ProvidersButton.Content = _query.Providers switch
         {
-            0 => "Providers: all",
-            1 => "Provider: " + _query.Providers[0],
-            var n => $"Providers: {n} chosen",
+            null => "Providers: all",
+            { Count: 0 } => "Providers: none",
+            { Count: 1 } p => "Provider: " + p[0],
+            var p => $"Providers: {p.Count} chosen",
         };
 
         // Loading with nothing to show yet, or an error from llmfit.
@@ -382,7 +525,7 @@ public sealed partial class ModelsPage : AppPageBase
                 return;
             }
             TableLoading.Visibility = Visibility.Collapsed;
-            ShowEmpty(OutcomeGlyph(_table.Outcome), OutcomeTitle(_table.Outcome), _table.Message,
+            ShowEmpty(OutcomeGlyph(_table.Outcome), ModelsLoad.Title(_table.Outcome), _table.Message,
                 _table.Outcome == ModelsOutcome.Cancelled ? "Run again" : "Try again", "Models_TryAgain");
             CountText.Text = "";
             CountText.Visibility = Visibility.Collapsed;
@@ -390,18 +533,36 @@ public sealed partial class ModelsPage : AppPageBase
         }
 
         TableLoading.Visibility = Visibility.Collapsed;
+        var searchText = _query.Search.Trim();
         var hits = _query.HasSearch && _hits is { IsReady: true } h ? h.Rows : null;
-        // While the first search runs, or if it failed, the table shows llmfit's rows without it.
-        var query = _query.HasSearch && hits is null ? _query with { Search = "" } : _query;
-        var view = ModelsView.Build(query, _table.Rows, hits);
+        // While the first search runs, or if it failed, the table shows llmfit's rows without it. While a new search
+        // runs (or waits to start), the hits on screen are the last finished ones, for their own words.
+        var query = _query.HasSearch && hits is null ? _query with { Search = "" }
+            : hits is not null && _hitsFor is { } hf && hf != searchText ? _query with { Search = hf } : _query;
+        var view = ModelsView.Build(query, _table.Rows, hits, _raw);
         _view = view;
 
         var count = $"{view.ReturnedLine()}. Showing {view.Rows.Count}.";
         if (_query.HasSearch && _hits is { IsReady: false, Outcome: not ModelsOutcome.Loading } failed)
-            count += " The search did not run: " + (failed.Message.Length > 0 ? failed.Message : OutcomeTitle(failed.Outcome));
+            count += " The search did not run: " + (failed.Message.Length > 0 ? failed.Message : ModelsLoad.Title(failed.Outcome));
         CountText.Text = count;
         CountText.Visibility = Visibility.Visible;
         MeasuredNote.Visibility = view.AnyMeasured ? Visibility.Visible : Visibility.Collapsed;
+
+        var notes = new List<string>();
+        var tableStale = _tableRunning && _tableFor is { } tf && !tf.SameCall(_query);
+        var searchStale = _query.HasSearch && hits is not null && query.Search.Trim() != searchText;
+        if (tableStale) notes.Add($"These rows are from the previous llmfit {(catalogue ? "list" : "fit")} call. It is running again with the new options.");
+        if (searchStale) notes.Add($"These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' has not finished.");
+        if (view.ParamsFromJson)
+            notes.Add(_rawRunning
+                ? "Reading llmfit list for the exact parameter counts. Until then the size and Params order use fit's rounded params_b."
+                : "The size and Params order use fit's rounded params_b, because llmfit list could not be read"
+                  + (Session.RawParamsProblem is { } problem && !IsToolRun ? ": " + problem : ".")
+                  + " A model within 0.005B of a bucket edge may land in the next bucket.");
+        TableNote.Text = string.Join(" ", notes);
+        TableNote.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RowsCard.Opacity = tableStale || searchStale ? 0.5 : 1.0;
 
         if (view.Empty != ModelsEmpty.None)
         {
@@ -409,18 +570,18 @@ public sealed partial class ModelsPage : AppPageBase
             RowsCard.Visibility = Visibility.Collapsed;
             var (action, id) = view.Empty switch
             {
-                ModelsEmpty.NoSearchMatch => ("Clear search", "Models_EmptyClearSearch"),
+                ModelsEmpty.NoSearchMatch or ModelsEmpty.SearchNotInFit => ("Clear search", "Models_EmptyClearSearch"),
                 ModelsEmpty.NoFilterMatch => ("Clear filters", "Models_EmptyClearFilters"),
                 _ => (IsToolRun ? "" : "Refresh", "Models_EmptyRefresh"),
             };
-            ShowEmpty(view.Empty == ModelsEmpty.NothingFits ? "" : "", view.EmptyTitle, "", action, id);
+            ShowEmpty(view.Empty == ModelsEmpty.NothingFits ? "" : "", view.EmptyTitle, view.EmptyBody, action, id);
             return;
         }
 
         TableEmpty.Visibility = Visibility.Collapsed;
         RowsCard.Visibility = Visibility.Visible;
         FooterNotes.Visibility = catalogue ? Visibility.Collapsed : Visibility.Visible;
-        TableHeader.ShowSort(_query.Sort, _query.Reversed);
+        TableHeader.ShowSort(_query.Sort, _query.Reversed, catalogue);
         UpdateWide(force: false);
         SetShown(view.Rows);
     }
@@ -436,23 +597,24 @@ public sealed partial class ModelsPage : AppPageBase
         TableEmpty.Visibility = Visibility.Visible;
     }
 
-    private static string OutcomeTitle(ModelsOutcome o) => o switch
-    {
-        ModelsOutcome.NoEngine => "The llmfit engine is missing.",
-        ModelsOutcome.Crashed => "llmfit stopped unexpectedly.",
-        ModelsOutcome.BadOutput => "llmfit's output could not be read.",
-        ModelsOutcome.Cancelled => "Stopped.",
-        ModelsOutcome.Failed => "llmfit reported an error.",
-        _ => "",
-    };
-
     private static string OutcomeGlyph(ModelsOutcome o) => o == ModelsOutcome.Cancelled ? "" : "";
 
+    /// <summary>Gives the repeater a new list only when the rows changed, so a redraw with the same rows (a keystroke
+    /// in a box that changes nothing, a call finishing elsewhere) keeps the rows it has built.</summary>
     private void SetShown(IReadOnlyList<ModelRowView> rows)
     {
-        if (ReferenceEquals(rows, _shown) || (rows.Count == 0 && _shown.Count == 0)) return;
+        if (SameRows(rows, _shown)) return;
         _shown = rows;
         Rows.ItemsSource = rows.Count == 0 ? null : rows;
+    }
+
+    private static bool SameRows(IReadOnlyList<ModelRowView> a, IReadOnlyList<ModelRowView> b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+            if (!ReferenceEquals(a[i], b[i])) return false;
+        return true;
     }
 
     private void UpdateWide(bool force = true)
@@ -511,10 +673,14 @@ public sealed partial class ModelsPage : AppPageBase
     {
         _syncing = true;
         QuantPanel.Children.Clear();
-        foreach (var q in Session.QuantOptions)
+        var selected = _query.Filters.Quants;
+        // Every value that is filtering stays on screen, even when the last llmfit call returned none of it.
+        var options = Session.QuantOptions.Concat((selected ?? new HashSet<string>()).Where(q => !Session.QuantOptions.Contains(q))
+            .Order(StringComparer.Ordinal));
+        foreach (var q in options)
         {
             var box = FilterBox(q, q, "Models_Quant_" + Safe(q), QuantBox_Click);
-            box.IsChecked = _query.Filters.Quants.Count == 0 || _query.Filters.Quants.Contains(q);
+            box.IsChecked = selected is null || selected.Contains(q);
             QuantPanel.Children.Add(box);
         }
         if (QuantPanel.Children.Count == 0)
@@ -585,9 +751,9 @@ public sealed partial class ModelsPage : AppPageBase
             MemMinBox.Text = _query.Filters.MemPctMin;
             MemMaxBox.Text = _query.Filters.MemPctMax;
             foreach (var b in RunModePanel.Children.OfType<CheckBox>())
-                b.IsChecked = _query.Filters.RunModes.Count == 0 || _query.Filters.RunModes.Contains((string)b.Tag);
+                b.IsChecked = _query.Filters.RunModes is not { } modes || modes.Contains((string)b.Tag);
             foreach (var b in BucketPanel.Children.OfType<CheckBox>())
-                b.IsChecked = _query.Filters.ParamsBuckets.Count == 0 || _query.Filters.ParamsBuckets.Contains((int)b.Tag);
+                b.IsChecked = _query.Filters.ParamsBuckets is not { } buckets || buckets.Contains((int)b.Tag);
 
             Select(UseCaseBox, t => string.Equals(t as string, _picksQuery.UseCase ?? "", StringComparison.OrdinalIgnoreCase));
             Select(MinFitBox, t => string.Equals(t as string, _picksQuery.MinFit ?? "marginal", StringComparison.OrdinalIgnoreCase));
@@ -620,11 +786,12 @@ public sealed partial class ModelsPage : AppPageBase
         MemPctMax = MemMaxBox.Text,
     };
 
-    /// <summary>The terminal UI's rule for a checkbox list: every box ticked means no filter (an empty set).</summary>
-    private static HashSet<T> AllOrChecked<T>(Panel panel)
+    /// <summary>The terminal UI's rule for a checkbox list: every box ticked is no filter (null); otherwise the ticked
+    /// values, and none ticked is an empty set that no row passes (tui_app.rs:2036-2088).</summary>
+    private static HashSet<T>? AllOrChecked<T>(Panel panel)
     {
         var boxes = panel.Children.OfType<CheckBox>().ToList();
-        if (boxes.All(b => b.IsChecked == true)) return [];
+        if (boxes.All(b => b.IsChecked == true)) return null;
         return boxes.Where(b => b.IsChecked == true).Select(b => (T)b.Tag).ToHashSet();
     }
 
@@ -702,6 +869,7 @@ public sealed partial class ModelsPage : AppPageBase
 
     private void TableHeader_SortRequested(object? sender, string key)
     {
+        if (!ModelTableHeader.CanSort(key, _query.Source == ModelsSource.Catalogue)) return;
         var next = string.Equals(key, _query.Sort, StringComparison.OrdinalIgnoreCase)
             ? _query with { Reversed = !_query.Reversed }
             : _query with { Sort = key, Reversed = false };
@@ -715,8 +883,22 @@ public sealed partial class ModelsPage : AppPageBase
         var source = sender.SelectedItem == CatalogueItem ? ModelsSource.Catalogue : ModelsSource.Fit;
         if (source == _query.Source) return;
         var next = _query with { Source = source };
-        if (source == ModelsSource.Catalogue && next.ToListSort() is null) next = next with { Sort = "date" };
-        if (source == ModelsSource.Fit && next.Sort == "date" && _query.Source == ModelsSource.Catalogue) next = next with { Sort = SortKey.Default.Value };
+        // list sorts by four keys only. A fit key it cannot use becomes date there and comes back on return; a key
+        // both share (date included) is the user's choice and stays.
+        if (source == ModelsSource.Catalogue)
+        {
+            Session.FitSortBeforeCatalogue = null;
+            if (next.ToListSort() is null)
+            {
+                Session.FitSortBeforeCatalogue = next.Sort;
+                next = next with { Sort = "date" };
+            }
+        }
+        else if (Session.FitSortBeforeCatalogue is { } before)
+        {
+            if (next.Sort == "date") next = next with { Sort = before };
+            Session.FitSortBeforeCatalogue = null;
+        }
         // The table's rows belong to the other source until llmfit answers.
         _table = ModelsLoad.Loading;
         SetQuery(next);
@@ -748,12 +930,12 @@ public sealed partial class ModelsPage : AppPageBase
 
     private void ClearFilters()
     {
-        SetQuery(_query with { Filters = ModelsFilters.None, ToolUse = false, ShowIncompatible = false, Providers = [], Limit = null });
+        SetQuery(_query with { Filters = ModelsFilters.None, ToolUse = false, ShowIncompatible = false, Providers = null, Limit = null });
         SyncControls();
     }
 
     private void FiltersToggle_Click(object sender, RoutedEventArgs e) =>
-        FiltersPanel.Visibility = FiltersToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        FiltersPanel.Visibility = FiltersToggle.IsChecked == true && _query.Source == ModelsSource.Fit ? Visibility.Visible : Visibility.Collapsed;
 
     private void PickOptionsToggle_Click(object sender, RoutedEventArgs e) =>
         PickOptionsPanel.Visibility = PickOptionsToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -786,7 +968,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void ProvidersFlyout_Opening(object sender, object e)
     {
         _pendingProviders.Clear();
-        foreach (var p in _query.Providers) _pendingProviders.Add(p);
+        foreach (var p in _query.Providers ?? []) _pendingProviders.Add(p);
         ProviderFilterBox.Text = "";
         FillProviderList();
     }
@@ -817,6 +999,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void ProvidersApply_Click(object sender, RoutedEventArgs e)
     {
         ProvidersFlyout.Hide();
+        // Nothing selected is "none" (no row matches), as in the terminal UI; All providers is the button beside it.
         var chosen = Session.ProviderOptions.Where(_pendingProviders.Contains)
             .Concat(_pendingProviders.Where(p => !Session.ProviderOptions.Contains(p))).ToList();
         SetQuery(_query with { Providers = chosen });
@@ -825,7 +1008,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void ProvidersAll_Click(object sender, RoutedEventArgs e)
     {
         ProvidersFlyout.Hide();
-        SetQuery(_query with { Providers = [] });
+        SetQuery(_query with { Providers = null });
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => RefreshAll();
@@ -860,7 +1043,7 @@ public sealed partial class ModelsPage : AppPageBase
                 RefreshAll();
                 return !IsToolRun;
             case AppShortcut.Cancel:
-                if (!(_tableRunning || _searchRunning || _picksRunning)) return false;
+                if (!(_tableRunning || _searchRunning || _picksRunning || _rawRunning || _searchTimer?.IsRunning == true)) return false;
                 StopAll();
                 return true;
             default:
