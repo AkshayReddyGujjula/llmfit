@@ -26,6 +26,8 @@ public sealed partial class PlanPage : AppPageBase
     private bool _loaded;
     private bool _filling;
     private CancellationTokenSource? _searchCts;
+    /// <summary>The requests the last Apply or Reset started (the fit and the visible section), so Escape stops both.</summary>
+    private (PlanTab Tab, CancellationTokenSource Cts)[] _applyRuns = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
 
     public PlanPage()
@@ -46,6 +48,9 @@ public sealed partial class PlanPage : AppPageBase
         foreach (var nb in new[] { MemoryPercentBox, RamPercentBox }) nb.ValueChanged += (_, _) => OnWhatIfEdited();
         foreach (var box in new[] { SessionsContextBox, UsersBox, SessionsQuantBox }) box.TextChanged += (_, _) => OnSessionsEdited();
         SessionsKvBox.SelectionChanged += (_, _) => OnSessionsEdited();
+        foreach (var box in new[] { PlanContextBox, PlanQuantBox }) box.TextChanged += (_, _) => OnPlanEdited();
+        PlanKvBox.SelectionChanged += (_, _) => OnPlanEdited();
+        PlanTpsBox.ValueChanged += (_, _) => OnPlanEdited();
         ProfileBox.SelectionChanged += (_, _) => OnWhatIfEdited();
         ProfileBox.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited);
         ProfileBox.LostFocus += (_, _) => OnWhatIfEdited();
@@ -100,18 +105,27 @@ public sealed partial class PlanPage : AppPageBase
                 Run(CurrentTab);
                 return true;
             case AppShortcut.Cancel:
-                if (_cts[(int)CurrentTab] is null) return false;
-                Cancel(CurrentTab);
-                ShowSectionProblem(CurrentTab, new LlmFitProblem
-                {
-                    Kind = ProblemKind.Cancelled,
-                    Title = "Cancelled",
-                    Body = "Stopped before llmfit finished.",
-                });
+                // Apply and Reset start the visible section and a fit for Models on this hardware: Escape stops both.
+                var tabs = _applyRuns.Where(a => ReferenceEquals(_cts[(int)a.Tab], a.Cts)).Select(a => a.Tab).ToList();
+                if (_cts[(int)CurrentTab] is not null && !tabs.Contains(CurrentTab)) tabs.Add(CurrentTab);
+                if (tabs.Count == 0) return false;
+                foreach (var t in tabs) CancelWithNotice(t);
+                _applyRuns = [];
                 return true;
             default:
                 return false;
         }
+    }
+
+    private void CancelWithNotice(PlanTab tab)
+    {
+        Cancel(tab);
+        ShowSectionProblem(tab, new LlmFitProblem
+        {
+            Kind = ProblemKind.Cancelled,
+            Title = "Cancelled",
+            Body = "Stopped before llmfit finished.",
+        });
     }
 
     private void Cancel(PlanTab tab)
@@ -264,6 +278,7 @@ public sealed partial class PlanPage : AppPageBase
         }
 
         OnWhatIfEdited();
+        _applyRuns = [];
         _runs.ChangeHardware();
         foreach (var tab in Enum.GetValues<PlanTab>()) Cancel(tab);
         _state = _state with
@@ -285,6 +300,8 @@ public sealed partial class PlanPage : AppPageBase
 
         Run(PlanTab.WhatIf);
         if (CurrentTab != PlanTab.WhatIf) Run(CurrentTab);
+        _applyRuns = new[] { PlanTab.WhatIf, CurrentTab }.Distinct()
+            .Where(t => _cts[(int)t] is not null).Select(t => (t, _cts[(int)t]!)).ToArray();
     }
 
     private async Task LoadProfilesAsync()
@@ -308,6 +325,7 @@ public sealed partial class PlanPage : AppPageBase
 
     private void ModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
+        OnPlanEdited();
         OnSessionsEdited();
         if (_filling || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput || IsToolRun) return;
         _searchTimer ??= CreateSearchTimer();
@@ -388,7 +406,7 @@ public sealed partial class PlanPage : AppPageBase
         ShowSection(tab);
         if (IsToolRun || !_loaded) return;
         // Hardware plan starts from its Run button, with the user's explicit context.
-        if (tab != PlanTab.Plan && !_runs.Matches(tab, tab == PlanTab.Sessions ? ReadSessionsInputs() : null))
+        if (tab != PlanTab.Plan && !_runs.Matches(tab, InputsOf(tab)))
             Run(tab);
     }
 
@@ -408,6 +426,28 @@ public sealed partial class PlanPage : AppPageBase
     private (string? Model, string Context, string Users, string? Quant, string? KvQuant) ReadSessionsInputs() =>
         (Blank(ModelBox.Text), SessionsContextBox.Text, UsersBox.Text, Blank(SessionsQuantBox.Text),
             SessionsKvBox.SelectedIndex > 0 ? SessionsKvBox.SelectedItem as string : null);
+
+    private (string? Model, string Context, string? Quant, string? KvQuant, double? TargetTps) ReadPlanInputs() =>
+        (Blank(ModelBox.Text), PlanContextBox.Text, Blank(PlanQuantBox.Text),
+            PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null, Num(PlanTpsBox));
+
+    /// <summary>The inputs a section's result belongs to: a result shows only while the page still shows them.</summary>
+    private object? InputsOf(PlanTab tab) => tab switch
+    {
+        PlanTab.Plan => ReadPlanInputs(),
+        PlanTab.Sessions => ReadSessionsInputs(),
+        _ => null,
+    };
+
+    private void OnPlanEdited()
+    {
+        if (!_loaded || _filling || IsToolRun || _runs.Matches(PlanTab.Plan, ReadPlanInputs())) return;
+        _runs.Invalidate(PlanTab.Plan);
+        Cancel(PlanTab.Plan);
+        if (_state.Plan.Kind == SectionKind.Idle) return;
+        _state = _state with { Plan = SectionState<PlanView>.Idle("Run llmfit plan with these options.") };
+        DrawSection(PlanTab.Plan);
+    }
 
     private void OnSessionsEdited()
     {
@@ -429,16 +469,17 @@ public sealed partial class PlanPage : AppPageBase
             switch (tab)
             {
                 case PlanTab.Plan:
+                    var planInputs = ReadPlanInputs();
                     var plan = new PlanRequest
                     {
-                        Model = Blank(ModelBox.Text),
-                        Context = ReadInteger(PlanContextBox.Text, "hardware plan context", 1, CliInteger.Int32Max),
-                        Quant = Blank(PlanQuantBox.Text),
-                        KvQuant = PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null,
-                        TargetTps = Num(PlanTpsBox),
+                        Model = planInputs.Model,
+                        Context = ReadInteger(planInputs.Context, "hardware plan context", 1, CliInteger.Int32Max),
+                        Quant = planInputs.Quant,
+                        KvQuant = planInputs.KvQuant,
+                        TargetTps = planInputs.TargetTps,
                     };
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadPlanAsync(client, plan, hardware, ct),
-                        v => _state = _state with { Plan = v });
+                        v => _state = _state with { Plan = v }, planInputs);
                     break;
 
                 case PlanTab.Sessions:
@@ -512,8 +553,7 @@ public sealed partial class PlanPage : AppPageBase
             if (ReferenceEquals(_cts[i], cts)) _cts[i] = null;
         }
 
-        bool MayPublish() => _loaded && _runs.MayPublish(request, cts.Token) &&
-            (tab != PlanTab.Sessions || Equals(request.Options, ReadSessionsInputs()));
+        bool MayPublish() => _loaded && _runs.MayPublish(request, cts.Token) && Equals(request.Options, InputsOf(tab));
     }
 
     private void ShowSectionProblem(PlanTab tab, LlmFitProblem problem)

@@ -44,6 +44,22 @@ public class PlanReviewRegressionTests
         Assert.False(runs.IsLatest(b));
     }
 
+    [Fact]
+    public void Hardware_plan_result_belongs_to_the_inputs_it_ran_with()
+    {
+        var runs = new PlanRuns();
+        (string? Model, string Context, string? Quant, string? KvQuant, double? TargetTps) inputs = ("model/a", "4096", null, null, null);
+        var request = runs.Begin(PlanTab.Plan, inputs);
+        Assert.True(runs.Matches(PlanTab.Plan, inputs with { }));
+        Assert.False(runs.Matches(PlanTab.Plan, inputs with { Model = "model/b" }));
+        Assert.False(runs.Matches(PlanTab.Plan, inputs with { Context = "8192" }));
+        Assert.False(runs.Matches(PlanTab.Plan, inputs with { TargetTps = 20 }));
+        Assert.False(Equals(request.Options, inputs with { Quant = "Q4_K_M" }));
+
+        runs.Invalidate(PlanTab.Plan);
+        Assert.False(runs.MayPublish(request, CancellationToken.None));
+    }
+
     [Theory]
     [InlineData("1.5", false)]
     [InlineData("-0", false)]
