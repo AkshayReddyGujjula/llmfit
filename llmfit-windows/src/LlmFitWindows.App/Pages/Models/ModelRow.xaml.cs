@@ -9,14 +9,14 @@ namespace LlmFitWindows.App.Pages.Models;
 public static class ModelColumns
 {
     public const double Pill = 112;
-    public const double NameMin = 240;
-    public const double Score = 64;
+    public const double NameMin = 280;
+    public const double Score = 56;
     public const double Tps = 80;
     public const double Mode = 64;
-    public const double MemPct = 72;
-    public const double Memory = 120;
-    public const double Quant = 72;
-    public const double Context = 104;
+    public const double MemPct = 64;
+    public const double Memory = 112;
+    public const double Quant = 64;
+    public const double Context = 84;
     public const double Spacing = 12;
     public const double RowPadding = 12;
 
@@ -128,4 +128,27 @@ public sealed partial class ModelRow : UserControl
         if (Opened is not null) Opened.Invoke(this, _row);
         else AppPageBase.OpenModel(_row.Name);
     }
+
+    // Snap the row's width to a 4 dip multiple (an exact physical-pixel count at 100%, 125%, 150%, 175% and 200% DPI),
+    // so Measure and Arrange always give the star Name column the exact same width and wrapping text never flips line
+    // count between passes.
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size availableSize)
+    {
+        if (!double.IsInfinity(availableSize.Width) && availableSize.Width >= 4)
+            availableSize = new Windows.Foundation.Size(Snap4(availableSize.Width), availableSize.Height);
+        return base.MeasureOverride(availableSize);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size finalSize)
+    {
+        var w = finalSize.Width >= 4 ? Snap4(finalSize.Width) : finalSize.Width;
+        if (w < finalSize.Width)
+        {
+            base.ArrangeOverride(new Windows.Foundation.Size(w, finalSize.Height));
+            return finalSize;
+        }
+        return base.ArrangeOverride(finalSize);
+    }
+
+    private static double Snap4(double width) => Math.Floor(width / 4.0) * 4.0;
 }
