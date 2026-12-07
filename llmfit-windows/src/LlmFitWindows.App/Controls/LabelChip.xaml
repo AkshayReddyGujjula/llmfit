@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Label chip: neutral chip, card stroke, secondary text, 4 px corners; its reason is the tooltip. -->
+<UserControl
+    x:Class="LlmFitWindows.App.Controls.LabelChip"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border x:Name="Chip" Style="{StaticResource ChipBorderStyle}" Background="Transparent" BorderBrush="{ThemeResource CardStrokeBrush}">
+        <TextBlock x:Name="ChipText" FontSize="12" LineHeight="16" Foreground="{ThemeResource TextSecondaryBrush}" VerticalAlignment="Center" />
+    </Border>
+</UserControl>

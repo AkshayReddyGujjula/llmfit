@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stub page from the shell. The Model page lane replaces the body of this file (keep the root element, the scroll
+     area with PageScrollViewerStyle and the level-1 title). -->
+<pages:AppPageBase
+    x:Class="LlmFitWindows.App.Pages.ModelDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:LlmFitWindows.App.Pages"
+    xmlns:controls="using:LlmFitWindows.App.Controls">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
+            <TextBlock x:Name="PageTitle" Text="Model" Style="{StaticResource PageTitleStyle}"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <!-- The model name exactly as llmfit prints it (the route parameter). -->
+            <TextBlock x:Name="ModelNameText" Style="{StaticResource AppSubtitleTextStyle}" IsTextSelectionEnabled="True"
+                       AutomationProperties.AutomationId="ModelDetail_Name" />
+            <controls:EmptyState Glyph="&#xE8F1;" Title="Not built yet" Body="One model's details from llmfit info come here." />
+        </StackPanel>
+    </ScrollViewer>
+</pages:AppPageBase>

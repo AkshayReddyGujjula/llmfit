@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stub page from the shell. The Models page lane replaces the body of this file (keep the root element, the scroll
+     area with PageScrollViewerStyle and the level-1 title). -->
+<pages:AppPageBase
+    x:Class="LlmFitWindows.App.Pages.ModelsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:LlmFitWindows.App.Pages"
+    xmlns:controls="using:LlmFitWindows.App.Controls">
+    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
+            <TextBlock x:Name="PageTitle" Text="Models" Style="{StaticResource PageTitleStyle}"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <controls:EmptyState Glyph="&#xE8F1;" Title="Not built yet" Body="The model fit table from llmfit fit, with its search, filters and sorting, comes here." />
+        </StackPanel>
+    </ScrollViewer>
+</pages:AppPageBase>

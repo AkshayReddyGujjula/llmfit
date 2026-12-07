@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WinUI 3, x64 only, unpackaged and self-contained. No Package.appxmanifest. The exe is LlmFitWindows.exe. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>LlmFitWindows.App</RootNamespace>
+    <AssemblyName>LlmFitWindows</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>False</PublishTrimmed>
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
+    <!-- Our own Main (Program.cs): single-instance check and launch options before XAML starts. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <Version>0.1.0</Version>
+    <!-- Exe version info. tools\publish.ps1 passes the product name from its one variable; a plain build keeps the
+         neutral internal name. -->
+    <Product Condition="'$(Product)' == ''">LlmFitWindows</Product>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- The app icon is designed in llmfit-windows\assets\icon\ (never in this project). -->
+  <PropertyGroup>
+    <LlmFitWindowsRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</LlmFitWindowsRoot>
+    <AppIconFile>$(LlmFitWindowsRoot)\assets\icon\AppIcon.ico</AppIconFile>
+    <ApplicationIcon>$(AppIconFile)</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Manifest Include="$(ApplicationManifest)" />
+    <Content Include="$(AppIconFile)" Link="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.MSIX" Version="1.7.261119100">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LlmFitWindows.Core\LlmFitWindows.Core.csproj" />
+  </ItemGroup>
+
+  <!-- UI walk states. Build output only; never in the published folder. -->
+  <ItemGroup>
+    <None Include="$(LlmFitWindowsRoot)\tests\ui-states\*.json" Link="ui-states\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="LlmFitWindowsCheckIcon" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(AppIconFile)')"
+           Text="assets\icon\AppIcon.ico is missing. The icon is made in llmfit-windows\assets\icon\." />
+  </Target>
+</Project>

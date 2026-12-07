@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens: a monochrome accent, a blue menu marker, and green, amber and red only for llmfit's own fit
+     levels and errors. ThemeDictionaries MUST come before every other entry (WinUI error WMC0035 otherwise).
+     High contrast: fills use the window colour, text the window text colour, strokes and accent the highlight. -->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <Color x:Key="ContentLayerColor">#FFFFFF</Color>
+            <Color x:Key="NavPaneColor">#FFFFFF</Color>
+            <Color x:Key="CardFillColor">#FFFFFF</Color>
+            <Color x:Key="SurfaceAltColor">#F5F5F6</Color>
+            <Color x:Key="SelectedFillColor">#EFEFF1</Color>
+            <Color x:Key="CardStrokeColor">#E1E1E5</Color>
+            <Color x:Key="StrokeStrongColor">#8C8C96</Color>
+            <Color x:Key="DividerColor">#ECECEF</Color>
+            <Color x:Key="TextPrimaryColor">#141416</Color>
+            <Color x:Key="TextSecondaryColor">#5B5B66</Color>
+            <Color x:Key="AccentColor">#212226</Color>
+            <Color x:Key="AccentFillColor">#212226</Color>
+            <Color x:Key="OnAccentColor">#FFFFFF</Color>
+            <Color x:Key="FocusColor">#141416</Color>
+            <Color x:Key="MarkerColor">#0F6CBD</Color>
+            <Color x:Key="PositiveSolidColor">#157A3E</Color>
+            <Color x:Key="OnPositiveSolidColor">#FFFFFF</Color>
+            <Color x:Key="PositiveFillColor">#E4F5EA</Color>
+            <Color x:Key="PositiveTextColor">#0E6631</Color>
+            <Color x:Key="CautionFillColor">#FFF3D9</Color>
+            <Color x:Key="CautionTextColor">#8A4A00</Color>
+            <Color x:Key="CriticalFillColor">#FDE6E3</Color>
+            <Color x:Key="CriticalTextColor">#A3200F</Color>
+            <Color x:Key="MeterTrackColor">#E6E6EA</Color>
+            <Color x:Key="MeterTrackStrokeColor">#00E6E6EA</Color>
+            <Color x:Key="MemoryColor">#2558B8</Color>
+            <Color x:Key="SpeedColor">#0A6F8A</Color>
+            <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
+            <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
+            <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
+            <SolidColorBrush x:Key="SurfaceAltBrush" Color="{StaticResource SurfaceAltColor}" />
+            <SolidColorBrush x:Key="SelectedFillBrush" Color="{StaticResource SelectedFillColor}" />
+            <SolidColorBrush x:Key="CardStrokeBrush" Color="{StaticResource CardStrokeColor}" />
+            <SolidColorBrush x:Key="StrokeStrongBrush" Color="{StaticResource StrokeStrongColor}" />
+            <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+            <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+            <SolidColorBrush x:Key="AccentFillBrush" Color="{StaticResource AccentFillColor}" />
+            <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+            <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource FocusColor}" />
+            <SolidColorBrush x:Key="MarkerBrush" Color="{StaticResource MarkerColor}" />
+            <SolidColorBrush x:Key="PositiveSolidBrush" Color="{StaticResource PositiveSolidColor}" />
+            <SolidColorBrush x:Key="OnPositiveSolidBrush" Color="{StaticResource OnPositiveSolidColor}" />
+            <SolidColorBrush x:Key="PositiveFillBrush" Color="{StaticResource PositiveFillColor}" />
+            <SolidColorBrush x:Key="PositiveTextBrush" Color="{StaticResource PositiveTextColor}" />
+            <SolidColorBrush x:Key="CautionFillBrush" Color="{StaticResource CautionFillColor}" />
+            <SolidColorBrush x:Key="CautionTextBrush" Color="{StaticResource CautionTextColor}" />
+            <SolidColorBrush x:Key="CriticalFillBrush" Color="{StaticResource CriticalFillColor}" />
+            <SolidColorBrush x:Key="CriticalTextBrush" Color="{StaticResource CriticalTextColor}" />
+            <SolidColorBrush x:Key="MeterTrackBrush" Color="{StaticResource MeterTrackColor}" />
+            <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{StaticResource MeterTrackStrokeColor}" />
+            <SolidColorBrush x:Key="MemoryBrush" Color="{StaticResource MemoryColor}" />
+            <SolidColorBrush x:Key="SpeedBrush" Color="{StaticResource SpeedColor}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <Color x:Key="ContentLayerColor">#000000</Color>
+            <Color x:Key="NavPaneColor">#000000</Color>
+            <Color x:Key="CardFillColor">#0D0D0F</Color>
+            <Color x:Key="SurfaceAltColor">#161619</Color>
+            <Color x:Key="SelectedFillColor">#1C1C20</Color>
+            <Color x:Key="CardStrokeColor">#26262B</Color>
+            <Color x:Key="StrokeStrongColor">#6A6A74</Color>
+            <Color x:Key="DividerColor">#1A1A1E</Color>
+            <Color x:Key="TextPrimaryColor">#F4F4F6</Color>
+            <Color x:Key="TextSecondaryColor">#A4A4AE</Color>
+            <Color x:Key="AccentColor">#F4F4F6</Color>
+            <Color x:Key="AccentFillColor">#F4F4F6</Color>
+            <Color x:Key="OnAccentColor">#0D0D0F</Color>
+            <Color x:Key="FocusColor">#F4F4F6</Color>
+            <Color x:Key="MarkerColor">#6CB8F6</Color>
+            <Color x:Key="PositiveSolidColor">#2DB866</Color>
+            <Color x:Key="OnPositiveSolidColor">#00230F</Color>
+            <Color x:Key="PositiveFillColor">#0B2615</Color>
+            <Color x:Key="PositiveTextColor">#6BDB97</Color>
+            <Color x:Key="CautionFillColor">#2A1F05</Color>
+            <Color x:Key="CautionTextColor">#F0B54A</Color>
+            <Color x:Key="CriticalFillColor">#2E0F0C</Color>
+            <Color x:Key="CriticalTextColor">#FF9183</Color>
+            <Color x:Key="MeterTrackColor">#242428</Color>
+            <Color x:Key="MeterTrackStrokeColor">#00242428</Color>
+            <Color x:Key="MemoryColor">#86A8F0</Color>
+            <Color x:Key="SpeedColor">#55BFD6</Color>
+            <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
+            <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
+            <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
+            <SolidColorBrush x:Key="SurfaceAltBrush" Color="{StaticResource SurfaceAltColor}" />
+            <SolidColorBrush x:Key="SelectedFillBrush" Color="{StaticResource SelectedFillColor}" />
+            <SolidColorBrush x:Key="CardStrokeBrush" Color="{StaticResource CardStrokeColor}" />
+            <SolidColorBrush x:Key="StrokeStrongBrush" Color="{StaticResource StrokeStrongColor}" />
+            <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" />
+            <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+            <SolidColorBrush x:Key="AccentFillBrush" Color="{StaticResource AccentFillColor}" />
+            <SolidColorBrush x:Key="OnAccentBrush" Color="{StaticResource OnAccentColor}" />
+            <SolidColorBrush x:Key="FocusBrush" Color="{StaticResource FocusColor}" />
+            <SolidColorBrush x:Key="MarkerBrush" Color="{StaticResource MarkerColor}" />
+            <SolidColorBrush x:Key="PositiveSolidBrush" Color="{StaticResource PositiveSolidColor}" />
+            <SolidColorBrush x:Key="OnPositiveSolidBrush" Color="{StaticResource OnPositiveSolidColor}" />
+            <SolidColorBrush x:Key="PositiveFillBrush" Color="{StaticResource PositiveFillColor}" />
+            <SolidColorBrush x:Key="PositiveTextBrush" Color="{StaticResource PositiveTextColor}" />
+            <SolidColorBrush x:Key="CautionFillBrush" Color="{StaticResource CautionFillColor}" />
+            <SolidColorBrush x:Key="CautionTextBrush" Color="{StaticResource CautionTextColor}" />
+            <SolidColorBrush x:Key="CriticalFillBrush" Color="{StaticResource CriticalFillColor}" />
+            <SolidColorBrush x:Key="CriticalTextBrush" Color="{StaticResource CriticalTextColor}" />
+            <SolidColorBrush x:Key="MeterTrackBrush" Color="{StaticResource MeterTrackColor}" />
+            <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{StaticResource MeterTrackStrokeColor}" />
+            <SolidColorBrush x:Key="MemoryBrush" Color="{StaticResource MemoryColor}" />
+            <SolidColorBrush x:Key="SpeedBrush" Color="{StaticResource SpeedColor}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="ContentLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NavPaneBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CardFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="SurfaceAltBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="SelectedFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CardStrokeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="StrokeStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="TextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="TextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="OnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="MarkerBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="PositiveSolidBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="OnPositiveSolidBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="PositiveFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="PositiveTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="CautionFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CautionTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="CriticalFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CriticalTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MeterTrackBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="MemoryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="SpeedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Text styles (Segoe UI Variable; Semibold never Bold; sentence case). Body 15/22, Caption 12/16,
+         Subtitle 20/28, Title 28/36. -->
+    <Style x:Key="AppBodyTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="AppSecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodyTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="AppCaptionTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="AppSubtitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="LineHeight" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="AppTitleTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Display" />
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="LineHeight" Value="36" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- Type ramp: 12 caption, 14 body-small, 15 body, 20 subtitle, 28 title, 40 display. No other sizes. Display is
+         the page's one answer (the loudest thing on a page). -->
+    <Style x:Key="AppDisplayTextStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI Variable Display" />
+        <Setter Property="FontSize" Value="40" />
+        <Setter Property="LineHeight" Value="48" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="MaxLines" Value="3" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="AppBodySmallTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+    </Style>
+    <Style x:Key="AppBodySmallSecondaryTextStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallTextStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+    </Style>
+    <!-- Tiny section label: 12 semibold, letter-spaced, sentence case (never caps), secondary. Use sparingly. -->
+    <Style x:Key="AppSectionLabelTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="50" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+    </Style>
+
+    <!-- Spacing (4 px grid): 4, 8, 12, 16, 24, 32, 48 only. Page margin 32 (24 when the window is under 1000 px wide;
+         AppPageBase switches it). Card padding 16 or 20, gap between cards 12. -->
+    <x:Double x:Key="Space4">4</x:Double>
+    <x:Double x:Key="Space8">8</x:Double>
+    <x:Double x:Key="Space12">12</x:Double>
+    <x:Double x:Key="Space16">16</x:Double>
+    <x:Double x:Key="Space24">24</x:Double>
+    <x:Double x:Key="Space32">32</x:Double>
+    <x:Double x:Key="Space48">48</x:Double>
+    <x:Double x:Key="CardGap">12</x:Double>
+    <x:Double x:Key="SectionGap">24</x:Double>
+    <Thickness x:Key="PageMargin">32,32,32,32</Thickness>
+    <Thickness x:Key="PageMarginNarrow">24,24,24,24</Thickness>
+    <x:Double x:Key="NarrowWindowWidth">1000</x:Double>
+    <!-- Page column: the widest a page's main column grows. Set it as the MaxWidth of the content inside
+         PageScrollViewerStyle; AppPageBase then centres that column right of the menu with equal sides (menu open or
+         closed) and a 32 px top. Main pages use PageColumnMaxWidth; the wide one is for wide tables and charts, the
+         reading one for About, Updates and Settings (rows of text). -->
+    <x:Double x:Key="PageColumnMaxWidth">1200</x:Double>
+    <x:Double x:Key="PageColumnMaxWidthWide">1360</x:Double>
+    <x:Double x:Key="PageColumnMaxWidthReading">1000</x:Double>
+
+    <!-- Page title: Title style + heading level 1 (set AutomationProperties.HeadingLevel="Level1" on it too). -->
+    <Style x:Key="PageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource AppTitleTextStyle}">
+        <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+
+    <!-- Card: a style, not a control. 8 px corners, 1 px stroke, flat. -->
+    <Style x:Key="CardBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource CardFillBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <!-- Card with the roomier 20 px padding. -->
+    <Style x:Key="CardBorderLargeStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+        <Setter Property="Padding" Value="20" />
+    </Style>
+
+    <!-- Chip base: 4 px corners, 24 high (12 px text, 16 px line + 3 + 3 + 1 px stroke each side). -->
+    <Style x:Key="ChipBorderStyle" TargetType="Border">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Padding" Value="8,3,8,3" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- Pill: full round, for llmfit fit levels only. 24 high, padding 0 8. -->
+    <Style x:Key="PillBorderStyle" TargetType="Border">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Padding" Value="8,0,8,0" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- "+N" overflow: a small text button, never a chip look-alike; the built-in hover, pressed and focus stay. -->
+    <Style x:Key="OverflowChipButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="6,0,6,0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Explain button (InfoButton): 28 x 28, transparent at rest, 4 px corners, secondary (i); built-in hover, pressed
+         and focus states stay. -->
+    <Style x:Key="InfoButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Width" Value="28" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Badge: an icon-sized label chip (18 x 18, 4 px corners, 1 px stroke), the word in its tooltip. -->
+    <Style x:Key="BadgeBorderStyle" TargetType="Border">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <!-- Page scroll area: margin 32 all round (24 when the window is under 1000 px wide). Only the sides are padding:
+         a ScrollViewer's top and bottom padding are not part of its scroll extent, so the last 64 px of a page could
+         never be scrolled into view. AppPageBase puts the top and bottom margin on the scroll content instead. -->
+    <!-- Page header: one 36 px row at the top of a page, the small grey location title on the left
+         (20/28, centred) and the header buttons (36 high) on the right; the page's answer follows 8 below. Pages that
+         use these three styles put the title, the answer and the buttons at the same pixels. -->
+    <Style x:Key="PageHeaderRowStyle" TargetType="Grid">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="ColumnSpacing" Value="8" />
+    </Style>
+    <Style x:Key="PageHeaderTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource PageTitleStyle}">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="LineHeight" Value="28" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="PageHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Height" Value="36" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="PageScrollViewerStyle" TargetType="ScrollViewer">
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="Padding" Value="32,0,32,0" />
+    </Style>
+</ResourceDictionary>

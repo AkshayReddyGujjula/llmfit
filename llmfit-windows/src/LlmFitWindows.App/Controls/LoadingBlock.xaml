@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loading state: never a blank area. Either a 20 px ProgressRing + what is happening
+     (14 secondary, "Reading this PC…"; a still clock icon instead of the ring when motion is off), or (ShowSkeleton) three static radius-8 skeleton bars: no shimmer. -->
+<UserControl
+    x:Class="LlmFitWindows.App.Controls.LoadingBlock"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+    <Grid>
+        <StackPanel x:Name="RingPanel" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
+            <ProgressRing x:Name="Ring" Width="20" Height="20" IsActive="False" VerticalAlignment="Center" />
+            <!-- Without motion (animation effects off, snapshots, the walk): a still clock icon in the ring's place. -->
+            <FontIcon x:Name="StillCue" Glyph="&#xE823;" FontSize="16" Width="20" Foreground="{ThemeResource TextSecondaryBrush}"
+                      VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+            <TextBlock x:Name="RingText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel x:Name="SkeletonPanel" Spacing="12" Visibility="Collapsed">
+            <Border Height="16" CornerRadius="8" Background="{ThemeResource MeterTrackBrush}" BorderBrush="{ThemeResource MeterTrackStrokeBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" HorizontalAlignment="Stretch" />
+            <Border x:Name="Skeleton2" Height="16" CornerRadius="8" Background="{ThemeResource MeterTrackBrush}" BorderBrush="{ThemeResource MeterTrackStrokeBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" HorizontalAlignment="Left" />
+            <Border x:Name="Skeleton3" Height="16" CornerRadius="8" Background="{ThemeResource MeterTrackBrush}" BorderBrush="{ThemeResource MeterTrackStrokeBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" HorizontalAlignment="Left" />
+        </StackPanel>
+    </Grid>
+</UserControl>

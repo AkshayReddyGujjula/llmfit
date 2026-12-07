@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Metric tile: label, value, unit, optional note. The value is text the page formats from llmfit's own output. -->
+<UserControl
+    x:Class="LlmFitWindows.App.Controls.MetricTile"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource CardBorderStyle}" MinWidth="160">
+        <StackPanel Spacing="4">
+            <TextBlock x:Name="LabelText" Style="{StaticResource AppCaptionTextStyle}" />
+            <!-- One wrapping line: the unit moves under the value when the tile is narrow. -->
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextPrimaryBrush}">
+                <Run x:Name="ValueText" FontSize="28" FontWeight="SemiBold" />
+                <Run x:Name="UnitText" FontSize="15" Foreground="{ThemeResource TextSecondaryBrush}" />
+            </TextBlock>
+            <TextBlock x:Name="NoteText" Style="{StaticResource AppCaptionTextStyle}" />
+        </StackPanel>
+    </Border>
+</UserControl>

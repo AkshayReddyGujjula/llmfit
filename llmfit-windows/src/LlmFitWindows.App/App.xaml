@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="LlmFitWindows.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- App tokens: brushes, text styles, card and chip styles (ThemeDictionaries come first in that file). -->
+                <ResourceDictionary Source="ms-appx:///Themes/Tokens.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- Stock controls pick up the accent; the menu pane uses NavPaneBrush. The menu selection marker is set on
+                 the NavigationView itself (MainWindow.xaml). -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="NavPaneBrush" />
+                    <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="NavPaneBrush" />
+                    <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="NavPaneBrush" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{ThemeResource FocusColor}" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="NavPaneBrush" />
+                    <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="NavPaneBrush" />
+                    <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="NavPaneBrush" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="{ThemeResource FocusColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

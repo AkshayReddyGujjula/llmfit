@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bar meter: a filled bar on a track (memory used of budget, and similar). -->
+<UserControl
+    x:Class="LlmFitWindows.App.Controls.BarMeter"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="4">
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="LabelText" Style="{StaticResource AppCaptionTextStyle}" />
+            <TextBlock x:Name="ValueLabel" Grid.Column="1" Style="{StaticResource AppCaptionTextStyle}" />
+        </Grid>
+        <Grid x:Name="TrackGrid" Height="8">
+            <Border x:Name="TrackBar" Background="{ThemeResource MeterTrackBrush}" BorderBrush="{ThemeResource MeterTrackStrokeBrush}" BorderThickness="1" BackgroundSizing="OuterBorderEdge" CornerRadius="4" />
+            <Border x:Name="FillBar" Background="{ThemeResource TextSecondaryBrush}" CornerRadius="4" HorizontalAlignment="Left" Width="0" />
+        </Grid>
+    </StackPanel>
+</UserControl>

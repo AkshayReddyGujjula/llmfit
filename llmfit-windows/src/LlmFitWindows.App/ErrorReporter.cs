@@ -1,0 +1,124 @@
+using System.Runtime.InteropServices;
+using LlmFitWindows.App.Launch;
+using LlmFitWindows.Core;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml.Controls;
+
+namespace LlmFitWindows.App;
+
+/// <summary>Unexpected errors: logged with the full details, shown as a plain message with a Close button, never a
+/// stack trace on screen. During --snapshot and --walk no dialog is shown: the error is logged and the exit code
+/// becomes 2. Before the main window exists, <see cref="ReportFatal"/> shows the same words in a plain Windows task
+/// dialog that needs no XAML, so a failed start never leaves a windowless process behind.</summary>
+public static partial class ErrorReporter
+{
+    public const string Message = "Something went wrong. Nothing on this PC was changed by the app.";
+
+    private static ILogger? _log;
+    private static LaunchOptions _options = LaunchOptions.Empty;
+    private static MainWindow? _window;
+    private static int _dialogOpen;
+
+    /// <summary>Optional hook for the snapshot tool: called with every reported error.</summary>
+    public static event Action<Exception, string>? Reported;
+
+    /// <summary>Called first thing in Main, before XAML starts.</summary>
+    internal static void Initialise(ILogger log, LaunchOptions options)
+    {
+        _log = log;
+        _options = options;
+    }
+
+    internal static void AttachWindow(MainWindow window) => _window = window;
+
+    internal static bool IsHeadless => _options.IsSnapshot || _options.IsWalk || _options.AskedForTool;
+
+    public static void Report(Exception ex, string where)
+    {
+        try { _log?.LogError(ex, "Unexpected error ({Where}).", where); } catch (Exception) { /* never throw from here */ }
+        try { Reported?.Invoke(ex, where); } catch (Exception) { }
+
+        if (IsHeadless)
+        {
+            App.ExitCode = 2;
+            return;
+        }
+
+        var window = _window;
+        if (window is null)
+        {
+            ShowPlainDialog();
+            return;
+        }
+        window.DispatcherQueue.TryEnqueue(async () =>
+        {
+            if (Interlocked.Exchange(ref _dialogOpen, 1) == 1) return; // one dialog at a time
+            try
+            {
+                if (window.Content?.XamlRoot is null) return;
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = window.Content.XamlRoot,
+                    Content = Message,
+                    CloseButtonText = "Close",
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                await dialog.ShowAsync();
+            }
+            catch (Exception inner)
+            {
+                try { _log?.LogError(inner, "Could not show the error dialog."); } catch (Exception) { }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _dialogOpen, 0);
+            }
+        });
+    }
+
+    /// <summary>A failure that stops the app starting: logged, the plain message with Close (not in --snapshot or
+    /// --walk), and exit code 2. The caller then ends the process.</summary>
+    public static void ReportFatal(Exception ex, string where)
+    {
+        try { _log?.LogCritical(ex, "The app could not start or must stop ({Where}).", where); } catch (Exception) { }
+        try { Reported?.Invoke(ex, where); } catch (Exception) { }
+        App.ExitCode = 2;
+        if (!IsHeadless) ShowPlainDialog();
+    }
+
+    /// <summary>Windows task dialog with a Close button; falls back to a message box. Blocks until closed.</summary>
+    private static void ShowPlainDialog()
+    {
+        if (Interlocked.Exchange(ref _dialogOpen, 1) == 1) return;
+        try
+        {
+            try
+            {
+                _ = TaskDialog(0, 0, ProductInfo.ProductName, Message, null, TdcbfCloseButton, TdErrorIcon, out _);
+            }
+            catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException or COMException)
+            {
+                _ = MessageBoxW(0, Message, ProductInfo.ProductName, MbOk | MbIconError);
+            }
+        }
+        catch (Exception inner)
+        {
+            try { _log?.LogError(inner, "Could not show the plain error dialog."); } catch (Exception) { }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _dialogOpen, 0);
+        }
+    }
+
+    private const int TdcbfCloseButton = 0x0020;
+    private static readonly nint TdErrorIcon = unchecked((nint)(ushort)0xFFFE); // MAKEINTRESOURCE(-2)
+    private const uint MbOk = 0x0, MbIconError = 0x10;
+
+    [LibraryImport("comctl32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int TaskDialog(nint hwndOwner, nint hInstance, string title, string mainInstruction,
+        string? content, int buttons, nint icon, out int pressed);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int MessageBoxW(nint hWnd, string text, string caption, uint type);
+}

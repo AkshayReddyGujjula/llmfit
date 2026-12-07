@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings row: icon, header, description, and the control on the right (wraps below on a narrow window). -->
+<UserControl
+    x:Class="LlmFitWindows.App.Controls.SettingsRow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource CardBorderStyle}" Padding="16,12,16,12">
+        <Grid ColumnSpacing="12" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <FontIcon x:Name="RowIcon" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource TextPrimaryBrush}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="HeaderText" Style="{StaticResource AppBodyTextStyle}" />
+                <TextBlock x:Name="DescriptionText" Style="{StaticResource AppCaptionTextStyle}" />
+            </StackPanel>
+            <ContentPresenter x:Name="ActionPresenter" Grid.Column="2" VerticalAlignment="Center" />
+        </Grid>
+    </Border>
+</UserControl>
