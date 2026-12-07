@@ -1,0 +1,166 @@
+using LlmFitWindows.Core.Engine;
+
+namespace LlmFitWindows.Core.ViewState.Models;
+
+/// <summary>Which llmfit table the page shows.</summary>
+public enum ModelsSource
+{
+    /// <summary><c>fit</c>: every model scored for this PC.</summary>
+    Fit,
+
+    /// <summary><c>list</c>: llmfit's whole catalogue, no scores (custom entries included).</summary>
+    Catalogue,
+}
+
+/// <summary>One of llmfit's sort keys (<c>fit --sort</c>, fit.rs:159-198), with the terminal UI's label.</summary>
+public sealed record SortKey(string Value, string Label)
+{
+    /// <summary>The eight keys in the terminal UI's <c>s</c> cycle order (fit.rs:186-197).</summary>
+    public static readonly IReadOnlyList<SortKey> All =
+    [
+        new("score", "Score"),
+        new("tps", "tok/s"),
+        new("mem", "Mem%"),
+        new("ctx", "Ctx"),
+        new("date", "Date"),
+        new("use", "Use"),
+        new("provider", "Provider"),
+        new("params", "Params"),
+    ];
+
+    /// <summary><c>list --sort</c> honours only these four (display.rs:55-84); the others keep catalogue order.</summary>
+    public static readonly IReadOnlyList<string> CatalogueKeys = ["date", "params", "ctx", "mem"];
+
+    public static SortKey Default => All[0];
+
+    public static SortKey Find(string? value) =>
+        All.FirstOrDefault(k => string.Equals(k.Value, value, StringComparison.OrdinalIgnoreCase)) ?? Default;
+}
+
+/// <summary>
+/// Everything the Models table is asked for. Fields that are llmfit flags become a new llmfit call
+/// (<see cref="ToFitOptions"/>); the others (<see cref="Filters"/>, <see cref="Reversed"/>,
+/// <see cref="InstalledFirst"/>) are applied to the rows llmfit returned.
+/// </summary>
+public sealed record ModelsQuery
+{
+    public static readonly ModelsQuery Default = new();
+
+    public ModelsSource Source { get; init; } = ModelsSource.Fit;
+
+    /// <summary><c>--sort</c>. The default key is not passed, so the call is plain <c>fit --json</c>.</summary>
+    public string Sort { get; init; } = SortKey.Default.Value;
+
+    /// <summary>Shows llmfit's order the other way round. Too Tight rows stay last, as in llmfit (fit.rs:2071-2079).</summary>
+    public bool Reversed { get; init; }
+
+    /// <summary>The terminal UI's installed-first toggle (key i, fit.rs:2063-2068).</summary>
+    public bool InstalledFirst { get; init; }
+
+    /// <summary><c>--tool-use</c>.</summary>
+    public bool ToolUse { get; init; }
+
+    /// <summary><c>--show-incompatible</c>.</summary>
+    public bool ShowIncompatible { get; init; }
+
+    /// <summary><c>--providers a,b</c>. Empty = every provider (the terminal UI's Ctrl-A).</summary>
+    public IReadOnlyList<string> Providers { get; init; } = [];
+
+    /// <summary><c>-n/--limit</c>. Null = every row.</summary>
+    public int? Limit { get; init; }
+
+    /// <summary>The search text. Non-blank = llmfit <c>search</c> picks the names shown.</summary>
+    public string Search { get; init; } = "";
+
+    /// <summary>The terminal UI's filters that have no llmfit flag.</summary>
+    public ModelsFilters Filters { get; init; } = ModelsFilters.None;
+
+    public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
+
+    /// <summary>True when a llmfit flag narrows <c>fit</c>'s rows (perfect, tool use, providers, limit).</summary>
+    public bool HasFitFlags => Filters.Fit == FitFilter.Perfect || ToolUse || Providers.Count > 0 || Limit is not null;
+
+    /// <summary>The <c>fit</c> flags for this query.</summary>
+    public FitOptions ToFitOptions() => new()
+    {
+        Perfect = Filters.Fit == FitFilter.Perfect,
+        ToolUse = ToolUse,
+        ShowIncompatible = ShowIncompatible,
+        Providers = Providers,
+        Limit = Limit,
+        Sort = string.Equals(Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase) ? null : Sort,
+    };
+
+    /// <summary>The <c>list --sort</c> value, or null for llmfit's default (date).</summary>
+    public string? ToListSort() =>
+        SortKey.CatalogueKeys.Contains(Sort, StringComparer.OrdinalIgnoreCase) ? Sort : null;
+
+    /// <summary>True when the llmfit call behind <paramref name="other"/> is the same as this one, so only the
+    /// in-app filters, order or search changed.</summary>
+    public bool SameCall(ModelsQuery other) => Source == other.Source && (Source == ModelsSource.Catalogue
+        ? ToListSort() == other.ToListSort()
+        : ToFitOptions() is var a && other.ToFitOptions() is var b && a.Perfect == b.Perfect && a.ToolUse == b.ToolUse
+          && a.ShowIncompatible == b.ShowIncompatible && a.Limit == b.Limit && a.Sort == b.Sort
+          && a.Providers.SequenceEqual(b.Providers, StringComparer.OrdinalIgnoreCase));
+}
+
+/// <summary>The top picks' <c>recommend</c> flags (main.rs:786-830). Null or empty = llmfit's default.</summary>
+public sealed record PicksQuery
+{
+    public static readonly PicksQuery Default = new();
+
+    /// <summary>llmfit's default limit for recommend.</summary>
+    public const int DefaultLimit = 5;
+
+    public int? Limit { get; init; }
+
+    /// <summary>general, coding, reasoning, chat, multimodal, embedding.</summary>
+    public string? UseCase { get; init; }
+
+    /// <summary>perfect, good, marginal (llmfit's default is marginal).</summary>
+    public string? MinFit { get; init; }
+
+    /// <summary>mlx, llamacpp, vllm, bitnetcpp, any (llmfit's default is any).</summary>
+    public string? Runtime { get; init; }
+
+    /// <summary><c>--force-runtime</c>: mlx, llamacpp, vllm, bitnetcpp.</summary>
+    public string? ForceRuntime { get; init; }
+
+    /// <summary>vision, tool_use, audio, tts. llmfit requires all of them.</summary>
+    public IReadOnlyList<string> Capabilities { get; init; } = [];
+
+    /// <summary>License names as typed, for example apache-2.0, mit.</summary>
+    public IReadOnlyList<string> Licenses { get; init; } = [];
+
+    /// <summary><c>--output-llamacpp</c>.</summary>
+    public bool OutputLlamaCpp { get; init; }
+
+    public static readonly IReadOnlyList<string> UseCases = ["general", "coding", "reasoning", "chat", "multimodal", "embedding"];
+    public static readonly IReadOnlyList<string> MinFits = ["perfect", "good", "marginal"];
+    public static readonly IReadOnlyList<string> Runtimes = ["any", "llamacpp", "mlx", "vllm", "bitnetcpp"];
+    public static readonly IReadOnlyList<string> ForceRuntimes = ["llamacpp", "mlx", "vllm", "bitnetcpp"];
+    public static readonly IReadOnlyList<string> CapabilityCodes = ["vision", "tool_use", "audio", "tts"];
+
+    public RecommendOptions ToRecommendOptions() => new()
+    {
+        Limit = Limit,
+        UseCase = Blank(UseCase),
+        MinFit = Blank(MinFit),
+        Runtime = Blank(Runtime),
+        ForceRuntime = Blank(ForceRuntime),
+        Capabilities = Capabilities,
+        Licenses = Licenses,
+        OutputLlamaCpp = OutputLlamaCpp,
+    };
+
+    /// <summary>True when both ask llmfit for the same command line.</summary>
+    public bool SameCall(PicksQuery? other) => other is not null &&
+        LlmFitCommands.Recommend(ToRecommendOptions()).ToArgumentList()
+            .SequenceEqual(LlmFitCommands.Recommend(other.ToRecommendOptions()).ToArgumentList(), StringComparer.Ordinal);
+
+    /// <summary>True when any flag differs from llmfit's defaults.</summary>
+    public bool IsCustom => ToRecommendOptions() is var o && (o.Limit is not null || o.UseCase is not null || o.MinFit is not null
+        || o.Runtime is not null || o.ForceRuntime is not null || o.Capabilities.Count > 0 || o.Licenses.Count > 0 || o.OutputLlamaCpp);
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

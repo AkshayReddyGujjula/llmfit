@@ -1,0 +1,180 @@
+using System.Text;
+using System.Text.Json;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.Wire;
+
+namespace LlmFitWindows.Core.ViewState.Models;
+
+/// <summary>
+/// A Models page UI walk state (<c>tests\ui-states\models-*.json</c>, its <c>data</c> object), read through the same
+/// llmfit parsers and the same <see cref="ModelsView"/> pipeline as the live page:
+/// <code>
+/// {
+///   "outcome": "ready",            // ready (default), loading, no-engine, crashed, bad-output, failed
+///   "message": "...",              // the runner's sentence for an error outcome
+///   "query": { "search": "qwen", "sort": "tps", "reversed": false, "installedFirst": false, "toolUse": false,
+///              "showIncompatible": false, "providers": [], "limit": null, "source": "fit",
+///              "fit": "All", "availability": "All", "tp": "All", "quants": [], "runModes": [], "paramsBuckets": [],
+///              "paramsMin": "", "paramsMax": "", "memPctMin": "", "memPctMax": "" },
+///   "fit": { "system": {...}, "models": [...] },   // llmfit fit --json
+///   "list": [ ... ],                                // llmfit list --json (catalogue view)
+///   "search": [ ... ],                              // llmfit search --json (when query.search is set)
+///   "picks": { "system": {...}, "models": [...] },  // llmfit recommend --json; omit for no picks section data
+///   "picksOutcome": "ready",
+///   "picksQuery": { "limit": 5, "useCase": "coding", ... },
+///   "showFilters": false, "showPickOptions": false   // open the page's option panels
+/// }
+/// </code>
+/// </summary>
+public sealed class ModelsStateData
+{
+    public ModelsOutcome Outcome { get; init; } = ModelsOutcome.Ready;
+    public string Message { get; init; } = "";
+    public ModelsQuery Query { get; init; } = ModelsQuery.Default;
+    public IReadOnlyList<ModelRowView> Returned { get; init; } = [];
+    public IReadOnlyList<ModelRowView>? SearchHits { get; init; }
+    public SystemSpecs? System { get; init; }
+    public PicksLoad Picks { get; init; } = PicksLoad.Loading;
+    public PicksQuery PicksQuery { get; init; } = PicksQuery.Default;
+    public bool ShowFilters { get; init; }
+    public bool ShowPickOptions { get; init; }
+
+    /// <summary>The table's load for this state.</summary>
+    public ModelsLoad Load => new() { Outcome = Outcome, Message = Message, Rows = Returned, System = System };
+
+    /// <summary>The shown list for this state.</summary>
+    public ModelsView View => ModelsView.Build(Query, Returned, SearchHits);
+
+    /// <summary>Reads a state's <c>data</c> object. Throws <see cref="JsonException"/> or
+    /// <see cref="LlmFitFormatException"/> when the llmfit parts are not llmfit's shape.</summary>
+    public static ModelsStateData Parse(JsonElement? data)
+    {
+        if (data is not { ValueKind: JsonValueKind.Object } d)
+            return new ModelsStateData { Outcome = ModelsOutcome.Ready, Picks = PicksLoad.Loading };
+
+        var query = ReadQuery(d);
+        IReadOnlyList<ModelRowView> returned = [];
+        SystemSpecs? system = null;
+        if (query.Source == ModelsSource.Catalogue && d.TryGetProperty("list", out var list))
+        {
+            returned = ModelsLoad.CatalogRows(ParseWith(LlmFitParsers.Catalog, list));
+        }
+        else if (d.TryGetProperty("fit", out var fit))
+        {
+            var doc = ParseWith(LlmFitParsers.Fit, fit);
+            returned = ModelsLoad.FitRows(doc);
+            system = doc.System;
+        }
+
+        IReadOnlyList<ModelRowView>? hits = null;
+        if (query.HasSearch && d.TryGetProperty("search", out var search))
+            hits = ModelsLoad.CatalogRows(ParseWith(LlmFitParsers.Catalog, search));
+
+        var picks = PicksLoad.Loading;
+        if (d.TryGetProperty("picks", out var p) && p.ValueKind == JsonValueKind.Object)
+        {
+            var doc = ParseWith(LlmFitParsers.Fit, p);
+            picks = new PicksLoad
+            {
+                Load = new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = ModelsLoad.FitRows(doc), System = doc.System },
+                LlamaCppCommands = (doc.Models ?? []).Select(m => m?.LlamaCppCommand).ToList(),
+            };
+        }
+        var picksOutcome = ReadOutcome(d, "picksOutcome", picks.Load.IsReady ? ModelsOutcome.Ready : ModelsOutcome.Loading);
+        if (picksOutcome != ModelsOutcome.Ready)
+            picks = new PicksLoad { Load = new ModelsLoad { Outcome = picksOutcome, Message = Str(d, "picksMessage") } };
+
+        return new ModelsStateData
+        {
+            Outcome = ReadOutcome(d, "outcome", ModelsOutcome.Ready),
+            Message = Str(d, "message"),
+            Query = query,
+            Returned = returned,
+            SearchHits = hits,
+            System = system,
+            Picks = picks,
+            PicksQuery = ReadPicksQuery(d),
+            ShowFilters = Bool(d, "showFilters"),
+            ShowPickOptions = Bool(d, "showPickOptions"),
+        };
+    }
+
+    private static T ParseWith<T>(OutputParser<T> parser, JsonElement e) =>
+        LlmFitParsers.ParseBytes(parser, Encoding.UTF8.GetBytes(e.GetRawText()));
+
+    private static ModelsQuery ReadQuery(JsonElement d)
+    {
+        if (!d.TryGetProperty("query", out var q) || q.ValueKind != JsonValueKind.Object) return ModelsQuery.Default;
+        return new ModelsQuery
+        {
+            Source = Str(q, "source").Equals("catalogue", StringComparison.OrdinalIgnoreCase) ? ModelsSource.Catalogue : ModelsSource.Fit,
+            Search = Str(q, "search"),
+            Sort = SortKey.Find(Str(q, "sort")).Value,
+            Reversed = Bool(q, "reversed"),
+            InstalledFirst = Bool(q, "installedFirst"),
+            ToolUse = Bool(q, "toolUse"),
+            ShowIncompatible = Bool(q, "showIncompatible"),
+            Providers = Strings(q, "providers"),
+            Limit = q.TryGetProperty("limit", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : null,
+            Filters = new ModelsFilters
+            {
+                Fit = ReadEnum<FitFilter>(q, "fit"),
+                Availability = ReadEnum<AvailabilityFilter>(q, "availability"),
+                Tp = ReadEnum<TpFilter>(q, "tp"),
+                Quants = Strings(q, "quants").ToHashSet(StringComparer.Ordinal),
+                RunModes = Strings(q, "runModes").ToHashSet(StringComparer.Ordinal),
+                ParamsBuckets = q.TryGetProperty("paramsBuckets", out var b) && b.ValueKind == JsonValueKind.Array
+                    ? b.EnumerateArray().Select(x => x.GetInt32()).ToHashSet()
+                    : [],
+                ParamsMin = Str(q, "paramsMin"),
+                ParamsMax = Str(q, "paramsMax"),
+                MemPctMin = Str(q, "memPctMin"),
+                MemPctMax = Str(q, "memPctMax"),
+            },
+        };
+    }
+
+    private static PicksQuery ReadPicksQuery(JsonElement d)
+    {
+        if (!d.TryGetProperty("picksQuery", out var q) || q.ValueKind != JsonValueKind.Object) return PicksQuery.Default;
+        return new PicksQuery
+        {
+            Limit = q.TryGetProperty("limit", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : null,
+            UseCase = Null(Str(q, "useCase")),
+            MinFit = Null(Str(q, "minFit")),
+            Runtime = Null(Str(q, "runtime")),
+            ForceRuntime = Null(Str(q, "forceRuntime")),
+            Capabilities = Strings(q, "capabilities"),
+            Licenses = Strings(q, "licenses"),
+            OutputLlamaCpp = Bool(q, "outputLlamaCpp"),
+        };
+    }
+
+    private static ModelsOutcome ReadOutcome(JsonElement d, string key, ModelsOutcome fallback) => Str(d, key).ToLowerInvariant() switch
+    {
+        "" => fallback,
+        "ready" => ModelsOutcome.Ready,
+        "loading" => ModelsOutcome.Loading,
+        "no-engine" => ModelsOutcome.NoEngine,
+        "crashed" => ModelsOutcome.Crashed,
+        "bad-output" => ModelsOutcome.BadOutput,
+        "cancelled" => ModelsOutcome.Cancelled,
+        "failed" => ModelsOutcome.Failed,
+        var other => throw new JsonException($"Unknown outcome \"{other}\"."),
+    };
+
+    private static T ReadEnum<T>(JsonElement e, string key) where T : struct, global::System.Enum =>
+        global::System.Enum.TryParse<T>(Str(e, key), ignoreCase: true, out var v) ? v : default;
+
+    private static string Str(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static string? Null(string s) => s.Length == 0 ? null : s;
+
+    private static bool Bool(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private static IReadOnlyList<string> Strings(JsonElement e, string key) =>
+        e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array
+            ? v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList()
+            : [];
+}
