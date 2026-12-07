@@ -22,11 +22,12 @@ public enum RouteParameter { None, Optional, Required }
 public sealed record RouteDef(
     AppPage Page, string Key, string Title, Type? PageType, RouteGroup Group, string? Glyph, AppPage MenuPage, RouteParameter Parameter)
 {
-    /// <summary>True when <paramref name="parameter"/> (null or empty = none) fits this route.</summary>
+    /// <summary>True when <paramref name="parameter"/> fits this route. White space around it is ignored, and a
+    /// parameter that is only white space counts as none (see <see cref="Routes.Clean"/>).</summary>
     public bool Accepts(string? parameter) => Parameter switch
     {
-        RouteParameter.None => string.IsNullOrEmpty(parameter),
-        RouteParameter.Required => !string.IsNullOrEmpty(parameter),
+        RouteParameter.None => Routes.Clean(parameter) is null,
+        RouteParameter.Required => Routes.Clean(parameter) is not null,
         _ => true,
     };
 }
@@ -83,18 +84,21 @@ public static class Routes
         var colon = text.IndexOf(':');
         var key = colon < 0 ? text : text[..colon];
         var parameter = colon < 0 ? null : text[(colon + 1)..];
-        var def = Find(key);
+        var def = Find(key.Trim());
         if (def?.PageType is null) return false;
         if (!def.Accepts(parameter)) return false;
-        args = new RouteArgs(def, string.IsNullOrEmpty(parameter) ? null : parameter);
+        args = new RouteArgs(def, Clean(parameter));
         return true;
     }
+
+    /// <summary>A route parameter without white space around it; null when it is null, empty or only white space.</summary>
+    public static string? Clean(string? parameter) => string.IsNullOrWhiteSpace(parameter) ? null : parameter.Trim();
 
     /// <summary>The route for <paramref name="page"/> with an optional parameter. Null when it does not fit (Help, a
     /// missing model name for ModelDetail, a parameter for a page that takes none).</summary>
     public static RouteArgs? For(AppPage page, string? parameter = null) =>
         Find(page) is { } def && def.Accepts(parameter)
-            ? new RouteArgs(def, string.IsNullOrEmpty(parameter) ? null : parameter)
+            ? new RouteArgs(def, Clean(parameter))
             : null;
 
     /// <summary>Checks the parameter rules end to end (<see cref="For"/> and <see cref="TryParse"/>). The walk runs it
@@ -115,6 +119,11 @@ public static class Routes
         Expect(For(AppPage.ModelDetail) is null, "ModelDetail must refuse a missing model name");
         Expect(!TryParse("modeldetail", out _) && !TryParse("modeldetail:", out _), "route \"modeldetail\" must need a model name");
         Expect(For(AppPage.ModelDetail, model)?.Parameter == model, "ModelDetail must accept a model name");
+        Expect(For(AppPage.ModelDetail, "   ") is null && !TryParse("modeldetail:   ", out _), "ModelDetail must refuse a parameter that is only white space");
+        Expect(For(AppPage.ModelDetail, "  " + model + " ")?.Parameter == model, "a parameter must be trimmed");
+        Expect(TryParse("modeldetail:  " + model, out var trimmed) && trimmed?.Parameter == model, "a parsed parameter must be trimmed");
+        Expect(For(AppPage.GetModels, "  ")?.Parameter is null, "an optional parameter of white space counts as none");
+        Expect(For(AppPage.ThisPc, " ") is not null, "white space is no parameter, so a page that takes none still opens");
         foreach (var page in new[] { AppPage.Models, AppPage.ThisPc, AppPage.Updates, AppPage.About, AppPage.Settings })
             Expect(For(page, model) is null && !TryParse($"{KeyFor(page)}:{model}", out _), $"{page} must refuse a parameter");
         Expect(For(AppPage.Help) is null && !TryParse("help", out _), "Help has no page route");
