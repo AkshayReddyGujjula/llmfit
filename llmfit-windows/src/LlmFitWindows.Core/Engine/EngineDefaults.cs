@@ -20,13 +20,12 @@ public sealed record EngineDefaults
     public IReadOnlyDictionary<string, string?> Environment { get; init; } = LlmFitInvocation.NoEnvironment;
 
     /// <summary>The variables the app may set for llmfit: the "app" env rows of docs\feature-inventory.md. Others
-    /// (tokens for result sharing, dashboard, cluster) are left out and never set by the app.</summary>
+    /// (the Hugging Face tokens, which the Updates page passes as <c>--token</c>, and the tokens for result sharing,
+    /// dashboard and cluster) are left out and never set by the app; llmfit still reads them from the app's own environment.</summary>
     public static readonly IReadOnlySet<string> Variables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "OLLAMA_HOST",
         "OLLAMA_CONTEXT_LENGTH",
-        "HF_TOKEN",
-        "HUGGING_FACE_HUB_TOKEN",
         "LLAMA_CPP_PATH",
         "LLAMA_SERVER_HOST",
         "LLAMA_SERVER_PORT",

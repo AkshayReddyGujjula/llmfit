@@ -101,7 +101,7 @@ public sealed class EngineDefaultsTests
     [Fact]
     public void EnvironmentValues_NeverAppearInToString()
     {
-        var run = new EngineDefaults { Environment = new Dictionary<string, string?> { ["HF_TOKEN"] = "hf_secret" } }
+        var run = new EngineDefaults { Environment = new Dictionary<string, string?> { ["LMSTUDIO_API_KEY"] = "hf_secret" } }
             .ApplyTo(LlmFitCommands.System());
         Assert.DoesNotContain("hf_secret", run.ToString());
         Assert.DoesNotContain(run.ToArgumentList(), a => a.Contains("hf_secret", StringComparison.Ordinal));
