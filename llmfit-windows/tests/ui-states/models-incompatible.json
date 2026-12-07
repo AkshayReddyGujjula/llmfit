@@ -516,7 +516,7 @@
       "method": "unsupported"
      },
      "estimate_confidence": "unsupported",
-     "estimate_confidence_label": "unsupported — no basis",
+     "estimate_confidence_label": "unsupported \u2014 no basis",
      "estimated_tps": 0.0,
      "fit_label": "Too Tight",
      "fit_level": "Too Tight",
@@ -587,7 +587,7 @@
       "method": "unsupported"
      },
      "estimate_confidence": "unsupported",
-     "estimate_confidence_label": "unsupported — no basis",
+     "estimate_confidence_label": "unsupported \u2014 no basis",
      "estimated_tps": 0.0,
      "fit_label": "Too Tight",
      "fit_level": "Too Tight",
@@ -657,7 +657,7 @@
       "method": "unsupported"
      },
      "estimate_confidence": "unsupported",
-     "estimate_confidence_label": "unsupported — no basis",
+     "estimate_confidence_label": "unsupported \u2014 no basis",
      "estimated_tps": 0.0,
      "fit_label": "Too Tight",
      "fit_level": "Too Tight",
@@ -726,7 +726,7 @@
       "method": "unsupported"
      },
      "estimate_confidence": "unsupported",
-     "estimate_confidence_label": "unsupported — no basis",
+     "estimate_confidence_label": "unsupported \u2014 no basis",
      "estimated_tps": 0.0,
      "fit_label": "Too Tight",
      "fit_level": "Too Tight",
