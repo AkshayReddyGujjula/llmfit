@@ -32,6 +32,7 @@ using System.Text.Json;
 //    starts a sleeping child first (to test that Stop kills the tree).
 //    "--version" prints FAKE_LLMFIT_VERSION, default "llmfit 1.1.22", in both modes; a scenario with
 //    "answers_version": true plays its steps for "--version" instead (to test a broken version answer).
+//    FAKE_LLMFIT_VERSION_DELAY_MS delays the "--version" answer (a slow first version check).
 
 if (args.Length > 0 && args[0] == "--child-sleep")
 {
@@ -56,6 +57,8 @@ var answersVersion = scenarioDoc is not null && scenarioDoc.RootElement.TryGetPr
 // "--version" (the app's version gate) is answered here unless the scenario says it answers it itself.
 if (args.Contains("--version") && !answersVersion)
 {
+    if (int.TryParse(Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION_DELAY_MS"), out var versionDelay) && versionDelay > 0)
+        Thread.Sleep(versionDelay);
     Out(stdout, Encoding.UTF8.GetBytes((Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION") ?? "llmfit 1.1.22") + "\n"));
     return 0;
 }

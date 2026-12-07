@@ -54,6 +54,10 @@ public sealed record LongCommandOutcome
     public RunInfo? Run { get; init; }
 
     public TimeSpan Elapsed { get; init; }
+
+    /// <summary>Technical detail for the log when the output could not be read (the serializer's own text). Never
+    /// shown to the user.</summary>
+    public string? Detail { get; init; }
 }
 
 /// <summary>
@@ -237,6 +241,13 @@ public sealed class LongCommand
     private void Raise(LongCommandEvent e) => _events.Writer.TryWrite(e);
 }
 
+/// <summary>The result of <see cref="LongCommandRunner.TryStartAsync"/>: the command when it started, else the plain
+/// reason it did not.</summary>
+public sealed record LongStart(bool Started, LongCommand? Command, string? Reason)
+{
+    internal static LongStart Refused(string reason) => new(false, null, reason);
+}
+
 /// <summary>
 /// Runs llmfit's long commands: download, run, bench and update. Only one runs at a time app-wide (the app holds
 /// one runner). Output is streamed as lines while llmfit prints it; Cancel kills the whole process tree; every
@@ -314,10 +325,19 @@ public sealed class LongCommandRunner : IDisposable
     /// (hf-search) takes or frees the slot. On a background thread or the caller's thread.</summary>
     public event Action? BusyChanged;
 
-    /// <summary>Starts a long command. False, with a plain reason, when another long task is running (including an
-    /// hf-search), the invocation is not a long command, the arguments are refused, the engine is missing, too old
-    /// or broken, or it would not start. With a host, the first start for an engine may wait briefly for its
-    /// version check (<see cref="EngineHost.CheckEngineAsync"/> at startup avoids that).</summary>
+    /// <summary>How long <see cref="TryStart(LlmFitInvocation, out LongCommand?, out string?)"/> waits for a version
+    /// check that is still running before it refuses with <see cref="CheckingEngineMessage"/>.</summary>
+    public static readonly TimeSpan GateWaitOnStart = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>The refusal when the engine's version check has not finished yet.</summary>
+    public const string CheckingEngineMessage = "Checking the llmfit engine. Try again in a moment.";
+
+    /// <summary>Starts a long command without waiting. False, with a plain reason, when another long task is running
+    /// (including an hf-search), the invocation is not a long command, the arguments are refused, the engine is
+    /// missing, too old or broken, or it would not start. With a host, if the engine's version check has not finished
+    /// (the first use of an engine), it waits at most <see cref="GateWaitOnStart"/> and then refuses with
+    /// <see cref="CheckingEngineMessage"/>; the check goes on in the background, so trying again works. Safe on the
+    /// UI thread. <see cref="TryStartAsync"/> waits for the check instead.</summary>
     public bool TryStart(LlmFitInvocation invocation, out LongCommand? command, out string? reason) =>
         TryStart(invocation, null, out command, out reason);
 
@@ -326,46 +346,95 @@ public sealed class LongCommandRunner : IDisposable
         out string? reason)
     {
         command = null;
+        if (!Prepare(ref invocation, out var args, out var exe, out reason)) return false;
+        if (EngineCheck is { } check)
+        {
+            var gate = Task.Run(() => check(exe, CancellationToken.None));
+            try
+            {
+                if (!gate.Wait(GateWaitOnStart))
+                {
+                    reason = CheckingEngineMessage;
+                    return false;
+                }
+            }
+            catch (AggregateException ex) when (ex.InnerException is OperationCanceledException)
+            {
+                reason = LlmFitMessages.Closing;
+                return false;
+            }
+            if (!gate.Result.IsReady)
+            {
+                reason = gate.Result.Message;
+                return false;
+            }
+        }
+        return Launch(invocation, args, exe, onEvent, out command, out reason);
+    }
+
+    /// <summary>Starts a long command, waiting (without blocking) for the engine's version check when it has not
+    /// finished. The same refusals as <see cref="TryStart(LlmFitInvocation, out LongCommand?, out string?)"/>, except
+    /// that it never refuses because the check is still running. <paramref name="ct"/> stops the wait only; once
+    /// started, the command is stopped with <see cref="LongCommand.Cancel"/>.
+    /// <code>
+    /// var start = await EngineHost.Shared.Long.TryStartAsync(LlmFitCommands.Update(), e => Show(e), ct);
+    /// if (start.Started) await start.Command!.Completion; else ShowError(start.Reason);
+    /// </code></summary>
+    public async Task<LongStart> TryStartAsync(LlmFitInvocation invocation, Action<LongCommandEvent>? onEvent = null,
+        CancellationToken ct = default)
+    {
+        if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
+        if (EngineCheck is { } check)
+        {
+            EngineStatus status;
+            try
+            {
+                status = await check(exe, ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                return LongStart.Refused(LlmFitMessages.Closing);
+            }
+            if (!status.IsReady) return LongStart.Refused(status.Message);
+        }
+        return Launch(invocation, args, exe, onEvent, out var command, out reason)
+            ? new LongStart(true, command, null)
+            : LongStart.Refused(reason!);
+    }
+
+    /// <summary>The checks before the version gate: a long command, allowed arguments, a free slot, an engine file.</summary>
+    private bool Prepare(ref LlmFitInvocation invocation, out IReadOnlyList<string> args, out string exe, out string? reason)
+    {
+        args = [];
+        exe = "";
         if (!invocation.IsLong)
         {
             reason = $"{invocation.Kind} is not a long command.";
             return false;
         }
         invocation = EngineDefaults.Read(_defaults).ApplyTo(invocation);
-        var args = invocation.ToArgumentList();
+        args = invocation.ToArgumentList();
         reason = LlmFitInvocation.Check(args);
         if (reason is not null) return false;
-
         lock (_gate)
         {
             reason = Refusal();
             if (reason is not null) return false;
         }
-        var exe = EngineLocator.SafeCall(_exePath);
+        exe = EngineLocator.SafeCall(_exePath);
         if (!EngineLocator.Exists(exe))
         {
             reason = LlmFitMessages.Missing(exe);
             return false;
         }
-        if (EngineCheck is { } check)
-        {
-            EngineStatus status;
-            try
-            {
-                status = Task.Run(() => check(exe, CancellationToken.None)).GetAwaiter().GetResult();
-            }
-            catch (OperationCanceledException)
-            {
-                reason = LlmFitMessages.Closing;
-                return false;
-            }
-            if (!status.IsReady)
-            {
-                reason = status.Message;
-                return false;
-            }
-        }
+        return true;
+    }
 
+    /// <summary>Starts llmfit if the slot is still free (checked again under the lock).</summary>
+    private bool Launch(LlmFitInvocation invocation, IReadOnlyList<string> args, string exe,
+        Action<LongCommandEvent>? onEvent, out LongCommand? command, out string? reason)
+    {
+        command = null;
         lock (_gate)
         {
             reason = Refusal();
@@ -388,7 +457,6 @@ public sealed class LongCommandRunner : IDisposable
         reason = null;
         return true;
     }
-
     /// <summary>Takes the one-long-task slot for a task that is not a <see cref="LongCommand"/> (hf-search, which
     /// needs the network like a download). Null, with the reason, when a long task is running or the app is
     /// closing. Dispose the result to free the slot.</summary>
@@ -563,9 +631,12 @@ public sealed class LongCommandRunner : IDisposable
         }
         catch (JsonException ex)
         {
+            var detail = EngineDiagnostics.Describe(ex);
+            EngineDiagnostics.Report("bench output", detail);
             return new LongCommandOutcome
             {
-                State = LongCommandState.Failed, ExitCode = 0, Message = LlmFitMessages.BadOutput("bad JSON: " + ex.Message.Split('\n')[0]),
+                State = LongCommandState.Failed, ExitCode = 0, Message = LlmFitMessages.BadOutput(LlmFitMessages.BadJsonPart),
+                Detail = detail,
             };
         }
     }

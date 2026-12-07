@@ -39,6 +39,56 @@ public sealed class LongTaskSlotTests
     }
 
     [Fact]
+    public async Task TryStart_NeverWaitsLong_ForASlowFirstVersionCheck_AndTryStartAsyncWaitsForIt()
+    {
+        using var fake = new FakeEngine().VersionDelay(3000);
+        fake.Scenario(new { steps = new object[] { new { hang = true } } });
+        using var host = fake.Host();
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out var none, out var why));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"TryStart blocked for {sw.Elapsed}");
+        Assert.Null(none);
+        Assert.Equal(LongCommandRunner.CheckingEngineMessage, why);
+        Assert.Null(host.Long.BusyKind);
+
+        var start = await host.Long.TryStartAsync(LlmFitCommands.Update()).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.True(start.Started, start.Reason);
+        Assert.Equal(LlmFitCommandKind.Update, host.Long.BusyKind);
+
+        // The check is done now, so TryStart answers at once (here: busy).
+        sw.Restart();
+        Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var busy));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1));
+        Assert.Contains("Another long task is running (update)", busy);
+        var second = await host.Long.TryStartAsync(LlmFitCommands.Update());
+        Assert.False(second.Started);
+        Assert.Contains("update", second.Reason);
+
+        start.Command!.Cancel();
+        Assert.Equal(LongCommandState.Cancelled, (await start.Command.Completion.WaitAsync(TimeSpan.FromSeconds(20))).State);
+    }
+
+    [Fact]
+    public async Task TryStartAsync_RefusesATooOldEngine_AndStopsWaitingOnCancel()
+    {
+        using var fake = new FakeEngine().Version("llmfit 1.1.21");
+        fake.Scenario(new { steps = new object[] { new { hang = true } } });
+        using (var host = fake.Host())
+        {
+            var old = await host.Long.TryStartAsync(LlmFitCommands.Update());
+            Assert.False(old.Started);
+            Assert.Contains("1.1.21", old.Reason);
+        }
+
+        fake.Version("llmfit 1.1.22").VersionDelay(5000);
+        using var slow = fake.Host();
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.Long.TryStartAsync(LlmFitCommands.Update(), ct: cts.Token));
+        Assert.Null(slow.Long.BusyKind);
+    }
+
+    [Fact]
     public void CommandWord_IsLlmfitsName() =>
         Assert.Equal("hf-search", LongCommandRunner.CommandWord(LlmFitCommandKind.HfSearch));
 }

@@ -69,6 +69,13 @@ public sealed class FakeEngine : IDisposable
         return this;
     }
 
+    /// <summary>Delays the fake's answer to "--version" (a slow first version check).</summary>
+    public FakeEngine VersionDelay(int ms)
+    {
+        Environment.SetEnvironmentVariable("FAKE_LLMFIT_VERSION_DELAY_MS", ms.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return this;
+    }
+
     /// <summary>Plays one fixture by id ("download/success", "fit-n5"), whatever the arguments.</summary>
     public FakeEngine Case(string? caseId)
     {
@@ -105,7 +112,8 @@ public sealed class FakeEngine : IDisposable
     }
 
     private static readonly string[] FixtureModeVariables =
-        ["FAKE_LLMFIT_CASE", "FAKE_LLMFIT_LINE_DELAY_MS", "FAKE_LLMFIT_HANG", "FAKE_LLMFIT_SPAWN_CHILD", "FAKE_LLMFIT_LOG"];
+        ["FAKE_LLMFIT_CASE", "FAKE_LLMFIT_LINE_DELAY_MS", "FAKE_LLMFIT_HANG", "FAKE_LLMFIT_SPAWN_CHILD", "FAKE_LLMFIT_LOG",
+         "FAKE_LLMFIT_VERSION_DELAY_MS"];
 
     private static void ClearFixtureModeVariables()
     {
