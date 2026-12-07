@@ -109,8 +109,45 @@ state, an app state a page may show beside it and before download and update.
 
 ## Long commands
 
-`download`, `run`, `bench` and `update` go through `LongCommandRunner` (one long command at a time app-wide).
-See the "Long commands" section below.
+`download`, `run`, `bench` and `update` go through `LongCommandRunner`. The app holds one runner, so only one
+long command runs at a time app-wide.
+
+```csharp
+var longRunner = new LongCommandRunner();         // one for the whole app
+if (longRunner.TryStart(LlmFitCommands.Download(new DownloadOptions { Model = repo }),
+        e => dispatcher.TryEnqueue(() => Show(e)), out var cmd, out var why))
+{
+    var outcome = await cmd!.Completion;           // Done, Failed or Cancelled, exactly once
+}
+else ShowError(why);                               // another long task runs, engine missing, ...
+// Cancel button: cmd.Cancel(). Stop for a model started with run: cmd.Stop() (the same: kills the tree).
+// On window close: if (longRunner.IsRunning) ask the user; then longRunner.Dispose() cancels it.
+```
+
+- Events arrive on a background thread, in order: `OutputLineEvent` for every line (escape codes removed,
+  otherwise as printed; `\r` redraws become separate lines), `ProgressEvent` for download percent lines,
+  `RunStartedEvent` when llmfit says where the model runs, and last, once, `EndedEvent` with the outcome.
+- `LongCommandOutcome`: `State`, `ExitCode`, `Message` (with llmfit's own error text), `EngineError`,
+  `StdoutLines`, `StderrLines`, and per command: `Bench` (the `bench --json` document), `SavedTo` (download),
+  `Run` (run).
+- The state is decided in this order: Cancelled (the user's Cancel or Stop, or the app closing), Failed on a
+  timeout (only when the invocation sets one; long commands have none by default), Failed on a non-zero exit,
+  Failed when bench's JSON cannot be read, else Done.
+- `LongCommandRunner.IsRunning`, `Current` and `RunningChanged` let the shell ask before closing.
+
+What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always and ignored where noted):
+
+| Command | stdout | stderr | How it ends |
+| --- | --- | --- | --- |
+| `download` | Text. Preamble lines, then progress redrawn on one line as `\r ESC[K  NN.N% - status` (main.rs:2919), then `✓ Download complete!` (:2927) and `  Saved to: PATH` (:2954) or `  Saved N shards to: DIR`, then llama.cpp hints. `--json` is ignored. | `✗ Download failed: ...` (:2979) or `✗ Download channel closed unexpectedly` (:2983). | Exit 0 done; exit 1 failed. A kill leaves llmfit's `.part` file. |
+| `run` | Text. `Starting llama-server on port N with PATH...` (:3149) or `Running PATH with llama-cli...` (:3185). Then llama.cpp's own output, because llmfit starts it with `status()` (:3165, :3197) and waits. | llama.cpp's output; `llama-cli not found in PATH.` and similar when missing. | Runs until llama.cpp exits; llmfit returns its exit code. Killing llmfit alone does not stop llama.cpp, so Stop kills the whole tree (Job Object). llmfit prints no URL; the port is in its start line. |
+| `bench --json` | One pretty JSON document at the end: `{"result":...}` (:3664), `{"results":[...]}` with `--all` (:3622), `{"quality_results":...}` with `--quality` (:4064, :4074), or the tool-probe object. No progress lines with `--json`. | `Results saved locally ...` hint on success (:3693); `Error: ...` on failure. Progress (`Warming up...`, `\r  Run i/N...`, :3648, :3650) only without `--json`. | Exit 0 with the document; exit 1 with empty stdout. |
+| `update` | Text. Banner (:3056), one line per step from the update callback (:3060), then the summary. `--json` is ignored. | `Update failed: ...` (:3078). | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
+| `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs as a quick command through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout). |
+
+`run` without `--server` starts llama-cli's interactive chat. The app closes llmfit's stdin and has no console, so
+the chat has no input (not tried on this laptop); pages should offer `run --server`, where the model runs until
+Stop.
 
 ## Tests and fixtures
 

@@ -115,6 +115,18 @@ public sealed class FakeEngine : IDisposable
     /// <summary>A runner bound to the fake by explicit path (never the env override or the bundled path).</summary>
     public LlmFitRunner Runner(TimeSpan? timeout = null) => new(Exe, timeout);
 
+    /// <summary>A long-command runner bound to the fake by explicit path. The laptop guard: download, run, bench
+    /// and update are only ever started against this.</summary>
+    public LongCommandRunner LongRunner()
+    {
+        var exe = Exe;
+        return new LongCommandRunner(() =>
+        {
+            AssertIsFake(exe);
+            return exe;
+        });
+    }
+
     /// <summary>The fake's log so far. Read with sharing, because the fake may be writing it at the same time.</summary>
     public string[] LogLines()
     {

@@ -1,0 +1,438 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using LlmFitWindows.Core.Wire;
+
+namespace LlmFitWindows.Core.Engine;
+
+/// <summary>How a long command stands.</summary>
+public enum LongCommandState { Running, Done, Failed, Cancelled }
+
+/// <summary>Something a long command printed or reached, raised while it runs (on a background thread).</summary>
+public abstract record LongCommandEvent;
+
+/// <summary>One line llmfit printed (escape codes removed, otherwise as printed).</summary>
+public sealed record OutputLineEvent(string Text, bool FromStderr) : LongCommandEvent;
+
+/// <summary>A download progress line.</summary>
+public sealed record ProgressEvent(DownloadProgress Progress) : LongCommandEvent;
+
+/// <summary>llmfit said where the model started with <c>run</c> is running.</summary>
+public sealed record RunStartedEvent(RunInfo Info) : LongCommandEvent;
+
+/// <summary>The command ended. Always the last event, raised exactly once.</summary>
+public sealed record EndedEvent(LongCommandOutcome Outcome) : LongCommandEvent;
+
+/// <summary>How a long command ended.</summary>
+public sealed record LongCommandOutcome
+{
+    public required LongCommandState State { get; init; }
+
+    /// <summary>llmfit's exit code when it ended by itself.</summary>
+    public int? ExitCode { get; init; }
+
+    /// <summary>A plain sentence for the user; includes llmfit's own error text. Empty when Done.</summary>
+    public string Message { get; init; } = "";
+
+    /// <summary>llmfit's own error text (from stderr), unchanged.</summary>
+    public string? EngineError { get; init; }
+
+    /// <summary>Everything llmfit printed on stdout, as lines (capped at the last 5 000).</summary>
+    public IReadOnlyList<string> StdoutLines { get; init; } = [];
+
+    /// <summary>Everything llmfit printed on stderr, as lines (capped at the last 5 000).</summary>
+    public IReadOnlyList<string> StderrLines { get; init; } = [];
+
+    /// <summary><c>bench --json</c>: the document llmfit printed at the end. Null for other commands.</summary>
+    public BenchDocument? Bench { get; init; }
+
+    /// <summary><c>download</c>: the path in llmfit's "Saved to:" line.</summary>
+    public string? SavedTo { get; init; }
+
+    /// <summary><c>run</c>: where llmfit said the model ran.</summary>
+    public RunInfo? Run { get; init; }
+
+    public TimeSpan Elapsed { get; init; }
+}
+
+/// <summary>
+/// One long llmfit command (download, run, bench or update) started by <see cref="LongCommandRunner"/>. It ends
+/// in exactly one of Done, Failed or Cancelled; <see cref="Completion"/> gives the outcome and the last
+/// <see cref="Event"/> is an <see cref="EndedEvent"/>. Events are raised on a background thread: marshal to the
+/// UI thread before touching controls.
+/// </summary>
+public sealed class LongCommand
+{
+    private const int KeepLines = 5000;
+    private readonly Lock _gate = new();
+    private readonly List<string> _stdout = [];
+    private readonly List<string> _stderr = [];
+    private readonly TaskCompletionSource<LongCommandOutcome> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly CancellationTokenSource _cancel = new();
+    private LongCommandState _state = LongCommandState.Running;
+    private DownloadProgress? _progress;
+    private RunInfo? _run;
+    private string? _savedTo;
+
+    internal LongCommand(LlmFitInvocation invocation, IReadOnlyList<string> arguments)
+    {
+        Invocation = invocation;
+        Arguments = arguments;
+    }
+
+    public LlmFitInvocation Invocation { get; }
+
+    public LlmFitCommandKind Kind => Invocation.Kind;
+
+    /// <summary>The exact arguments passed to llmfit.</summary>
+    public IReadOnlyList<string> Arguments { get; }
+
+    public DateTimeOffset StartedAt { get; } = DateTimeOffset.Now;
+
+    public LongCommandState State
+    {
+        get { lock (_gate) return _state; }
+    }
+
+    public bool IsRunning => State == LongCommandState.Running;
+
+    /// <summary>The latest download progress line, if any.</summary>
+    public DownloadProgress? LastProgress
+    {
+        get { lock (_gate) return _progress; }
+    }
+
+    /// <summary>For <c>run</c>: where llmfit said the model is running, once it said so.</summary>
+    public RunInfo? RunInfo
+    {
+        get { lock (_gate) return _run; }
+    }
+
+    /// <summary>The lines printed so far (stdout and stderr in arrival order is not kept; use the event for that).</summary>
+    public IReadOnlyList<string> StdoutLines
+    {
+        get { lock (_gate) return _stdout.ToList(); }
+    }
+
+    public IReadOnlyList<string> StderrLines
+    {
+        get { lock (_gate) return _stderr.ToList(); }
+    }
+
+    /// <summary>Raised for every line, progress update, run start and, last, the end.</summary>
+    public event Action<LongCommandEvent>? Event;
+
+    /// <summary>Completes once, with the outcome. Never faults.</summary>
+    public Task<LongCommandOutcome> Completion => _done.Task;
+
+    /// <summary>Stops the command: kills llmfit and every process it started (for <c>run</c>, the llama.cpp
+    /// process too). The command then ends Cancelled. Safe to call at any time and more than once.</summary>
+    public void Cancel()
+    {
+        try { _cancel.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>The same as <see cref="Cancel"/>: the Stop button for a model started with <c>run</c>.</summary>
+    public void Stop() => Cancel();
+
+    internal CancellationToken CancelToken => _cancel.Token;
+
+    internal void OnLine(string line, bool fromStderr)
+    {
+        DownloadProgress? progress = null;
+        RunInfo? started = null;
+        lock (_gate)
+        {
+            var list = fromStderr ? _stderr : _stdout;
+            list.Add(line);
+            if (list.Count > KeepLines) list.RemoveAt(0);
+            if (!fromStderr && Kind == LlmFitCommandKind.Download)
+            {
+                progress = LongCommandText.ParseProgress(line);
+                if (progress is not null) _progress = progress;
+                _savedTo ??= LongCommandText.ParseSavedTo(line);
+            }
+            if (Kind == LlmFitCommandKind.Run)
+            {
+                if (_run is null && !fromStderr) started = _run = LongCommandText.ParseRunStart(line);
+                else if (_run is { ListeningLine: null } r && LongCommandText.IsListeningLine(line))
+                    started = _run = r with { ListeningLine = line.Trim() };
+            }
+        }
+        Raise(new OutputLineEvent(line, fromStderr));
+        if (progress is not null) Raise(new ProgressEvent(progress));
+        if (started is not null) Raise(new RunStartedEvent(started));
+    }
+
+    internal void Finish(LongCommandOutcome outcome)
+    {
+        lock (_gate)
+        {
+            if (_state != LongCommandState.Running) return;
+            outcome = outcome with
+            {
+                StdoutLines = _stdout.ToList(),
+                StderrLines = _stderr.ToList(),
+                SavedTo = outcome.State == LongCommandState.Done ? _savedTo : null,
+                Run = _run,
+            };
+            _state = outcome.State;
+        }
+        Raise(new EndedEvent(outcome));
+        _done.TrySetResult(outcome);
+        _cancel.Dispose();
+    }
+
+    private void Raise(LongCommandEvent e)
+    {
+        try { Event?.Invoke(e); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A page's handler must not break the command.
+            Debug.WriteLine("LongCommand event handler failed: " + ex.Message);
+        }
+    }
+}
+
+/// <summary>
+/// Runs llmfit's long commands: download, run, bench and update. Only one runs at a time app-wide (the app holds
+/// one runner). Output is streamed as lines while llmfit prints it; Cancel kills the whole process tree; every
+/// command ends in exactly one of Done, Failed or Cancelled. <see cref="IsRunning"/> tells the app to ask before
+/// closing. Disposing the runner cancels the running command.
+/// <code>
+/// if (longRunner.TryStart(LlmFitCommands.Download(new DownloadOptions { Model = repo }), out var cmd, out var why))
+/// {
+///     cmd.Event += e => dispatcher.TryEnqueue(() => Show(e));
+///     var outcome = await cmd.Completion;
+/// }
+/// else ShowError(why);
+/// </code>
+/// </summary>
+public sealed class LongCommandRunner : IDisposable
+{
+    private readonly Func<string> _exePath;
+    private readonly Lock _gate = new();
+    private LongCommand? _current;
+    private bool _disposed;
+
+    public LongCommandRunner(string? exePath = null)
+        : this(exePath is null ? () => EngineLocator.Resolve() : () => exePath) { }
+
+    public LongCommandRunner(Func<string> exePath) => _exePath = exePath;
+
+    /// <summary>The command running now, or the last one (check its <see cref="LongCommand.State"/>).</summary>
+    public LongCommand? Current
+    {
+        get { lock (_gate) return _current; }
+    }
+
+    /// <summary>True while a long command runs. The app asks before closing when this is true.</summary>
+    public bool IsRunning => Current?.IsRunning == true;
+
+    /// <summary>Raised when a command starts and when it ends (on a background thread).</summary>
+    public event Action<LongCommand>? RunningChanged;
+
+    /// <summary>Starts a long command. False, with a plain reason, when another long command is running, the
+    /// invocation is not a long command, the arguments are refused, or the engine is missing or would not start.</summary>
+    public bool TryStart(LlmFitInvocation invocation, out LongCommand? command, out string? reason) =>
+        TryStart(invocation, null, out command, out reason);
+
+    /// <summary>As above, with <paramref name="onEvent"/> attached before llmfit starts, so no line is missed.</summary>
+    public bool TryStart(LlmFitInvocation invocation, Action<LongCommandEvent>? onEvent, out LongCommand? command,
+        out string? reason)
+    {
+        command = null;
+        if (!invocation.IsLong)
+        {
+            reason = $"{invocation.Kind} is not a long command.";
+            return false;
+        }
+        var args = invocation.ToArgumentList();
+        reason = LlmFitInvocation.Check(args);
+        if (reason is not null) return false;
+
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                reason = "The app is closing.";
+                return false;
+            }
+            if (_current is { IsRunning: true } running)
+            {
+                reason = $"Another long task is running ({Word(running.Kind)}). Wait for it to finish or cancel it first.";
+                return false;
+            }
+            var exe = _exePath();
+            if (!File.Exists(exe))
+            {
+                reason = LlmFitMessages.Missing(exe);
+                return false;
+            }
+            var created = new LongCommand(invocation, args);
+            if (onEvent is not null) created.Event += onEvent;
+            var proc = EngineProcess.TryStart(exe, args, out var failure);
+            if (proc is null)
+            {
+                reason = failure ?? "llmfit did not start.";
+                return false;
+            }
+            command = created;
+            _current = command;
+            var cmd = command;
+            _ = Task.Run(() => WatchAsync(cmd, proc));
+        }
+        RaiseChanged(command);
+        reason = null;
+        return true;
+    }
+
+    /// <summary>Cancels the running command, if any.</summary>
+    public void CancelCurrent() => Current?.Cancel();
+
+    public void Dispose()
+    {
+        LongCommand? running;
+        lock (_gate)
+        {
+            _disposed = true;
+            running = _current;
+        }
+        running?.Cancel();
+    }
+
+    private async Task WatchAsync(LongCommand cmd, EngineProcess proc)
+    {
+        var sw = Stopwatch.StartNew();
+        LongCommandOutcome outcome;
+        try
+        {
+            var stdoutTask = PumpAsync(proc.Process.StandardOutput, cmd, fromStderr: false);
+            var stderrTask = PumpAsync(proc.Process.StandardError, cmd, fromStderr: true);
+            var cancelled = false;
+            var timedOut = false;
+            using (var cts = CancellationTokenSource.CreateLinkedTokenSource(cmd.CancelToken))
+            {
+                if (cmd.Invocation.Timeout is { } t) cts.CancelAfter(t);
+                try
+                {
+                    await proc.Process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+                    proc.EndStragglers();
+                }
+                catch (OperationCanceledException)
+                {
+                    cancelled = cmd.CancelToken.IsCancellationRequested;
+                    timedOut = !cancelled;
+                    proc.KillTree();
+                }
+            }
+            try
+            {
+                await Task.WhenAll(stdoutTask, stderrTask).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                proc.KillTree();
+            }
+
+            var stderrText = string.Join("\n", cmd.StderrLines);
+            if (cancelled)
+            {
+                outcome = new LongCommandOutcome { State = LongCommandState.Cancelled, Message = LlmFitMessages.Cancelled };
+            }
+            else if (timedOut)
+            {
+                outcome = new LongCommandOutcome
+                {
+                    State = LongCommandState.Failed,
+                    Message = LlmFitMessages.Timeout(cmd.Invocation.Timeout!.Value),
+                };
+            }
+            else if (proc.Process.ExitCode != 0)
+            {
+                var exit = proc.Process.ExitCode;
+                var engineError = LlmFitMessages.FirstLines(stderrText) ?? LastLines(cmd.StdoutLines);
+                outcome = new LongCommandOutcome
+                {
+                    State = LongCommandState.Failed,
+                    ExitCode = exit,
+                    EngineError = engineError,
+                    Message = LlmFitMessages.ForExit(exit, engineError),
+                };
+            }
+            else if (cmd.Kind == LlmFitCommandKind.Bench && cmd.Invocation.ToArgumentList().Contains("--json"))
+            {
+                outcome = ReadBench(cmd);
+            }
+            else
+            {
+                outcome = new LongCommandOutcome { State = LongCommandState.Done, ExitCode = 0 };
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            proc.KillTree();
+            outcome = new LongCommandOutcome { State = LongCommandState.Failed, Message = "The task stopped unexpectedly: " + ex.Message };
+        }
+        finally
+        {
+            proc.Dispose();
+        }
+        cmd.Finish(outcome with { Elapsed = sw.Elapsed });
+        RaiseChanged(cmd);
+    }
+
+    private static LongCommandOutcome ReadBench(LongCommand cmd)
+    {
+        var text = string.Join("\n", cmd.StdoutLines);
+        try
+        {
+            var doc = JsonSerializer.Deserialize<BenchDocument>(text, LlmFitParsers.Options);
+            if (doc is { HasContent: true })
+                return new LongCommandOutcome { State = LongCommandState.Done, ExitCode = 0, Bench = doc };
+            return new LongCommandOutcome
+            {
+                State = LongCommandState.Failed, ExitCode = 0, Message = LlmFitMessages.BadOutput("the benchmark result is empty"),
+            };
+        }
+        catch (JsonException ex)
+        {
+            return new LongCommandOutcome
+            {
+                State = LongCommandState.Failed, ExitCode = 0, Message = LlmFitMessages.BadOutput("bad JSON: " + ex.Message.Split('\n')[0]),
+            };
+        }
+    }
+
+    private static async Task PumpAsync(StreamReader reader, LongCommand cmd, bool fromStderr)
+    {
+        var splitter = new TerminalLineSplitter();
+        var buf = new char[4096];
+        try
+        {
+            int n;
+            while ((n = await reader.ReadAsync(buf.AsMemory()).ConfigureAwait(false)) > 0)
+                foreach (var line in splitter.Feed(buf.AsSpan(0, n))) cmd.OnLine(line, fromStderr);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* the pipe closed */ }
+        if (splitter.Flush() is { } last) cmd.OnLine(last, fromStderr);
+    }
+
+    private static string? LastLines(IReadOnlyList<string> lines) =>
+        LlmFitMessages.FirstLines(string.Join("\n", lines.Where(l => l.Trim().Length > 0).TakeLast(2)));
+
+    private void RaiseChanged(LongCommand cmd)
+    {
+        try { RunningChanged?.Invoke(cmd); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine("RunningChanged handler failed: " + ex.Message); }
+    }
+
+    private static string Word(LlmFitCommandKind k) => k switch
+    {
+        LlmFitCommandKind.Download => "download",
+        LlmFitCommandKind.Run => "run",
+        LlmFitCommandKind.Bench => "bench",
+        LlmFitCommandKind.Update => "update",
+        _ => k.ToString().ToLowerInvariant(),
+    };
+}
