@@ -49,8 +49,9 @@ public sealed class ModelsStateData
     /// <see cref="LlmFitFormatException"/> when the llmfit parts are not llmfit's shape.</summary>
     public static ModelsStateData Parse(JsonElement? data)
     {
+        // A state with no data has no llmfit output to draw: show the loading state, never an empty-table verdict.
         if (data is not { ValueKind: JsonValueKind.Object } d)
-            return new ModelsStateData { Outcome = ModelsOutcome.Ready, Picks = PicksLoad.Loading };
+            return new ModelsStateData { Outcome = ModelsOutcome.Loading, Picks = PicksLoad.Loading };
 
         var query = ReadQuery(d);
         IReadOnlyList<ModelRowView> returned = [];

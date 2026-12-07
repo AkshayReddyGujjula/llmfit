@@ -24,6 +24,11 @@ internal static class ModelsText
     /// <summary>The speed cell: llmfit's value, with its tick when measured (display.rs:753).</summary>
     public static string Tps(ModelRowView r) => r.TpsMeasured ? $"{r.Tps} {ModelRowView.MeasuredMark}" : r.Tps;
 
+    /// <summary>The wide table's speed cell: the value, and under it llmfit's estimate confidence label (the CLI's Conf
+    /// column, display.rs:49-51), when llmfit gave one.</summary>
+    public static string TpsWithConfidence(ModelRowView r) =>
+        r.Confidence == Missing ? Tps(r) : Tps(r) + Environment.NewLine + r.Confidence;
+
     /// <summary>llmfit's Mem % cell: the value and a % sign (display.rs:169).</summary>
     public static string Percent(string value) => value == Missing ? Missing : value + "%";
 
@@ -39,6 +44,7 @@ internal static class ModelsText
     [
         ("Score", r.Score),
         ("tok/s", Tps(r)),
+        ("Estimate", r.Confidence),
         ("Mode", r.Mode),
         ("Mem %", Percent(r.MemPct)),
         ("Memory", Memory(r)),

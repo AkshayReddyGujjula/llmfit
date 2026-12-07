@@ -64,7 +64,7 @@ public sealed partial class ModelRow : UserControl
         SubText.Text = ModelsText.SubLine(row);
         Pill.Set(row);
         ScoreCell.Text = row.Score;
-        TpsCell.Text = ModelsText.Tps(row);
+        TpsCell.Text = ModelsText.TpsWithConfidence(row);
         ModeCell.Text = row.Mode;
         MemPctCell.Text = ModelsText.Percent(row.MemPct);
         MemoryCell.Text = ModelsText.Memory(row);
