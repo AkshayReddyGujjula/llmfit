@@ -69,6 +69,37 @@
                 <Setter Property="Background" Value="{ThemeResource SelectedFillBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource AccentBrush}" />
             </Style>
+            <!-- Warning and status banners. Plain Borders, not InfoBar: InfoBar's own icon glyphs overlapped in the
+                 960x540 walk, while a Border with one raw glyph keeps the layout check clean. -->
+            <Style x:Key="BannerBaseStyle" TargetType="Border">
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="12,10,12,10" />
+            </Style>
+            <Style x:Key="WarnBannerStyle" TargetType="Border" BasedOn="{StaticResource BannerBaseStyle}">
+                <Setter Property="Background" Value="{ThemeResource CautionFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CautionTextBrush}" />
+            </Style>
+            <Style x:Key="ErrorBannerStyle" TargetType="Border" BasedOn="{StaticResource BannerBaseStyle}">
+                <Setter Property="Background" Value="{ThemeResource CriticalFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CriticalTextBrush}" />
+            </Style>
+            <Style x:Key="SuccessBannerStyle" TargetType="Border" BasedOn="{StaticResource BannerBaseStyle}">
+                <Setter Property="Background" Value="{ThemeResource PositiveFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PositiveTextBrush}" />
+            </Style>
+            <Style x:Key="InfoBannerStyle" TargetType="Border" BasedOn="{StaticResource BannerBaseStyle}">
+                <Setter Property="Background" Value="{ThemeResource SelectedFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentBrush}" />
+            </Style>
+            <Style x:Key="BannerIconStyle" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="Margin" Value="0,2,0,0" />
+            </Style>
+            <Style x:Key="BannerTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallTextStyle}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
         </ResourceDictionary>
     </pages:AppPageBase.Resources>
 
@@ -161,8 +192,23 @@
 
                         <controls:LoadingBlock x:Name="ProfilesLoading" Text="Loading hardware profiles..."
                                                Visibility="Collapsed" />
-                        <InfoBar x:Name="ProfilesErrorBar" IsOpen="False" IsClosable="False" Severity="Warning"
-                                 Visibility="Collapsed" CornerRadius="8" />
+                        <Border x:Name="ProfilesErrorBanner" Style="{StaticResource WarnBannerStyle}" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="ThisPc_ProfileWarnings">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE7BA;" Style="{StaticResource BannerIconStyle}"
+                                          Foreground="{ThemeResource CautionTextBrush}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Text="Profile warnings" Style="{StaticResource BannerTitleStyle}"
+                                               Foreground="{ThemeResource CautionTextBrush}" />
+                                    <TextBlock x:Name="ProfilesErrorText" Style="{StaticResource AppCaptionTextStyle}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <!-- Profile list -->
                         <StackPanel x:Name="ProfilesListPanel" Spacing="8"
@@ -191,9 +237,22 @@
                                     <TextBlock Text="Validate" />
                                 </Button>
                             </Grid>
-                            <InfoBar x:Name="ValidationResultBar" IsOpen="False" IsClosable="False"
-                                     Visibility="Collapsed" CornerRadius="8"
-                                     AutomationProperties.AutomationId="ThisPc_ValidationResult" />
+                            <Border x:Name="ValidationBanner" Style="{StaticResource InfoBannerStyle}" Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="ThisPc_ValidationResult">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon x:Name="ValidationIcon" Glyph="&#xE946;" Style="{StaticResource BannerIconStyle}"
+                                              Foreground="{ThemeResource AccentBrush}"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock x:Name="ValidationTitle" Style="{StaticResource BannerTitleStyle}" />
+                                        <TextBlock x:Name="ValidationText" Style="{StaticResource AppCaptionTextStyle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
                             <StackPanel x:Name="ValidationItemsPanel" Spacing="4" Visibility="Collapsed" />
                         </StackPanel>
                     </StackPanel>
@@ -239,8 +298,22 @@
 
                         <controls:LoadingBlock x:Name="DoctorLoading" Text="Running llmfit doctor..."
                                                Visibility="Collapsed" />
-                        <InfoBar x:Name="DoctorErrorBar" IsOpen="False" IsClosable="False" Severity="Warning"
-                                 Visibility="Collapsed" CornerRadius="8" />
+                        <Border x:Name="DoctorErrorBanner" Style="{StaticResource WarnBannerStyle}" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="ThisPc_DoctorError">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon x:Name="DoctorErrorIcon" Glyph="&#xE7BA;" Style="{StaticResource BannerIconStyle}"
+                                          Foreground="{ThemeResource CautionTextBrush}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock x:Name="DoctorErrorTitle" Style="{StaticResource BannerTitleStyle}" />
+                                    <TextBlock x:Name="DoctorErrorText" Style="{StaticResource AppCaptionTextStyle}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
 
                         <Border x:Name="DoctorReportBox" Style="{StaticResource CodeSurfaceStyle}" Visibility="Collapsed"
                                 AutomationProperties.AutomationId="ThisPc_DoctorReport">

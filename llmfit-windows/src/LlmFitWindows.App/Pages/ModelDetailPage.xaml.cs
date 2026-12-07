@@ -18,7 +18,6 @@ namespace LlmFitWindows.App.Pages;
 /// <summary>Model detail page backed by <c>llmfit info &lt;model&gt; --json --no-dashboard</c>.</summary>
 public sealed partial class ModelDetailPage : AppPageBase
 {
-    private LlmFitRunner? _runner;
     private CancellationTokenSource? _loadCts;
     private ModelDetailViewState? _state;
     private bool _loaded;
@@ -50,8 +49,6 @@ public sealed partial class ModelDetailPage : AppPageBase
     {
         _loaded = false;
         CancelInFlight();
-        _runner?.Dispose();
-        _runner = null;
     }
 
     public override bool HandleShortcut(AppShortcut shortcut)
@@ -63,8 +60,17 @@ public sealed partial class ModelDetailPage : AppPageBase
                 _ = StartLoadAsync();
                 return true;
             case AppShortcut.Cancel:
-                if (_loadCts is null || _loadCts.IsCancellationRequested) return false;
+                // Esc stops a load in progress and leaves a visible Cancelled state: never a spinner with no way out.
+                if (_state?.Kind != ModelDetailStateKind.Loading) return false;
                 CancelInFlight();
+                ApplyState(new ModelDetailViewState
+                {
+                    Kind = ModelDetailStateKind.Cancelled,
+                    RequestedModel = _state.RequestedModel,
+                    ErrorTitle = "Cancelled",
+                    ErrorBody = "Stopped before llmfit finished loading this model.",
+                });
+                IsReady = true;
                 return true;
             default:
                 return false;
@@ -103,12 +109,12 @@ public sealed partial class ModelDetailPage : AppPageBase
         ApplyState(ModelDetailViewStateBuilder.Loading(modelName));
         var cts = new CancellationTokenSource();
         _loadCts = cts;
-        _runner ??= new LlmFitRunner();
-        var client = new LlmFitClient(_runner);
+        var client = EngineHost.Shared.Client;
 
         try
         {
-            var loaded = await ModelDetailLoader.LoadAsync(client, modelName, ct: cts.Token);
+            var loaded = await ModelDetailLoader.LoadAsync(
+                client, modelName, defaults: EngineHost.Shared.Defaults, ct: cts.Token);
             if (!_loaded || cts.IsCancellationRequested) return;
             ApplyState(loaded);
         }
@@ -129,6 +135,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
         finally
         {
+            if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
             if (_loaded) IsReady = true;
         }
     }
@@ -147,6 +154,17 @@ public sealed partial class ModelDetailPage : AppPageBase
     {
         if (_state?.Model is not { } model) return;
         CopyToClipboard(model.Name, $"Copied '{model.Name}' to clipboard");
+    }
+
+    private void PlanButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_state?.Model is not { } model) return;
+        // The route registry builds "plan:<model>"; Routes.TryParse splits at the first ':' only, so a model name
+        // with ':' or '/' survives. See ModelDetailRoutes for the tested text.
+        if (App.MainWindow is { } win && !win.Navigate(ModelDetailRoutes.Plan(model.Name)))
+        {
+            win.Navigate(AppPage.Plan, model.Name);
+        }
     }
 
     private void DownloadButton_Click(object sender, RoutedEventArgs e)
@@ -391,7 +409,9 @@ public sealed partial class ModelDetailPage : AppPageBase
         speedStack.Children.Add(Caption($"Confidence: {m.EstimateConfidenceLabel}"));
         if (m.MeasuredTps is { } meas)
         {
-            speedStack.Children.Add(Caption($"Measured: {meas.TokSText} tok/s ({meas.Source})"));
+            speedStack.Children.Add(Caption(meas.TokSText == LlmNumber.Missing
+                ? "Measured: -"
+                : $"Measured: {meas.TokSText} tok/s ({meas.Source})"));
         }
         var speedCard = WrapCard(speedStack, "ModelDetail_Tile_Speed");
 
@@ -411,8 +431,8 @@ public sealed partial class ModelDetailPage : AppPageBase
         ctxStack.Children.Add(Caption("Effective context"));
         var ctxUnit = m.EffectiveContextLengthText == LlmNumber.Missing ? "" : " tokens";
         ctxStack.Children.Add(ValueLine(m.EffectiveContextLengthText, ctxUnit, ""));
-        ctxStack.Children.Add(Caption($"Usable: {m.UsableContextText} tokens"));
-        ctxStack.Children.Add(Caption($"Model max: {m.ContextLengthText} tokens"));
+        ctxStack.Children.Add(Caption($"Usable: {WithUnit(m.UsableContextText, " tokens")}"));
+        ctxStack.Children.Add(Caption($"Model max: {WithUnit(m.ContextLengthText, " tokens")}"));
         var ctxCard = WrapCard(ctxStack, "ModelDetail_Tile_Context");
 
         MetricsGrid.Children.Add(memCard);
@@ -540,10 +560,32 @@ public sealed partial class ModelDetailPage : AppPageBase
         MoeContent.Children.Add(SectionHeading("MoE architecture"));
         MoeContent.Children.Add(BuildKvGrid(
         [
-            ("Active memory", WithUnit(m.MemoryRequiredGbText, " GB")),
-            ("Full model memory", WithUnit(m.TotalMemoryGbText, " GB")),
+            // These are the JSON fields by what llmfit says they are: memory_required_gb is the memory llmfit
+            // requires, total_memory_gb is required plus moe_offloaded_gb (serve_shared.rs fit_to_json), and
+            // moe_offloaded_gb is the inactive experts llmfit would put in RAM. Not Active VRAM and Full model:
+            // those exist only in llmfit's text output, shown verbatim below.
+            ("Memory required", WithUnit(m.MemoryRequiredGbText, " GB")),
+            ("Required plus offloaded", WithUnit(m.TotalMemoryGbText, " GB")),
             ("Offloaded in RAM", WithUnit(m.MoeOffloadedGbText, " GB")),
         ]));
+
+        if (m.MoeTextLines.Count > 0)
+        {
+            var lines = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
+            foreach (var line in m.MoeTextLines)
+            {
+                lines.Children.Add(new TextBlock
+                {
+                    Text = line,
+                    Style = AppStyle("AppBodySmallTextStyle"),
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true,
+                });
+            }
+            AutomationProperties.SetAutomationId(lines, "ModelDetail_MoeText");
+            MoeContent.Children.Add(lines);
+        }
+
         MoeCard.Visibility = Visibility.Visible;
     }
 
@@ -556,7 +598,8 @@ public sealed partial class ModelDetailPage : AppPageBase
         var specRows = new List<(string, string)>
         {
             ("Provider", m.Provider),
-            ("Parameters", m.ParamsBText == LlmNumber.Missing ? m.ParameterCount : $"{m.ParameterCount} ({m.ParamsBText}B)"),
+            // llmfit's detail prints only the display size, "Parameters: 7.6B" (display.rs display_model_detail).
+            ("Parameters", m.ParameterCount),
             ("Format", m.Format),
             ("Quantization", m.QuantizationText),
             ("Best quant", m.BestQuantText),

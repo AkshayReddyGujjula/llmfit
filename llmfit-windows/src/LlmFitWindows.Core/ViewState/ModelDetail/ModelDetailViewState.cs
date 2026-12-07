@@ -361,7 +361,7 @@ public static class ModelDetailViewStateBuilder
                     Kind = ModelDetailStateKind.BadOutput,
                     RequestedModel = req,
                     ErrorTitle = "Could not read llmfit output",
-                    ErrorBody = msg ?? "llmfit's output could not be read: bad JSON.",
+                    ErrorBody = msg ?? LlmFitMessages.BadJson,
                 },
                 "not-found" => new ModelDetailViewState
                 {
@@ -401,14 +401,14 @@ public static class ModelDetailViewStateBuilder
                     return FromDocument(req, doc, infoText);
                 }
             }
-            catch (JsonException ex)
+            catch (JsonException)
             {
                 return new ModelDetailViewState
                 {
                     Kind = ModelDetailStateKind.BadOutput,
                     RequestedModel = req,
                     ErrorTitle = "Could not read llmfit output",
-                    ErrorBody = LlmFitMessages.BadOutput("bad JSON: " + ex.Message.Split('\n')[0]),
+                    ErrorBody = LlmFitMessages.BadJson,
                 };
             }
         }

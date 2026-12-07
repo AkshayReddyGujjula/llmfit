@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace LlmFitWindows.App.Pages;
@@ -15,10 +16,10 @@ namespace LlmFitWindows.App.Pages;
 /// <summary>This PC page backed by <c>llmfit system</c>, <c>hardware</c> (list, show, path, validate) and <c>doctor</c>.</summary>
 public sealed partial class ThisPcPage : AppPageBase
 {
-    private LlmFitRunner? _runner;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _profileCts;
     private CancellationTokenSource? _doctorCts;
+    private CancellationTokenSource? _validateCts;
     private ThisPcViewState _state = ThisPcViewStateBuilder.Loading();
     private bool _loaded;
     private int _tilesCols = -1;
@@ -42,8 +43,6 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         _loaded = false;
         CancelAll();
-        _runner?.Dispose();
-        _runner = null;
     }
 
     public override bool HandleShortcut(AppShortcut shortcut)
@@ -55,19 +54,28 @@ public sealed partial class ThisPcPage : AppPageBase
                 _ = StartLoadAsync();
                 return true;
             case AppShortcut.Cancel:
-                if (_loadCts is null && _profileCts is null && _doctorCts is null) return false;
+                if (!HasSectionLoading() && _loadCts is null) return false;
                 CancelAll();
+                MarkLoadingSectionsCancelled();
                 return true;
             default:
                 return false;
         }
     }
 
+    private bool HasSectionLoading() =>
+        _state.Kind == ThisPcStateKind.Loading
+        || _state.Profiles.State == ThisPcSectionState.Loading
+        || _state.Profiles.SelectedProfileState == ThisPcSectionState.Loading
+        || _state.Doctor.State == ThisPcSectionState.Loading
+        || _state.Profiles.Validation is { State: ThisPcSectionState.Loading };
+
     private void CancelAll()
     {
         Cancel(ref _loadCts);
         Cancel(ref _profileCts);
         Cancel(ref _doctorCts);
+        Cancel(ref _validateCts);
     }
 
     private static void Cancel(ref CancellationTokenSource? cts)
@@ -78,11 +86,61 @@ public sealed partial class ThisPcPage : AppPageBase
         cts = null;
     }
 
-    private LlmFitClient Client()
+    /// <summary>Esc during a section load: every section still on its spinner becomes a visible Cancelled state with
+    /// its controls usable again. Never leaves a loading block or a disabled button behind.</summary>
+    private void MarkLoadingSectionsCancelled()
     {
-        _runner ??= new LlmFitRunner();
-        return new LlmFitClient(_runner);
+        if (!_loaded) return;
+
+        if (_state.Kind == ThisPcStateKind.Loading)
+        {
+            ApplyState(new ThisPcViewState
+            {
+                Kind = ThisPcStateKind.Cancelled,
+                ErrorTitle = "Cancelled",
+                ErrorBody = "Stopped before llmfit finished reading this PC's hardware.",
+            });
+            IsReady = true;
+            return;
+        }
+
+        if (!_state.HasSystem) return;
+
+        var profiles = _state.Profiles;
+        if (profiles.State == ThisPcSectionState.Loading)
+        {
+            profiles = profiles with
+            {
+                State = ThisPcSectionState.Cancelled,
+                ErrorMessage = "Stopped before llmfit finished listing the hardware profiles.",
+            };
+        }
+        if (profiles.SelectedProfileState == ThisPcSectionState.Loading)
+        {
+            profiles = profiles with
+            {
+                SelectedProfileState = ThisPcSectionState.Cancelled,
+                SelectedProfileError = "Stopped before llmfit finished reading this profile.",
+            };
+        }
+        if (profiles.Validation is { State: ThisPcSectionState.Loading } validating)
+        {
+            profiles = profiles with
+            {
+                Validation = validating with
+                {
+                    State = ThisPcSectionState.Cancelled,
+                    Summary = "Stopped before llmfit finished validating this file.",
+                    Results = [],
+                },
+            };
+        }
+
+        var doctor = _state.Doctor.State == ThisPcSectionState.Loading ? DoctorView.Cancelled : _state.Doctor;
+        ApplyState(_state with { Profiles = profiles, Doctor = doctor });
     }
+
+    private LlmFitClient Client() => EngineHost.Shared.Client;
 
     private async Task StartLoadAsync()
     {
@@ -125,16 +183,12 @@ public sealed partial class ThisPcPage : AppPageBase
             var doctorTask = ThisPcLoader.LoadDoctorAsync(client, ct: cts.Token);
 
             var profiles = await profilesTask;
-            if (_loaded && !cts.IsCancellationRequested)
-            {
-                ApplyState(_state with { Profiles = profiles });
-            }
+            if (!_loaded || cts.IsCancellationRequested) return;
+            ApplyState(_state with { Profiles = profiles });
 
             var doctor = await doctorTask;
-            if (_loaded && !cts.IsCancellationRequested)
-            {
-                ApplyState(_state with { Doctor = doctor });
-            }
+            if (!_loaded || cts.IsCancellationRequested) return;
+            ApplyState(_state with { Doctor = doctor });
         }
         catch (OperationCanceledException)
         {
@@ -147,13 +201,21 @@ public sealed partial class ThisPcPage : AppPageBase
                     ErrorTitle = "Cancelled",
                     ErrorBody = "Stopped before llmfit finished reading this PC's hardware.",
                 });
+                IsReady = true;
             }
-            IsReady = true;
+            else
+            {
+                MarkLoadingSectionsCancelled();
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ErrorReporter.Report(ex, "This PC: load");
             IsReady = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
         }
     }
 
@@ -199,15 +261,40 @@ public sealed partial class ThisPcPage : AppPageBase
         try
         {
             var doctor = await ThisPcLoader.LoadDoctorAsync(Client(), ct: cts.Token);
-            if (_loaded && !cts.IsCancellationRequested)
+            if (!_loaded) return;
+            if (cts.IsCancellationRequested)
             {
-                ApplyState(_state with { Doctor = doctor });
+                ApplyState(_state with { Doctor = DoctorView.Cancelled });
+                return;
             }
+            ApplyState(_state with { Doctor = doctor });
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException)
+        {
+            if (_loaded) ApplyState(_state with { Doctor = DoctorView.Cancelled });
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ErrorReporter.Report(ex, "This PC: doctor");
+            if (_loaded)
+            {
+                ApplyState(_state with
+                {
+                    Doctor = new DoctorView
+                    {
+                        State = ThisPcSectionState.Error,
+                        ErrorMessage = "Could not run llmfit doctor.",
+                    },
+                });
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_doctorCts, cts))
+            {
+                cts.Dispose();
+                _doctorCts = null;
+            }
         }
     }
 
@@ -232,50 +319,160 @@ public sealed partial class ThisPcPage : AppPageBase
         try
         {
             var (status, detail, error) = await ThisPcLoader.LoadProfileDetailAsync(Client(), profileName, ct: cts.Token);
-            if (_loaded && !cts.IsCancellationRequested)
+            if (!_loaded) return;
+            if (cts.IsCancellationRequested)
+            {
+                ShowSelectedProfileCancelled(profileName);
+                return;
+            }
+            ApplyState(_state with
+            {
+                Profiles = _state.Profiles with
+                {
+                    SelectedProfileName = profileName,
+                    SelectedProfileState = status,
+                    SelectedProfile = detail,
+                    SelectedProfileError = error,
+                },
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            if (_loaded) ShowSelectedProfileCancelled(profileName);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "This PC: hardware show");
+            if (_loaded)
             {
                 ApplyState(_state with
                 {
                     Profiles = _state.Profiles with
                     {
                         SelectedProfileName = profileName,
-                        SelectedProfileState = status,
-                        SelectedProfile = detail,
-                        SelectedProfileError = error,
+                        SelectedProfileState = ThisPcSectionState.Error,
+                        SelectedProfile = null,
+                        SelectedProfileError = "Could not load the hardware profile.",
                     },
                 });
             }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        finally
         {
-            ErrorReporter.Report(ex, "This PC: hardware show");
+            if (ReferenceEquals(_profileCts, cts))
+            {
+                cts.Dispose();
+                _profileCts = null;
+            }
         }
     }
+
+    private void ShowSelectedProfileCancelled(string profileName) =>
+        ApplyState(_state with
+        {
+            Profiles = _state.Profiles with
+            {
+                SelectedProfileName = profileName,
+                SelectedProfileState = ThisPcSectionState.Cancelled,
+                SelectedProfile = null,
+                SelectedProfileError = "Stopped before llmfit finished reading this profile.",
+            },
+        });
 
     private async void ValidateButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
+        Cancel(ref _validateCts);
+        var cts = new CancellationTokenSource();
+        _validateCts = cts;
         var path = ValidatePathBox.Text;
-        ValidateButton.IsEnabled = false;
+
+        ApplyState(_state with
+        {
+            Profiles = _state.Profiles with
+            {
+                Validation = new HardwareValidationView
+                {
+                    Ok = false,
+                    Summary = "Running llmfit hardware validate...",
+                    Results = [],
+                    State = ThisPcSectionState.Loading,
+                },
+            },
+        });
+
         try
         {
-            var validation = await ThisPcLoader.ValidateProfileAsync(Client(), path);
+            var validation = await ThisPcLoader.ValidateProfileAsync(Client(), path, ct: cts.Token);
+            if (!_loaded) return;
+            if (cts.IsCancellationRequested)
+            {
+                ApplyState(_state with
+                {
+                    Profiles = _state.Profiles with
+                    {
+                        Validation = new HardwareValidationView
+                        {
+                            Ok = false,
+                            Summary = "Stopped before llmfit finished validating this file.",
+                            Results = [],
+                            State = ThisPcSectionState.Cancelled,
+                        },
+                    },
+                });
+                return;
+            }
+            ApplyState(_state with
+            {
+                Profiles = _state.Profiles with { Validation = validation },
+            });
+        }
+        catch (OperationCanceledException)
+        {
             if (_loaded)
             {
                 ApplyState(_state with
                 {
-                    Profiles = _state.Profiles with { Validation = validation },
+                    Profiles = _state.Profiles with
+                    {
+                        Validation = new HardwareValidationView
+                        {
+                            Ok = false,
+                            Summary = "Stopped before llmfit finished validating this file.",
+                            Results = [],
+                            State = ThisPcSectionState.Cancelled,
+                        },
+                    },
                 });
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ErrorReporter.Report(ex, "This PC: hardware validate");
+            if (_loaded)
+            {
+                ApplyState(_state with
+                {
+                    Profiles = _state.Profiles with
+                    {
+                        Validation = new HardwareValidationView
+                        {
+                            Ok = false,
+                            Summary = "Could not run llmfit hardware validate.",
+                            Results = [],
+                            State = ThisPcSectionState.Error,
+                        },
+                    },
+                });
+            }
         }
         finally
         {
-            ValidateButton.IsEnabled = true;
+            if (ReferenceEquals(_validateCts, cts))
+            {
+                cts.Dispose();
+                _validateCts = null;
+            }
         }
     }
 
@@ -349,16 +546,14 @@ public sealed partial class ThisPcPage : AppPageBase
 
     private void RenderSystem(ThisPcSystemView sys)
     {
-        // System bar summary (matching llmfit's TUI system bar fields)
+        // System bar summary (llmfit's own system bar fields and wording)
         var cpuSummary = sys.CpuCoresText == LlmNumber.Missing
             ? $"CPU: {sys.CpuName}"
             : $"CPU: {sys.CpuName} ({sys.CpuCoresText} cores)";
         var ramSummary = $"RAM: {sys.AvailableRamGbText} GB avail / {sys.TotalRamGbText} GB total";
         var gpuSummary = sys.HasGpu == false
             ? $"GPU: none ({sys.Backend})"
-            : sys.GpuVramGbText == LlmNumber.Missing
-                ? $"GPU: {sys.GpuName} ({sys.Backend})"
-                : $"GPU: {sys.GpuName} ({sys.GpuVramGbText} GB{(sys.UnifiedMemory == true ? " shared" : "")}, {sys.Backend})";
+            : $"GPU: {sys.GpuBarSummary}";
         SystemBarText.Text = $"{cpuSummary}   |   {ramSummary}   |   {gpuSummary}";
 
         // 4 Hardware tiles
@@ -478,6 +673,8 @@ public sealed partial class ThisPcPage : AppPageBase
     private void RenderProfiles(HardwareProfilesView profiles)
     {
         ProfilesLoading.Visibility = profiles.State == ThisPcSectionState.Loading ? Visibility.Visible : Visibility.Collapsed;
+        // One place owns the button: a finished, failed or cancelled validation always gives it back.
+        ValidateButton.IsEnabled = !IsToolRun && profiles.Validation?.State != ThisPcSectionState.Loading;
 
         if (!string.IsNullOrWhiteSpace(profiles.ProfilesPath))
         {
@@ -507,25 +704,32 @@ public sealed partial class ThisPcPage : AppPageBase
         }
 
         var errorLines = new List<string>();
-        if (!string.IsNullOrWhiteSpace(profiles.ErrorMessage)) errorLines.Add(profiles.ErrorMessage);
+        if (profiles.State is ThisPcSectionState.Error or ThisPcSectionState.NotLoaded
+            && !string.IsNullOrWhiteSpace(profiles.ErrorMessage))
+        {
+            errorLines.Add(profiles.ErrorMessage);
+        }
         foreach (var err in profiles.LoadErrors) errorLines.Add($"Ignored {err.Path}: {err.Error}");
         if (errorLines.Count > 0)
         {
-            ProfilesErrorBar.Title = "Profile warnings";
-            ProfilesErrorBar.Message = string.Join("\n", errorLines);
-            ProfilesErrorBar.IsOpen = true;
-            ProfilesErrorBar.Visibility = Visibility.Visible;
+            ProfilesErrorText.Text = string.Join("\n", errorLines);
+            ProfilesErrorBanner.Visibility = Visibility.Visible;
         }
         else
         {
-            ProfilesErrorBar.IsOpen = false;
-            ProfilesErrorBar.Visibility = Visibility.Collapsed;
+            ProfilesErrorText.Text = "";
+            ProfilesErrorBanner.Visibility = Visibility.Collapsed;
         }
 
         ProfilesListPanel.Children.Clear();
         if (profiles.State == ThisPcSectionState.Ready && profiles.Profiles.Count == 0)
         {
             ProfilesListPanel.Children.Add(SecondaryText("No hardware profiles reported by llmfit."));
+        }
+        else if (profiles.State == ThisPcSectionState.Cancelled)
+        {
+            ProfilesListPanel.Children.Add(SecondaryText(
+                profiles.ErrorMessage ?? "Stopped before llmfit finished listing the hardware profiles."));
         }
         else
         {
@@ -577,6 +781,12 @@ public sealed partial class ThisPcPage : AppPageBase
             ProfileDetailContent.Children.Add(SecondaryText(profiles.SelectedProfileError ?? "Could not load hardware profile."));
             ProfileDetailCard.Visibility = Visibility.Visible;
         }
+        else if (profiles.SelectedProfileState == ThisPcSectionState.Cancelled)
+        {
+            ProfileDetailContent.Children.Add(SecondaryText(
+                profiles.SelectedProfileError ?? "Stopped before llmfit finished reading this profile."));
+            ProfileDetailCard.Visibility = Visibility.Visible;
+        }
         else if (profiles.SelectedProfile is { } detail)
         {
             ProfileDetailContent.Children.Add(new TextBlock
@@ -612,14 +822,18 @@ public sealed partial class ThisPcPage : AppPageBase
             }
             if (detail.CalibrationEntries.Count > 0)
             {
-                var calNote = detail.CalibrationApplied == false
-                    ? "Calibration (recorded, not applied in schema version 1)"
-                    : "Calibration";
+                // llmfit's own heading: "Calibration (N entries, recorded but not applied in schema version 1)".
+                var n = detail.CalibrationEntries.Count;
+                var entries = n == 1 ? "entry" : "entries";
+                var calNote = detail.CalibrationApplied == true
+                    ? $"Calibration ({n} {entries})"
+                    : $"Calibration ({n} {entries}, recorded but not applied in schema version {detail.SchemaVersionText})";
                 ProfileDetailContent.Children.Add(SubHeading(calNote));
                 foreach (var c in detail.CalibrationEntries)
                 {
+                    var source = c.Source == LlmNumber.Missing ? "" : $" ({c.Source})";
                     ProfileDetailContent.Children.Add(Caption(
-                        $"- {c.Model} ({c.Quant}, {c.RunMode}): {c.MeasuredTpsText} tok/s ({c.Source})"));
+                        $"- {c.Model} {c.Quant} {c.RunMode} \u2014 {c.MeasuredTpsText} tok/s{source}"));
                 }
             }
 
@@ -632,6 +846,10 @@ public sealed partial class ThisPcPage : AppPageBase
                 ("GPU bandwidth used", WithUnit(detail.Effective.GpuBandwidthGbpsText, " GB/s")),
                 ("Efficiency", detail.Effective.EfficiencyText),
             ]));
+            if (!string.IsNullOrWhiteSpace(detail.EffectiveNote))
+            {
+                ProfileDetailContent.Children.Add(Caption(detail.EffectiveNote));
+            }
             ProfileDetailCard.Visibility = Visibility.Visible;
         }
         else
@@ -643,11 +861,19 @@ public sealed partial class ThisPcPage : AppPageBase
         ValidationItemsPanel.Children.Clear();
         if (profiles.Validation is { } val)
         {
-            ValidationResultBar.Severity = val.Ok ? InfoBarSeverity.Success : InfoBarSeverity.Error;
-            ValidationResultBar.Title = val.Ok ? "Validation passed" : "Validation failed";
-            ValidationResultBar.Message = val.Summary;
-            ValidationResultBar.IsOpen = true;
-            ValidationResultBar.Visibility = Visibility.Visible;
+            var (styleKey, glyph, brushKey, title) = val.State switch
+            {
+                ThisPcSectionState.Loading => ("InfoBannerStyle", "\uE946", "AccentBrush", "Validating with llmfit"),
+                ThisPcSectionState.Cancelled => ("WarnBannerStyle", "\uE7BA", "CautionTextBrush", "Validation cancelled"),
+                _ when val.Ok => ("SuccessBannerStyle", "\uE73E", "PositiveTextBrush", "Validation passed"),
+                _ => ("ErrorBannerStyle", "\uEA39", "CriticalTextBrush", "Validation failed"),
+            };
+            ValidationBanner.Style = (Style)Resources[styleKey];
+            ValidationIcon.Glyph = glyph;
+            ValidationIcon.Foreground = AppBrush(brushKey);
+            ValidationTitle.Text = title;
+            ValidationText.Text = val.Summary;
+            ValidationBanner.Visibility = Visibility.Visible;
             foreach (var item in val.Results)
             {
                 var line = item.Ok
@@ -659,8 +885,7 @@ public sealed partial class ThisPcPage : AppPageBase
         }
         else
         {
-            ValidationResultBar.IsOpen = false;
-            ValidationResultBar.Visibility = Visibility.Collapsed;
+            ValidationBanner.Visibility = Visibility.Collapsed;
             ValidationItemsPanel.Visibility = Visibility.Collapsed;
         }
     }
@@ -673,17 +898,31 @@ public sealed partial class ThisPcPage : AppPageBase
 
         if (doctor.State == ThisPcSectionState.Error)
         {
-            DoctorErrorBar.Title = "Doctor failed";
-            DoctorErrorBar.Message = doctor.ErrorMessage ?? "Could not run llmfit doctor.";
-            DoctorErrorBar.IsOpen = true;
-            DoctorErrorBar.Visibility = Visibility.Visible;
+            DoctorErrorBanner.Style = (Style)Resources["ErrorBannerStyle"];
+            DoctorErrorIcon.Glyph = "\uEA39";
+            DoctorErrorIcon.Foreground = AppBrush("CriticalTextBrush");
+            DoctorErrorTitle.Text = "Doctor failed";
+            DoctorErrorText.Text = doctor.ErrorMessage ?? "Could not run llmfit doctor.";
+            DoctorErrorBanner.Visibility = Visibility.Visible;
             DoctorReportBox.Visibility = Visibility.Collapsed;
             CopyDoctorButton.IsEnabled = false;
             return;
         }
 
-        DoctorErrorBar.IsOpen = false;
-        DoctorErrorBar.Visibility = Visibility.Collapsed;
+        if (doctor.State == ThisPcSectionState.Cancelled)
+        {
+            DoctorErrorBanner.Style = (Style)Resources["WarnBannerStyle"];
+            DoctorErrorIcon.Glyph = "\uE7BA";
+            DoctorErrorIcon.Foreground = AppBrush("CautionTextBrush");
+            DoctorErrorTitle.Text = "Doctor cancelled";
+            DoctorErrorText.Text = doctor.ErrorMessage ?? "Stopped before llmfit finished the doctor report.";
+            DoctorErrorBanner.Visibility = Visibility.Visible;
+            DoctorReportBox.Visibility = Visibility.Collapsed;
+            CopyDoctorButton.IsEnabled = false;
+            return;
+        }
+
+        DoctorErrorBanner.Visibility = Visibility.Collapsed;
 
         if (doctor.State == ThisPcSectionState.Ready && !string.IsNullOrWhiteSpace(doctor.Markdown))
         {
@@ -892,4 +1131,6 @@ public sealed partial class ThisPcPage : AppPageBase
         new([.. s.Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
 
     private static Style AppStyle(string key) => (Style)Application.Current.Resources[key];
+
+    private static Brush AppBrush(string key) => (Brush)Application.Current.Resources[key];
 }

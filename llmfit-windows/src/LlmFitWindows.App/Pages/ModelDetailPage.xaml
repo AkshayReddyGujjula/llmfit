@@ -169,6 +169,15 @@
                                 <TextBlock Text="Copy model ID" />
                             </StackPanel>
                         </Button>
+                        <Button x:Name="PlanButton" Click="PlanButton_Click"
+                                AutomationProperties.AutomationId="ModelDetail_Plan"
+                                AutomationProperties.Name="Plan this model"
+                                ToolTipService.ToolTip="Open Plan with this model">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE8FD;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="Plan" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="DownloadButton" Click="DownloadButton_Click"
                                 Style="{StaticResource AccentButtonStyle}"
                                 Visibility="Collapsed"

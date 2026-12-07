@@ -65,6 +65,10 @@ public sealed record ThisPcSystemView
     /// per-card figure never reads as a pool: "name x2 (24.00 GB VRAM each = 48 GB total, CUDA)".</summary>
     public required string GpuSummary { get; init; }
 
+    /// <summary>llmfit's TUI system bar GPU text: <see cref="GpuSummary"/> plus llmfit's " +N more" when the machine
+    /// has further GPU groups (llmfit-tui/src/tui_ui.rs, draw_system_bar: "{primary_str} +{extra} more").</summary>
+    public required string GpuBarSummary { get; init; }
+
     public required IReadOnlyList<GpuGroupView> Gpus { get; init; }
     public required IReadOnlyList<ProviderStatusView> Providers { get; init; }
 }
@@ -144,6 +148,11 @@ public sealed record HardwareProfileDetailView
     public required IReadOnlyList<KeyValueRow> EstimationEntries { get; init; }
     public required IReadOnlyList<CalibrationEntryView> CalibrationEntries { get; init; }
     public required HardwareEffectiveView Effective { get; init; }
+
+    /// <summary>llmfit's note under "On this machine" when the profile is not unified memory:
+    /// "Note: profiles carry no VRAM figure, so VRAM stays as detected here." (llmfit-tui/src/main.rs,
+    /// run_hardware: <c>if !hw.unified_memory</c>). Null when llmfit prints no note.</summary>
+    public string? EffectiveNote { get; init; }
 }
 
 public sealed record CalibrationEntryView
@@ -213,6 +222,10 @@ public sealed record HardwareValidateEntry
 public static class ThisPcViewStateBuilder
 {
     private const string Missing = LlmNumber.Missing;
+
+    /// <summary>The run-mode factor keys llmfit prints, in its own order (main.rs, run_hardware).</summary>
+    private static readonly string[] RunModeFactorKeys =
+        ["gpu", "tensor_parallel", "moe_offload", "cpu_offload", "cpu_only"];
 
     public static ThisPcViewState Loading() => new()
     {
@@ -315,6 +328,15 @@ public static class ThisPcViewStateBuilder
         var gpus = (s.Gpus ?? []).Select(BuildGpuGroup).ToList();
         var providers = BuildProviders(doc.Providers);
         var primary = s.Gpus is { Count: > 0 } list ? list[0] : null;
+        var gpuSummary = LlmSystemText.GpuSummary(
+            primary?.Name ?? s.GpuName,
+            primary?.VramGb ?? s.GpuVramGb,
+            primary?.Count ?? s.GpuCount,
+            primary?.Backend ?? s.Backend,
+            primary?.UnifiedMemory ?? s.UnifiedMemory,
+            s.GpuAvailableGb,
+            primary?.FreeVramGb);
+        var extraGroups = gpus.Count > 1 ? gpus.Count - 1 : 0;
 
         return new ThisPcSystemView
         {
@@ -332,14 +354,8 @@ public static class ThisPcViewStateBuilder
             GpuCountText = LlmNumber.Show(s.GpuCount),
             GpuVramGbText = LlmNumber.Show(s.GpuVramGb),
             GpuAvailableGbText = LlmNumber.Show(s.GpuAvailableGb),
-            GpuSummary = LlmSystemText.GpuSummary(
-                primary?.Name ?? s.GpuName,
-                primary?.VramGb ?? s.GpuVramGb,
-                primary?.Count ?? s.GpuCount,
-                primary?.Backend ?? s.Backend,
-                primary?.UnifiedMemory ?? s.UnifiedMemory,
-                s.GpuAvailableGb,
-                primary?.FreeVramGb),
+            GpuSummary = gpuSummary,
+            GpuBarSummary = extraGroups > 0 ? gpuSummary + $" +{extraGroups} more" : gpuSummary,
             Gpus = gpus,
             Providers = providers,
         };
@@ -493,12 +509,15 @@ public static class ThisPcViewStateBuilder
         if (p.Hardware is not null)
         {
             // llmfit hardware show prints these with main.rs's own formats: RAM {:.2}, GPU and DDR bandwidth {:.0},
-            // fp16 throughput {:.1}. Show llmfit's rounding, not the JSON token.
+            // fp16 throughput {:.1}, and its own "not set" sentence for a value the profile leaves out.
             AddHardwareEntry(hwEntries, p.Hardware, "total_ram_gb", "Total RAM", " GB", 2);
             AddHardwareEntry(hwEntries, p.Hardware, "unified_memory", "Unified memory", "");
-            AddHardwareEntry(hwEntries, p.Hardware, "gpu_memory_bandwidth_gbps", "GPU bandwidth", " GB/s", 0);
-            AddHardwareEntry(hwEntries, p.Hardware, "ddr_bandwidth_gbps", "DDR bandwidth", " GB/s", 0);
-            AddHardwareEntry(hwEntries, p.Hardware, "gpu_compute_tflops_fp16", "GPU fp16 throughput", " TFLOP/s", 1);
+            AddHardwareEntry(hwEntries, p.Hardware, "gpu_memory_bandwidth_gbps", "GPU bandwidth", " GB/s", 0,
+                "not set (detected GPU is used)");
+            AddHardwareEntry(hwEntries, p.Hardware, "ddr_bandwidth_gbps", "DDR bandwidth", " GB/s", 0,
+                "not set (measured or 50 GB/s fallback)");
+            AddHardwareEntry(hwEntries, p.Hardware, "gpu_compute_tflops_fp16", "GPU fp16 throughput", " TFLOP/s", 1,
+                "not set (prefill and TTFT report null)");
             foreach (var (key, val) in p.Hardware)
             {
                 if (key is "total_ram_gb" or "unified_memory" or "gpu_memory_bandwidth_gbps" or "ddr_bandwidth_gbps" or "gpu_compute_tflops_fp16")
@@ -513,19 +532,20 @@ public static class ThisPcViewStateBuilder
         {
             if (p.Other.TryGetValue("estimation", out var estEl) && estEl.ValueKind == JsonValueKind.Object)
             {
-                foreach (var prop in estEl.EnumerateObject())
+                if (estEl.TryGetProperty("efficiency", out var efficiency))
                 {
-                    if (prop.Name == "run_mode_factors" && prop.Value.ValueKind == JsonValueKind.Object)
+                    estEntries.Add(new KeyValueRow("Bandwidth efficiency", FormatJsonValue(efficiency, 2)));
+                }
+                if (estEl.TryGetProperty("run_mode_factors", out var factors) && factors.ValueKind == JsonValueKind.Object)
+                {
+                    // llmfit's own order and wording for the five factors it prints: "Run mode gpu x1.00"
+                    // (main.rs, run_hardware: Run mode {label:<16} x{value:.2}).
+                    foreach (var key in RunModeFactorKeys)
                     {
-                        foreach (var rm in prop.Value.EnumerateObject())
+                        if (factors.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.Number)
                         {
-                            estEntries.Add(new KeyValueRow($"Run mode factor ({rm.Name})", FormatJsonValue(rm.Value, 2)));
+                            estEntries.Add(new KeyValueRow($"Run mode {key}", "x" + FormatJsonValue(value, 2)));
                         }
-                    }
-                    else
-                    {
-                        var label = prop.Name == "efficiency" ? "Efficiency" : prop.Name;
-                        estEntries.Add(new KeyValueRow(label, prop.Name == "efficiency" ? FormatJsonValue(prop.Value, 2) : FormatJsonValue(prop.Value)));
                     }
                 }
             }
@@ -539,7 +559,8 @@ public static class ThisPcViewStateBuilder
                     {
                         Model = ReadJsonString(item, "model") ?? Missing,
                         Quant = ReadJsonString(item, "quant") ?? Missing,
-                        RunMode = ReadJsonString(item, "run_mode") is { } rm ? LlmFitTerms.ShowRunMode(rm) : Missing,
+                        // llmfit's text prints the profile's own run_mode string, not the display label.
+                        RunMode = ReadJsonString(item, "run_mode") ?? Missing,
                         MeasuredTpsText = item.TryGetProperty("measured_tps", out var tps) ? FormatJsonValue(tps, 1) : Missing,
                         Source = ReadJsonString(item, "source") ?? Missing,
                     });
@@ -548,6 +569,9 @@ public static class ThisPcViewStateBuilder
         }
 
         var eff = doc.Effective;
+        var notUnified = p.Hardware is not null
+                         && p.Hardware.TryGetValue("unified_memory", out var unifiedEl)
+                         && unifiedEl.ValueKind == JsonValueKind.False;
         return new HardwareProfileDetailView
         {
             Name = TextOrMissing(p.Name),
@@ -559,6 +583,7 @@ public static class ThisPcViewStateBuilder
             HardwareEntries = hwEntries,
             EstimationEntries = estEntries,
             CalibrationEntries = calEntries,
+            EffectiveNote = notUnified ? "Note: profiles carry no VRAM figure, so VRAM stays as detected here." : null,
             Effective = new HardwareEffectiveView
             {
                 TotalRamGbText = LlmNumberText.Fixed(eff?.TotalRamGb, 2),
@@ -675,7 +700,7 @@ public static class ThisPcViewStateBuilder
                 {
                     Kind = ThisPcStateKind.BadOutput,
                     ErrorTitle = "Could not read llmfit output",
-                    ErrorBody = msg ?? "llmfit's output could not be read: bad JSON.",
+                    ErrorBody = msg ?? LlmFitMessages.BadJson,
                 },
                 _ => new ThisPcViewState
                 {
@@ -702,13 +727,13 @@ public static class ThisPcViewStateBuilder
         {
             sysDoc = JsonSerializer.Deserialize<SystemDocument>(sysEl.GetRawText(), LlmFitParsers.Options);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
             return new ThisPcViewState
             {
                 Kind = ThisPcStateKind.BadOutput,
                 ErrorTitle = "Could not read llmfit output",
-                ErrorBody = LlmFitMessages.BadOutput("bad JSON: " + ex.Message.Split('\n')[0]),
+                ErrorBody = LlmFitMessages.BadJson,
             };
         }
 
@@ -770,12 +795,19 @@ public static class ThisPcViewStateBuilder
         string key,
         string label,
         string unitSuffix,
-        int decimals = -1)
+        int decimals = -1,
+        string? notSetText = null)
     {
-        if (!dict.TryGetValue(key, out var val)) return;
-        if (val.ValueKind == JsonValueKind.Null)
+        if (!dict.TryGetValue(key, out var val) || val.ValueKind == JsonValueKind.Null)
         {
-            target.Add(new KeyValueRow(label, Missing));
+            if (notSetText is not null)
+            {
+                target.Add(new KeyValueRow(label, notSetText));
+            }
+            else if (dict.ContainsKey(key))
+            {
+                target.Add(new KeyValueRow(label, Missing));
+            }
             return;
         }
         var formatted = FormatJsonValue(val, decimals);
