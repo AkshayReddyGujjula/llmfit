@@ -1,0 +1,14 @@
+{
+    "version":  "1.1.22",
+    "commit":  "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "baseTag":  "v1.1.22",
+    "baseCommit":  "7722b49fad6530540e19e5d4443048e8e42ddd4d",
+    "fixCommits":  [
+                       "0455a2e9bbfe639f9665b54c58583c78646bbee5",
+                       "6e750d2d8457deb96d191b2e2c16be497c1d5f4f",
+                       "fc8cea6fd1a440b6ac1228293bc3dfd50ef94492"
+                   ],
+    "sha256":  "8cb719cdaa0117496ecb1e1fbf0171c605c064a7ae1e5b15e20eb265c0fa017e",
+    "cargo":  "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)"
+}
