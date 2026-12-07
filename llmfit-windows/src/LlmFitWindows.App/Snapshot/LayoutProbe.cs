@@ -24,6 +24,8 @@ internal static class LayoutProbe
         ["clip-runs"] = "clipped text (a TextBlock set through Runs)",
         ["clip-vertical"] = "cut off (text below a fixed-height parent)",
         ["clip-menu"] = "clipped text (a long menu label, menu open)",
+        ["clip-wrap"] = "clipped text (wrapping text that needs two lines in a box one line tall)",
+        ["clip-wrap-button"] = "clipped text (a wrapping button caption that needs two lines in a button one line tall)",
         ["overlap"] = "overlap (text over text)",
         ["overlap-visual"] = "overlap (a filled border drawn over text)",
         ["offcentre"] = "off-centre",
@@ -108,6 +110,16 @@ internal static class LayoutProbe
                         },
                     },
                 },
+            },
+            "clip-wrap" => new Grid
+            {
+                Width = 160, Height = 22, HorizontalAlignment = HorizontalAlignment.Left,
+                Children = { new TextBlock { Text = "Wrapping text that needs at least two lines here", TextWrapping = TextWrapping.Wrap } },
+            },
+            "clip-wrap-button" => new Button
+            {
+                Width = 160, Height = 32, HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new TextBlock { Text = "A wrapping caption that needs at least two lines", TextWrapping = TextWrapping.Wrap },
             },
             "overlap" => new Grid { Children = { new TextBlock { Text = "First line of text" }, new TextBlock { Text = "Second line of text" } } },
             "overlap-visual" => new Grid

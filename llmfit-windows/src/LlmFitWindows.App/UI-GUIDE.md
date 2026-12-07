@@ -157,7 +157,7 @@ settings. **Open the PNGs and look at them**, in light and dark. A clean walk pr
 
 A state whose `data` holds `"layoutProbe": "<kind>"` gets one known-broken thing (tool runs only), added by the
 snapshot after the page is ready. Each such snapshot must fail with the matching check. The kinds are listed in
-`Snapshot\LayoutProbe.cs`: `overflow`, `clip`, `clip-button`, `clip-runs`, `clip-vertical`, `clip-menu` (needs the
+`Snapshot\LayoutProbe.cs`: `overflow`, `clip`, `clip-button`, `clip-runs`, `clip-vertical`, `clip-wrap`, `clip-wrap-button`, `clip-menu` (needs the
 menu open, 1366 wide or more), `overlap`, `overlap-visual`, `offcentre`, `theme` and `dropped` (the probe is removed
 again, as a page that rebuilds its column would). An unknown kind, a page with no column to put the probe in, or a
 probe gone by the time the checks run is an error too. Put probe states only in the build output's `ui-states\`
