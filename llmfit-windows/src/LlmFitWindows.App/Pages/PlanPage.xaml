@@ -1,17 +1,181 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Plan page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
+<!-- Plan: llmfit plan, concurrency and storage, and the what-if (llmfit fit re-run with llmfit's own hardware
+     overrides and profiles). Every value is llmfit's, in the text llmfit's own commands print. -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.PlanPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
+    xmlns:detail="using:LlmFitWindows.App.Pages.ModelDetail"
     xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
+    <ScrollViewer x:Name="PageScroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
             <TextBlock x:Name="PageTitle" Text="Plan" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE8EF;" Title="Not built yet" Body="llmfit plan, concurrency and storage come here." />
+                       AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Plan_Title" />
+            <TextBlock Style="{StaticResource AppSecondaryTextStyle}" TextWrapping="Wrap"
+                       Text="llmfit's estimates of the hardware a model needs, how many sessions fit, and the SSD a model library needs. Try other hardware with llmfit's own overrides and profiles." />
+
+            <!-- What-if: llmfit's hardware flags, for this page's calls only. -->
+            <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="Hardware llmfit assumes">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Hardware llmfit assumes" Style="{StaticResource AppSubtitleTextStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                               Text="Leave a field empty to use this PC as llmfit detects it. These are llmfit's own flags. They apply to every estimate on this page and nowhere else." />
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                        <ComboBox x:Name="ProfileBox" Header="Hardware profile (--profile)" Width="280" IsEditable="True"
+                                  PlaceholderText="None: this PC" AutomationProperties.AutomationId="Plan_Profile"
+                                  ToolTipService.ToolTip="A profile name from llmfit hardware list, or a path to a profile file." />
+                        <TextBox x:Name="MemoryBox" Header="VRAM (--memory)" Width="180" PlaceholderText="for example 16G"
+                                 AutomationProperties.AutomationId="Plan_Memory" />
+                        <NumberBox x:Name="MemoryPercentBox" Header="VRAM % (--memory-percent)" Width="220"
+                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                   AutomationProperties.AutomationId="Plan_MemoryPercent" />
+                        <TextBox x:Name="RamBox" Header="RAM (--ram)" Width="180" PlaceholderText="for example 32G"
+                                 AutomationProperties.AutomationId="Plan_Ram" />
+                        <NumberBox x:Name="RamPercentBox" Header="RAM % (--ram-percent)" Width="220"
+                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                   AutomationProperties.AutomationId="Plan_RamPercent" />
+                        <NumberBox x:Name="CoresBox" Header="CPU cores (--cpu-cores)" Width="200"
+                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                   AutomationProperties.AutomationId="Plan_CpuCores" />
+                        <NumberBox x:Name="MaxContextBox" Header="Context cap (--max-context)" Width="220"
+                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                   AutomationProperties.AutomationId="Plan_MaxContext" />
+                        <TextBox x:Name="OllamaContextBox" Header="OLLAMA_CONTEXT_LENGTH" Width="240"
+                                 PlaceholderText="Used when no context cap"
+                                 AutomationProperties.AutomationId="Plan_OllamaContextLength" />
+                        <TextBox x:Name="DdrBox" Header="LLMFIT_DDR_BANDWIDTH (GB/s)" Width="260"
+                                 AutomationProperties.AutomationId="Plan_DdrBandwidth" />
+                    </detail:DetailWrapPanel>
+                    <TextBlock x:Name="ConflictText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                               Foreground="{ThemeResource CautionTextBrush}" Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Plan_Conflict" />
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                        <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Plan_Apply" Click="ApplyButton_Click" />
+                        <Button x:Name="ResetButton" Content="Reset to this PC"
+                                AutomationProperties.AutomationId="Plan_Reset" Click="ResetButton_Click" />
+                    </detail:DetailWrapPanel>
+                    <TextBlock x:Name="FlagsText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True" AutomationProperties.AutomationId="Plan_Flags" />
+                </StackPanel>
+            </Border>
+
+            <AutoSuggestBox x:Name="ModelBox" Header="Model (for the hardware plan and sessions)" MaxWidth="560"
+                            HorizontalAlignment="Stretch" PlaceholderText="Search llmfit's models" QueryIcon="Find"
+                            AutomationProperties.AutomationId="Plan_Model" AutomationProperties.Name="Model"
+                            TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
+                            QuerySubmitted="ModelBox_QuerySubmitted" />
+
+            <SelectorBar x:Name="Tabs" AutomationProperties.AutomationId="Plan_Tabs" AutomationProperties.Name="Plan sections"
+                         SelectionChanged="Tabs_SelectionChanged">
+                <SelectorBarItem x:Name="PlanTabItem" Text="Hardware plan" IsSelected="True" AutomationProperties.AutomationId="Plan_TabPlan" />
+                <SelectorBarItem x:Name="SessionsTabItem" Text="Sessions" AutomationProperties.AutomationId="Plan_TabSessions" />
+                <SelectorBarItem x:Name="StorageTabItem" Text="Storage" AutomationProperties.AutomationId="Plan_TabStorage" />
+                <SelectorBarItem x:Name="WhatIfTabItem" Text="Models on this hardware" AutomationProperties.AutomationId="Plan_TabWhatIf" />
+            </SelectorBar>
+
+            <!-- llmfit plan -->
+            <StackPanel x:Name="PlanSection" Spacing="16">
+                <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit plan options">
+                    <StackPanel Spacing="12">
+                        <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                            <NumberBox x:Name="PlanContextBox" Header="Context (--context, required)" Width="240"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_Context" />
+                            <TextBox x:Name="PlanQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's default"
+                                     AutomationProperties.AutomationId="Plan_Quant" />
+                            <ComboBox x:Name="PlanKvBox" Header="KV cache (--kv-quant)" Width="180"
+                                      AutomationProperties.AutomationId="Plan_KvQuant" />
+                            <NumberBox x:Name="PlanTpsBox" Header="Target tok/s (--target-tps)" Width="220"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_TargetTps" />
+                        </detail:DetailWrapPanel>
+                        <Button x:Name="PlanRunButton" Content="Run llmfit plan" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Plan_RunPlan" Click="PlanRunButton_Click" />
+                    </StackPanel>
+                </Border>
+                <controls:LoadingBlock x:Name="PlanLoading" Text="Estimating with llmfit plan..." Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Plan_PlanLoading" />
+                <controls:EmptyState x:Name="PlanStatus" Visibility="Collapsed" ActionClicked="SectionRetry_Clicked" />
+                <StackPanel x:Name="PlanResult" Spacing="16" Visibility="Collapsed" />
+            </StackPanel>
+
+            <!-- llmfit concurrency -->
+            <StackPanel x:Name="SessionsSection" Spacing="16" Visibility="Collapsed">
+                <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit concurrency options">
+                    <StackPanel Spacing="12">
+                        <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                            <NumberBox x:Name="SessionsContextBox" Header="Context (--context)" Width="200" PlaceholderText="4k to 256k"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_SessionsContext" />
+                            <NumberBox x:Name="UsersBox" Header="Users (--users)" Width="180"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_Users" />
+                            <TextBox x:Name="SessionsQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's best"
+                                     AutomationProperties.AutomationId="Plan_SessionsQuant" />
+                            <ComboBox x:Name="SessionsKvBox" Header="KV cache (--kv-quant)" Width="180"
+                                      AutomationProperties.AutomationId="Plan_SessionsKvQuant" />
+                        </detail:DetailWrapPanel>
+                        <Button x:Name="SessionsRunButton" Content="Run llmfit concurrency" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Plan_RunSessions" Click="SessionsRunButton_Click" />
+                    </StackPanel>
+                </Border>
+                <controls:LoadingBlock x:Name="SessionsLoading" Text="Counting sessions with llmfit concurrency..." Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Plan_SessionsLoading" />
+                <controls:EmptyState x:Name="SessionsStatus" Visibility="Collapsed" ActionClicked="SectionRetry_Clicked" />
+                <StackPanel x:Name="SessionsResult" Spacing="16" Visibility="Collapsed" />
+            </StackPanel>
+
+            <!-- llmfit storage -->
+            <StackPanel x:Name="StorageSection" Spacing="16" Visibility="Collapsed">
+                <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit storage options">
+                    <StackPanel Spacing="12">
+                        <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                            <NumberBox x:Name="KeepBox" Header="Models to keep (--keep)" Width="200" PlaceholderText="3"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_Keep" />
+                            <ComboBox x:Name="SelectionBox" Header="Pick by (--selection)" Width="180"
+                                      AutomationProperties.AutomationId="Plan_Selection" />
+                            <TextBox x:Name="OsReserveBox" Header="OS reserve (--os-reserve)" Width="200" PlaceholderText="100G"
+                                     AutomationProperties.AutomationId="Plan_OsReserve" />
+                            <TextBox x:Name="ScratchBox" Header="Scratch (--scratch)" Width="180" PlaceholderText="auto"
+                                     AutomationProperties.AutomationId="Plan_Scratch" />
+                            <NumberBox x:Name="HeadroomBox" Header="Free % (--headroom)" Width="180" PlaceholderText="15"
+                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       AutomationProperties.AutomationId="Plan_Headroom" />
+                            <TextBox x:Name="StorageSearchBox" Header="Search (--search)" Width="220"
+                                     AutomationProperties.AutomationId="Plan_StorageSearch" />
+                            <CheckBox x:Name="PerfectBox" Content="Perfect fits only (--perfect)" VerticalAlignment="Bottom"
+                                      AutomationProperties.AutomationId="Plan_Perfect" />
+                        </detail:DetailWrapPanel>
+                        <Button x:Name="StorageRunButton" Content="Run llmfit storage" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Plan_RunStorage" Click="StorageRunButton_Click" />
+                    </StackPanel>
+                </Border>
+                <controls:LoadingBlock x:Name="StorageLoading" Text="Sizing storage with llmfit storage..." Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Plan_StorageLoading" />
+                <controls:EmptyState x:Name="StorageStatus" Visibility="Collapsed" ActionClicked="SectionRetry_Clicked" />
+                <StackPanel x:Name="StorageResult" Spacing="16" Visibility="Collapsed" />
+            </StackPanel>
+
+            <!-- llmfit fit with the what-if flags -->
+            <StackPanel x:Name="WhatIfSection" Spacing="16" Visibility="Collapsed">
+                <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit fit options">
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                        <NumberBox x:Name="LimitBox" Header="Models (-n)" Width="160" Minimum="1" Maximum="200" Value="10"
+                                   SpinButtonPlacementMode="Inline" SmallChange="5" ValidationMode="InvalidInputOverwritten"
+                                   AutomationProperties.AutomationId="Plan_Limit" />
+                        <Button x:Name="WhatIfRunButton" Content="Run llmfit fit" Style="{StaticResource AccentButtonStyle}"
+                                VerticalAlignment="Bottom" AutomationProperties.AutomationId="Plan_RunWhatIf" Click="WhatIfRunButton_Click" />
+                    </detail:DetailWrapPanel>
+                </Border>
+                <controls:LoadingBlock x:Name="WhatIfLoading" Text="Scoring models with llmfit fit..." Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Plan_WhatIfLoading" />
+                <controls:EmptyState x:Name="WhatIfStatus" Visibility="Collapsed" ActionClicked="SectionRetry_Clicked" />
+                <StackPanel x:Name="WhatIfResult" Spacing="16" Visibility="Collapsed" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

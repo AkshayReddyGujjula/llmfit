@@ -1,11 +1,620 @@
+using LlmFitWindows.App.Controls;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Compare;
+using LlmFitWindows.Core.ViewState.Plan;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Controls;
+using static LlmFitWindows.App.Pages.Compare.PlanCompareUi;
+
 namespace LlmFitWindows.App.Pages;
 
-/// <summary>The Plan page. Stub from the shell.</summary>
+/// <summary>
+/// The Plan page: llmfit <c>plan</c>, <c>concurrency</c> and <c>storage</c>, and the what-if, which re-runs llmfit
+/// with its own hardware flags (<c>--memory</c>, <c>--memory-percent</c>, <c>--ram</c>, <c>--ram-percent</c>,
+/// <c>--cpu-cores</c>, <c>--profile</c>, <c>--max-context</c>) and two environment variables. Those settings go to
+/// this page's calls only. The page blocks llmfit's own flag conflicts (<c>main.rs:244-270</c>) and otherwise
+/// passes values as typed, so llmfit's own error text is what the user sees.
+/// <para>Route parameter: <c>plan:&lt;model&gt;</c> fills the model.</para>
+/// </summary>
 public sealed partial class PlanPage : AppPageBase
 {
+    private readonly CancellationTokenSource?[] _cts = new CancellationTokenSource?[4];
+    private readonly int[] _ranAt = [-1, -1, -1, -1];
+    private int _generation;
+    private PlanPageState _state = new();
+    private bool _loaded;
+    private bool _filling;
+    private CancellationTokenSource? _searchCts;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
+
     public PlanPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => IsReady = true;
+        foreach (var kv in KvQuantChoices.All)
+        {
+            PlanKvBox.Items.Add(kv);
+            SessionsKvBox.Items.Add(kv);
+        }
+        PlanKvBox.SelectedIndex = 0;
+        SessionsKvBox.SelectedIndex = 0;
+        SelectionBox.Items.Add("score");
+        SelectionBox.Items.Add("largest");
+        SelectionBox.SelectedIndex = 0;
+
+        foreach (var box in new[] { MemoryBox, RamBox, OllamaContextBox, DdrBox }) box.TextChanged += (_, _) => OnWhatIfEdited();
+        foreach (var nb in new[] { MemoryPercentBox, RamPercentBox, CoresBox, MaxContextBox }) nb.ValueChanged += (_, _) => OnWhatIfEdited();
+        ProfileBox.SelectionChanged += (_, _) => OnWhatIfEdited();
+        ProfileBox.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited);
+        ProfileBox.LostFocus += (_, _) => OnWhatIfEdited();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = true;
+        var routeModel = string.IsNullOrWhiteSpace(Route?.Parameter) ? null : Route!.Parameter!.Trim();
+        if (IsToolRun)
+        {
+            _state = PlanLoader.FromStateData(StateData, routeModel);
+            FillInputs(_state);
+            SelectTab(_state.Tab);
+            DrawAll();
+            IsReady = true;
+            return;
+        }
+        _state = new PlanPageState
+        {
+            Model = routeModel,
+            PlanRequest = new PlanRequest { Model = routeModel },
+            SessionsRequest = new ConcurrencyRequest { Model = routeModel },
+        };
+        FillInputs(_state);
+        SelectTab(PlanTab.Plan);
+        DrawAll();
+        IsReady = true;
+        _ = LoadProfilesAsync();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = false;
+        for (var i = 0; i < _cts.Length; i++) Cancel(i);
+        _searchCts?.Cancel();
+        _searchTimer?.Stop();
+    }
+
+    public override bool HandleShortcut(AppShortcut shortcut)
+    {
+        switch (shortcut)
+        {
+            case AppShortcut.Search:
+                ModelBox.Focus(FocusState.Keyboard);
+                return true;
+            case AppShortcut.Refresh:
+                if (IsToolRun) return false;
+                Run(CurrentTab);
+                return true;
+            case AppShortcut.Cancel:
+                if (_cts[(int)CurrentTab] is null) return false;
+                Cancel((int)CurrentTab);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void Cancel(int i)
+    {
+        _cts[i]?.Cancel();
+        _cts[i] = null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Inputs
+
+    private void FillInputs(PlanPageState s)
+    {
+        _filling = true;
+        ModelBox.Text = s.Model ?? "";
+        foreach (var p in s.Profiles) if (!ProfileBox.Items.Contains(p)) ProfileBox.Items.Add(p);
+        var w = s.WhatIf;
+        if (w.Profile is { } prof)
+        {
+            if (!ProfileBox.Items.Contains(prof)) ProfileBox.Items.Add(prof);
+            ProfileBox.SelectedItem = prof;
+        }
+        MemoryBox.Text = w.Memory ?? "";
+        MemoryPercentBox.Value = w.MemoryPercent ?? double.NaN;
+        RamBox.Text = w.Ram ?? "";
+        RamPercentBox.Value = w.RamPercent ?? double.NaN;
+        CoresBox.Value = w.CpuCores ?? double.NaN;
+        MaxContextBox.Value = w.MaxContext ?? double.NaN;
+        OllamaContextBox.Text = w.OllamaContextLength ?? "";
+        DdrBox.Text = w.DdrBandwidth ?? "";
+
+        PlanContextBox.Value = s.PlanRequest.Context ?? double.NaN;
+        PlanQuantBox.Text = s.PlanRequest.Quant ?? "";
+        PlanKvBox.SelectedItem = s.PlanRequest.KvQuant ?? KvQuantChoices.All[0];
+        PlanTpsBox.Value = s.PlanRequest.TargetTps ?? double.NaN;
+
+        SessionsContextBox.Value = s.SessionsRequest.Context ?? double.NaN;
+        UsersBox.Value = s.SessionsRequest.Users ?? double.NaN;
+        SessionsQuantBox.Text = s.SessionsRequest.Quant ?? "";
+        SessionsKvBox.SelectedItem = s.SessionsRequest.KvQuant ?? KvQuantChoices.All[0];
+
+        var st = s.StorageRequest;
+        KeepBox.Value = st.Keep ?? double.NaN;
+        SelectionBox.SelectedItem = st.Selection ?? "score";
+        OsReserveBox.Text = st.OsReserve ?? "";
+        ScratchBox.Text = st.Scratch ?? "";
+        HeadroomBox.Value = st.Headroom ?? double.NaN;
+        PerfectBox.IsChecked = st.Perfect;
+        StorageSearchBox.Text = st.Search ?? "";
+        LimitBox.Value = s.WhatIfLimit;
+        _filling = false;
+        OnWhatIfEdited();
+    }
+
+    private static double? Num(NumberBox b) => double.IsNaN(b.Value) ? null : b.Value;
+
+    private static int? Int(NumberBox b) => double.IsNaN(b.Value) ? null : (int)Math.Round(b.Value);
+
+    private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private string? ProfileText() =>
+        Blank(ProfileBox.SelectedItem as string ?? ProfileBox.Text);
+
+    /// <summary>The what-if from the fields llmfit would accept together: a field turned off by a conflict is not
+    /// passed (<c>main.rs:244-270</c>).</summary>
+    private WhatIfInput WhatIfFromInputs()
+    {
+        var profile = ProfileText();
+        var hasProfile = profile is not null;
+        string? memory = hasProfile ? null : Blank(MemoryBox.Text);
+        double? memoryPct = hasProfile || memory is not null ? null : Num(MemoryPercentBox);
+        string? ram = hasProfile ? null : Blank(RamBox.Text);
+        double? ramPct = hasProfile || ram is not null ? null : Num(RamPercentBox);
+        return new WhatIfInput
+        {
+            Profile = profile,
+            Memory = memory,
+            MemoryPercent = memoryPct,
+            Ram = ram,
+            RamPercent = ramPct,
+            CpuCores = hasProfile ? null : Int(CoresBox),
+            MaxContext = Int(MaxContextBox),
+            OllamaContextLength = Blank(OllamaContextBox.Text),
+            DdrBandwidth = Blank(DdrBox.Text),
+        };
+    }
+
+    /// <summary>Turns off the fields llmfit would refuse beside the ones already filled, with the reason shown.</summary>
+    private void OnWhatIfEdited()
+    {
+        if (_filling) return;
+        var hasProfile = ProfileText() is not null;
+        var memorySet = Blank(MemoryBox.Text) is not null;
+        var memoryPctSet = Num(MemoryPercentBox) is not null;
+        var ramSet = Blank(RamBox.Text) is not null;
+        var ramPctSet = Num(RamPercentBox) is not null;
+
+        MemoryBox.IsEnabled = !hasProfile && !memoryPctSet;
+        MemoryPercentBox.IsEnabled = !hasProfile && !memorySet;
+        RamBox.IsEnabled = !hasProfile && !ramPctSet;
+        RamPercentBox.IsEnabled = !hasProfile && !ramSet;
+        CoresBox.IsEnabled = !hasProfile;
+
+        var reasons = new List<string>();
+        if (hasProfile) reasons.Add(WhatIfInput.ProfileConflict);
+        else
+        {
+            if (memorySet || memoryPctSet) reasons.Add("llmfit does not allow --memory with --memory-percent, so filling one turns the other off.");
+            if (ramSet || ramPctSet) reasons.Add("llmfit does not allow --ram with --ram-percent, so filling one turns the other off.");
+        }
+        ConflictText.Text = string.Join(" ", reasons);
+        ConflictText.Visibility = reasons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        FlagsText.Text = "llmfit runs with: " + WhatIfFromInputs().Describe();
+    }
+
+    private void ApplyButton_Click(object sender, RoutedEventArgs e) => ApplyWhatIf();
+
+    /// <summary>The terminal's Ctrl-R: back to this PC as detected, and run again.</summary>
+    private void ResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        _filling = true;
+        ProfileBox.SelectedItem = null;
+        ProfileBox.Text = "";
+        MemoryBox.Text = RamBox.Text = OllamaContextBox.Text = DdrBox.Text = "";
+        MemoryPercentBox.Value = RamPercentBox.Value = CoresBox.Value = MaxContextBox.Value = double.NaN;
+        _filling = false;
+        OnWhatIfEdited();
+        ApplyWhatIf();
+    }
+
+    private void ApplyWhatIf()
+    {
+        if (IsToolRun) return;
+        var w = WhatIfFromInputs();
+        var conflicts = w.Conflicts();
+        if (conflicts.Count > 0)
+        {
+            ConflictText.Text = string.Join(" ", conflicts);
+            ConflictText.Visibility = Visibility.Visible;
+            return;
+        }
+        _state = _state with { WhatIf = w };
+        _generation++;
+        // The open section runs now; the others run again when opened.
+        if (CurrentTab == PlanTab.Plan && _state.PlanRequest.Context is null && Int(PlanContextBox) is null) SelectTab(PlanTab.WhatIf);
+        Run(CurrentTab);
+    }
+
+    private async Task LoadProfilesAsync()
+    {
+        try
+        {
+            var (names, problem) = await PlanLoader.LoadProfilesAsync(EngineHost.Shared.Client);
+            if (!_loaded) return;
+            _state = _state with { Profiles = names, ProfilesProblem = problem };
+            foreach (var n in names) if (!ProfileBox.Items.Contains(n)) ProfileBox.Items.Add(n);
+            if (problem is not null) ToolTipService.SetToolTip(ProfileBox, "llmfit hardware list failed: " + problem);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "Plan: hardware list");
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Model picker: llmfit search
+
+    private void ModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (_filling || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput || IsToolRun) return;
+        _searchTimer ??= CreateSearchTimer();
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateSearchTimer()
+    {
+        var t = DispatcherQueue.CreateTimer();
+        t.Interval = TimeSpan.FromMilliseconds(300);
+        t.IsRepeating = false;
+        t.Tick += async (_, _) =>
+        {
+            _searchCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _searchCts = cts;
+            var query = ModelBox.Text;
+            try
+            {
+                var v = await ModelPicker.SearchAsync(EngineHost.Shared.Client, query, ct: cts.Token);
+                if (!_loaded || cts.IsCancellationRequested || ModelBox.Text != query) return;
+                ModelBox.ItemsSource = v.Problem is null ? v.Items : null;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                ErrorReporter.Report(ex, "Plan: model search");
+            }
+        };
+        return t;
+    }
+
+    private void ModelBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is ModelSuggestion s) sender.Text = s.Name;
+    }
+
+    private void ModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is ModelSuggestion s) sender.Text = s.Name;
+        if (CurrentTab is PlanTab.Plan or PlanTab.Sessions) Run(CurrentTab);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Tabs
+
+    private PlanTab CurrentTab =>
+        Tabs.SelectedItem == SessionsTabItem ? PlanTab.Sessions :
+        Tabs.SelectedItem == StorageTabItem ? PlanTab.Storage :
+        Tabs.SelectedItem == WhatIfTabItem ? PlanTab.WhatIf : PlanTab.Plan;
+
+    private void SelectTab(PlanTab tab)
+    {
+        Tabs.SelectedItem = tab switch
+        {
+            PlanTab.Sessions => SessionsTabItem,
+            PlanTab.Storage => StorageTabItem,
+            PlanTab.WhatIf => WhatIfTabItem,
+            _ => PlanTabItem,
+        };
+        ShowSection(tab);
+    }
+
+    private void ShowSection(PlanTab tab)
+    {
+        PlanSection.Visibility = tab == PlanTab.Plan ? Visibility.Visible : Visibility.Collapsed;
+        SessionsSection.Visibility = tab == PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
+        StorageSection.Visibility = tab == PlanTab.Storage ? Visibility.Visible : Visibility.Collapsed;
+        WhatIfSection.Visibility = tab == PlanTab.WhatIf ? Visibility.Visible : Visibility.Collapsed;
+        ModelBox.Visibility = tab is PlanTab.Plan or PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Tabs_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (PlanSection is null) return;
+        var tab = CurrentTab;
+        ShowSection(tab);
+        if (IsToolRun || !_loaded) return;
+        // Run a section when it is opened and has not run with the current hardware settings. Plan needs a
+        // context first, so it never runs by itself.
+        if (tab != PlanTab.Plan && _ranAt[(int)tab] != _generation) Run(tab);
+    }
+
+    private void SectionRetry_Clicked(object? sender, EventArgs e) => Run(CurrentTab);
+
+    private void PlanRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Plan);
+
+    private void SessionsRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Sessions);
+
+    private void StorageRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Storage);
+
+    private void WhatIfRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.WhatIf);
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Running llmfit
+
+    private void Run(PlanTab tab)
+    {
+        if (IsToolRun) return;
+        var model = Blank(ModelBox.Text);
+        var w = _state.WhatIf;
+        _state = _state with
+        {
+            Model = model,
+            PlanRequest = new PlanRequest
+            {
+                Model = model,
+                Context = Int(PlanContextBox),
+                Quant = Blank(PlanQuantBox.Text),
+                // llmfit's default (fp16) is not passed, so the command is the one a user would type.
+                KvQuant = PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null,
+                TargetTps = Num(PlanTpsBox),
+            },
+            SessionsRequest = new ConcurrencyRequest
+            {
+                Model = model,
+                Context = Int(SessionsContextBox),
+                Users = Int(UsersBox),
+                Quant = Blank(SessionsQuantBox.Text),
+                KvQuant = SessionsKvBox.SelectedIndex > 0 ? SessionsKvBox.SelectedItem as string : null,
+            },
+            StorageRequest = new StorageRequest
+            {
+                Keep = Int(KeepBox),
+                Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
+                OsReserve = Blank(OsReserveBox.Text),
+                Scratch = Blank(ScratchBox.Text),
+                Headroom = Int(HeadroomBox),
+                Perfect = PerfectBox.IsChecked == true,
+                Search = Blank(StorageSearchBox.Text),
+            },
+            WhatIfLimit = Int(LimitBox) ?? PlanLoader.DefaultWhatIfLimit,
+        };
+        var client = EngineHost.Shared.Client;
+        var s = _state;
+        switch (tab)
+        {
+            case PlanTab.Plan:
+                _ = RunSectionAsync(tab, ct => PlanLoader.LoadPlanAsync(client, s.PlanRequest, w, ct),
+                    v => _state = _state with { Plan = v }, SectionState<PlanView>.Loading());
+                break;
+            case PlanTab.Sessions:
+                _ = RunSectionAsync(tab, ct => PlanLoader.LoadSessionsAsync(client, s.SessionsRequest, w, ct),
+                    v => _state = _state with { Sessions = v }, SectionState<ConcurrencyView>.Loading());
+                break;
+            case PlanTab.Storage:
+                _ = RunSectionAsync(tab, ct => PlanLoader.LoadStorageAsync(client, s.StorageRequest, w, ct),
+                    v => _state = _state with { Storage = v }, SectionState<StorageView>.Loading());
+                break;
+            default:
+                _ = RunSectionAsync(tab, ct => PlanLoader.LoadWhatIfAsync(client, w, s.WhatIfLimit, ct),
+                    v => _state = _state with { WhatIfModels = v }, SectionState<WhatIfView>.Loading());
+                break;
+        }
+    }
+
+    private async Task RunSectionAsync<T>(PlanTab tab, Func<CancellationToken, Task<SectionState<T>>> load, Action<SectionState<T>> set,
+        SectionState<T> loading) where T : class
+    {
+        var i = (int)tab;
+        Cancel(i);
+        var cts = new CancellationTokenSource();
+        _cts[i] = cts;
+        _ranAt[i] = _generation;
+        set(loading);
+        DrawSection(tab);
+        try
+        {
+            var result = await load(cts.Token);
+            // A newer run of this section replaced this one: drop this result. A user's cancel shows "Cancelled".
+            if (!_loaded || (_cts[i] is not null && !ReferenceEquals(_cts[i], cts))) return;
+            set(result);
+            DrawSection(tab);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "Plan: " + tab);
+        }
+        finally
+        {
+            if (ReferenceEquals(_cts[i], cts)) _cts[i] = null;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Drawing
+
+    private void DrawAll()
+    {
+        foreach (var t in Enum.GetValues<PlanTab>()) DrawSection(t);
+        FlagsText.Text = "llmfit runs with: " + _state.WhatIf.Describe();
+    }
+
+    private void DrawSection(PlanTab tab)
+    {
+        switch (tab)
+        {
+            case PlanTab.Plan: Draw(_state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Choose a model and a context", DrawPlan); break;
+            case PlanTab.Sessions: Draw(_state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
+            case PlanTab.Storage: Draw(_state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
+            default: Draw(_state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
+        }
+    }
+
+    private static void Draw<T>(SectionState<T> s, LoadingBlock loading, EmptyState status, StackPanel result, string retryId,
+        string idleGlyph, string idleTitle, Action<T, StackPanel> draw) where T : class
+    {
+        loading.Visibility = s.Kind == SectionKind.Loading ? Visibility.Visible : Visibility.Collapsed;
+        status.Visibility = s.Kind is SectionKind.Idle or SectionKind.Problem ? Visibility.Visible : Visibility.Collapsed;
+        result.Visibility = s.Kind == SectionKind.Ready ? Visibility.Visible : Visibility.Collapsed;
+        result.Children.Clear();
+        if (s.Kind == SectionKind.Idle)
+        {
+            status.Glyph = idleGlyph;
+            status.Title = idleTitle;
+            status.Body = s.IdleText;
+            status.ActionText = "";
+        }
+        else if (s.Kind == SectionKind.Problem) ShowProblem(status, s.Problem!, retryId);
+        else if (s.Kind == SectionKind.Ready) draw(s.View!, result);
+    }
+
+    private void DrawPlan(PlanView v, StackPanel p)
+    {
+        var head = Stack(8, Heading(v.ModelName), FitBadge(v.CurrentFit, v.Current[0].Value));
+        head.Children.Add(KeyValues(v.Header.Select(l => (l.Label, l.Value)), 160));
+        head.Children.Add(Text("Note: " + v.Notice, "AppCaptionTextStyle"));
+        p.Children.Add(Card(head, "llmfit plan for " + v.ModelName));
+
+        var needs = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        FrameworkElement Need(string title, HardwareNeedView n) =>
+            Card(Stack(8, Heading(title, 3), KeyValues([("VRAM", n.Vram), ("RAM", n.Ram), ("CPU cores", n.CpuCores)], 120)), title);
+        var cards = new[] { Need("Minimum hardware", v.Minimum), Need("Recommended hardware", v.Recommended),
+            Card(Stack(8, Heading("On the hardware llmfit assumes", 3), KeyValues(v.Current.Select(l => (l.Label, l.Value)), 120)), "On the hardware llmfit assumes") };
+        Columns(needs, cards);
+        p.Children.Add(needs);
+
+        var paths = Table(["Run path", "Feasible", "Minimum", "Speed", "Fit", "Notes"],
+            v.RunPaths.Select(r => (IReadOnlyList<string>)[r.Label, r.Feasible, r.Minimum ?? "-", r.Speed ?? "-", r.FitText, string.Join(" ", r.Notes)]),
+            [1.2, 0.8, 2.2, 1, 1, 2.4], "Feasible run paths");
+        p.Children.Add(Card(Stack(12, Heading("Feasible run paths", 3), paths), "Feasible run paths"));
+
+        var deltas = Stack(8, Heading("Upgrade deltas", 3));
+        foreach (var d in v.UpgradeDeltas) deltas.Children.Add(Text(d, "AppBodySmallTextStyle"));
+        p.Children.Add(Card(deltas, "Upgrade deltas"));
+
+        if (v.KvAlternatives.Count > 0)
+        {
+            var kv = Table(["kv", "kv (GB)", "total", "savings", "notes"],
+                v.KvAlternatives.Select(a => (IReadOnlyList<string>)[a.Label, a.KvCacheGb, a.TotalGb, a.Savings, a.Note]),
+                [1, 1, 1, 1, 3], "KV cache alternatives");
+            var bars = Bars("KV cache (GB)", v.KvAlternatives.Select(a => (a.Label, a.KvCacheValue, a.KvCacheGb + " GB")).ToList());
+            p.Children.Add(Card(Stack(12, Heading("KV cache alternatives", 3), kv, bars), "KV cache alternatives"));
+        }
+    }
+
+    private void DrawSessions(ConcurrencyView v, StackPanel p)
+    {
+        var head = Stack(8, Heading(v.Title));
+        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        chips.Children.Add(FitBadge(v.Fit, v.FitText));
+        chips.Children.Add(Text("Run mode: " + v.RunModeText, "AppBodySmallSecondaryTextStyle", wrap: false));
+        head.Children.Add(chips);
+        head.Children.Add(KeyValues(v.Pool.Select(l => (l.Label, l.Value)), 220));
+        p.Children.Add(Card(head, v.Title));
+
+        var table = Table(["context", "clamp", "KV/session", "sessions"],
+            v.Ladder.Select(r => (IReadOnlyList<string>)[r.Context, r.Clamp, r.KvPerSession, r.Sessions]), name: "Sessions per context");
+        var bars = Bars("Sessions per context", v.Ladder.Select(r => (r.Context, r.SessionsValue, r.Sessions)).ToList());
+        var body = Stack(12, Heading("Sessions per context", 3), table, bars);
+        if (v.UsersLine is not null)
+        {
+            var users = Text(v.UsersLine, "AppBodyTextStyle", semibold: true);
+            AutomationProperties.SetLiveSetting(users, AutomationLiveSetting.Polite);
+            body.Children.Add(users);
+        }
+        body.Children.Add(Text(ConcurrencyView.Footer, "AppCaptionTextStyle"));
+        p.Children.Add(Card(body, "Sessions per context"));
+    }
+
+    private void DrawStorage(StorageView v, StackPanel p)
+    {
+        var head = Stack(12, Text(v.LibraryLine, "AppBodyTextStyle", semibold: true));
+        if (v.Models.Count > 0)
+            head.Children.Add(Table(["Model", "Quant", "Fit", "Runtime", "Score", "Disk (GB)", "Context"],
+                v.Models.Select(m => (IReadOnlyList<string>)[m.Model, m.Quant, m.Fit, m.Runtime, m.Score, m.DiskGb, m.Context]),
+                [3.2, 1, 1, 1, 0.8, 1, 1], "Library"));
+        p.Children.Add(Card(head, "Library"));
+
+        p.Children.Add(Card(Stack(8, Heading("Space", 3), KeyValues(v.Totals.Select(l => (l.Label, l.Value)), 220)), "Space"));
+        var tiles = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        Columns(tiles, [
+            new MetricTile { Label = "Minimum SSD", Value = v.MinimumSsd },
+            new MetricTile { Label = "Suggested SSD", Value = v.SuggestedSsd },
+        ]);
+        p.Children.Add(tiles);
+        if (v.Models.Count > 0)
+            p.Children.Add(Card(Bars("Disk (GB) per model", v.Models.Select(m => (m.Model, m.DiskValue, m.DiskGb + " GB")).ToList()), "Disk per model"));
+        foreach (var w in v.Warnings)
+        {
+            var t = Text(w, "AppBodySmallTextStyle");
+            t.Foreground = Brush("CautionTextBrush");
+            AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
+            p.Children.Add(t);
+        }
+        p.Children.Add(Text(v.Notice, "AppCaptionTextStyle"));
+    }
+
+    private void DrawWhatIf(WhatIfView v, StackPanel p)
+    {
+        p.Children.Add(Text("llmfit ran with: " + v.Flags, "AppBodySmallSecondaryTextStyle"));
+        p.Children.Add(Card(Stack(8, Heading("Machine llmfit assumed", 3), KeyValues(v.System.Select(l => (l.Label, l.Value)), 160)), "Machine llmfit assumed"));
+        if (v.Models.Count == 0)
+        {
+            p.Children.Add(Text("llmfit fit returned no models for this hardware.", "AppBodySmallTextStyle"));
+            return;
+        }
+        var table = Table(["Model", "Fit", "Run mode", "Score", "tok/s", "Memory", "Mem %", "Quant"],
+            v.Models.Select(m => (IReadOnlyList<string>)[m.Name, m.FitText, m.RunMode, m.Score, m.Tps, m.MemoryGb, m.Utilization, m.BestQuant]),
+            [3.4, 1, 1, 0.8, 0.8, 1, 0.9, 0.9], "Models on this hardware");
+        p.Children.Add(Card(Stack(12, Heading("Top models for this hardware", 3), table), "Top models for this hardware"));
+    }
+
+    /// <summary>Side by side when the column is wide, one per row when narrow.</summary>
+    private void Columns(Grid g, IReadOnlyList<FrameworkElement> items)
+    {
+        foreach (var i in items) g.Children.Add(i);
+        void Arrange(double width)
+        {
+            var cols = width >= NarrowColumn ? items.Count : 1;
+            g.ColumnDefinitions.Clear();
+            g.RowDefinitions.Clear();
+            for (var c = 0; c < cols; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var r = 0; r < (items.Count + cols - 1) / cols; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var i = 0; i < items.Count; i++)
+            {
+                Grid.SetColumn(items[i], i % cols);
+                Grid.SetRow(items[i], i / cols);
+            }
+        }
+        Arrange(PageColumn.ActualWidth > 0 ? PageColumn.ActualWidth : ActualWidth);
+        SizeChangedEventHandler h = (_, e) => Arrange(e.NewSize.Width);
+        PageColumn.SizeChanged += h;
+        g.Unloaded += (_, _) => PageColumn.SizeChanged -= h;
     }
 }

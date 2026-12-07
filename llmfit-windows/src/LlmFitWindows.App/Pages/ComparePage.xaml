@@ -1,17 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Compare page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
+<!-- Compare: llmfit diff. Two named models side by side, or llmfit's auto-compare of the top N. Every value is
+     llmfit's, in the text llmfit's own diff prints. -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.ComparePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
+    xmlns:detail="using:LlmFitWindows.App.Pages.ModelDetail"
     xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
+    <ScrollViewer x:Name="PageScroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
             <TextBlock x:Name="PageTitle" Text="Compare" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE8A9;" Title="Not built yet" Body="Models side by side from llmfit diff come here." />
+                       AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Compare_Title" />
+            <TextBlock Style="{StaticResource AppSecondaryTextStyle}" TextWrapping="Wrap"
+                       Text="Models side by side from llmfit diff: two models you choose, or llmfit's own pick of the top models. Deltas are against the first model, as llmfit prints them." />
+
+            <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="What to compare">
+                <StackPanel Spacing="12">
+                    <RadioButtons x:Name="ModeChoice" MaxColumns="2" SelectedIndex="0"
+                                  Header="Compare" AutomationProperties.AutomationId="Compare_Mode"
+                                  SelectionChanged="ModeChoice_SelectionChanged">
+                        <x:String>Two models</x:String>
+                        <x:String>llmfit's top models</x:String>
+                    </RadioButtons>
+
+                    <detail:DetailWrapPanel x:Name="NamedPanel" HorizontalSpacing="8" VerticalSpacing="8">
+                        <AutoSuggestBox x:Name="ModelABox" Width="320" Header="First model (M1)" PlaceholderText="Search llmfit's models"
+                                        QueryIcon="Find" AutomationProperties.AutomationId="Compare_ModelA"
+                                        AutomationProperties.Name="First model"
+                                        TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
+                                        QuerySubmitted="ModelBox_QuerySubmitted" />
+                        <AutoSuggestBox x:Name="ModelBBox" Width="320" Header="Second model (M2)" PlaceholderText="Search llmfit's models"
+                                        QueryIcon="Find" AutomationProperties.AutomationId="Compare_ModelB"
+                                        AutomationProperties.Name="Second model"
+                                        TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
+                                        QuerySubmitted="ModelBox_QuerySubmitted" />
+                        <Button x:Name="SwapButton" VerticalAlignment="Bottom" AutomationProperties.AutomationId="Compare_Swap"
+                                AutomationProperties.Name="Swap the two models" ToolTipService.ToolTip="Swap the two models"
+                                Click="SwapButton_Click">
+                            <FontIcon Glyph="&#xE8AB;" FontSize="14" />
+                        </Button>
+                        <Button x:Name="ClearButton" Content="Clear" VerticalAlignment="Bottom"
+                                AutomationProperties.AutomationId="Compare_Clear" Click="ClearButton_Click" />
+                    </detail:DetailWrapPanel>
+
+                    <detail:DetailWrapPanel x:Name="AutoPanel" HorizontalSpacing="8" VerticalSpacing="8" Visibility="Collapsed">
+                        <NumberBox x:Name="LimitBox" Header="How many (-n)" Width="160" Minimum="2" Maximum="20" Value="2"
+                                   SpinButtonPlacementMode="Inline" SmallChange="1" ValidationMode="InvalidInputOverwritten"
+                                   AutomationProperties.AutomationId="Compare_Limit" />
+                        <ComboBox x:Name="FitBox" Header="Fit (--fit)" Width="180" AutomationProperties.AutomationId="Compare_Fit" />
+                        <ComboBox x:Name="SortBox" Header="Sort (--sort)" Width="180" AutomationProperties.AutomationId="Compare_Sort" />
+                    </detail:DetailWrapPanel>
+
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                        <Button x:Name="CompareButton" Content="Compare" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Compare_Run" Click="CompareButton_Click" />
+                        <TextBlock x:Name="CommandText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" IsTextSelectionEnabled="True"
+                                   AutomationProperties.AutomationId="Compare_Command" />
+                    </detail:DetailWrapPanel>
+                    <TextBlock x:Name="InputHint" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                               AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <controls:LoadingBlock x:Name="LoadingView" Text="Comparing with llmfit diff..." Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="Compare_Loading" />
+            <controls:EmptyState x:Name="StatusView" Visibility="Collapsed" ActionClicked="StatusView_ActionClicked" />
+            <StackPanel x:Name="ResultPanel" Spacing="16" Visibility="Collapsed" />
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>
