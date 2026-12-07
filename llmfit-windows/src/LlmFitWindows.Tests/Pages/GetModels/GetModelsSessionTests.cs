@@ -694,7 +694,7 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public async Task Server_PassesZeroCtxSize_AndFullU32Range()
+    public async Task ServerAndChat_PassZeroAndFullU32CtxSize_ToFakeEngine()
     {
         using var fake = new FakeEngine();
         var log = Path.Combine(fake.Dir, "args.txt");
@@ -704,8 +704,39 @@ public sealed class GetModelsSessionTests
         {
             await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 0, Ngl = 2000, CtxSizeU32 = 0 }));
             await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
+
+            await Started(session.StartServerAsync(new RunRequest { Model = ModelFile, Port = 8080, CtxSizeU32 = 3_000_000_000u }));
+            await Wait.UntilAsync(() => session.State.Server.Phase is not (ServerPhase.Starting or ServerPhase.Running));
+
             var text = File.ReadAllText(log);
             Assert.Contains($"ARGS --no-dashboard|run|--server|--port=0|--ngl=2000|--ctx-size=0|--json|--|{ModelFile}", text);
+            Assert.Contains($"ARGS --no-dashboard|run|--server|--port=8080|--ctx-size=3000000000|--json|--|{ModelFile}", text);
+        }
+
+        // Also run Chat mode through the real launcher and verify the fake engine receives literal --ctx-size=3000000000.
+        using var chatFake = new FakeEngine();
+        var chatLog = Path.Combine(chatFake.Dir, "chat-args.txt");
+        chatFake.Scenario(new { log = chatLog, steps = Array.Empty<object>(), exit = 0 });
+        var psi = ChatTerminal.Build(FakeEngine.Exe, EngineDefaults.None,
+            new RunRequest { Model = ModelFile, CtxSizeU32 = 3_000_000_000u }, null, out var why);
+        Assert.NotNull(psi);
+        Assert.Null(why);
+        Assert.Contains("\"--ctx-size=3000000000\"", psi!.Arguments);
+
+        ConsoleTerminalLauncher.HideWindowForTests = true;
+        try
+        {
+            using var chatSession = new ConsoleTerminalLauncher().TryOpen(psi, out var openWhy);
+            Assert.NotNull(chatSession);
+            Assert.Null(openWhy);
+            await chatSession!.Exited.WaitAsync(TimeSpan.FromSeconds(15));
+            chatSession.Stop();
+            var chatText = File.ReadAllText(chatLog);
+            Assert.Contains($"ARGS --no-dashboard|run|--ctx-size=3000000000|--json|--|{ModelFile}", chatText);
+        }
+        finally
+        {
+            ConsoleTerminalLauncher.HideWindowForTests = false;
         }
     }
 
@@ -844,6 +875,75 @@ public sealed class GetModelsSessionTests
         }
         finally
         {
+            ConsoleTerminalLauncher.HideWindowForTests = false;
+        }
+    }
+
+    private sealed class CapturingConsoleLauncher : ITerminalLauncher
+    {
+        private readonly ConsoleTerminalLauncher _inner = new();
+        public ConsoleTerminalLauncher.ConsoleTerminalSession? Last { get; private set; }
+
+        public ITerminalSession? TryOpen(ProcessStartInfo start, out string? reason)
+        {
+            var s = _inner.TryOpen(start, out reason);
+            Last = s as ConsoleTerminalLauncher.ConsoleTerminalSession;
+            return s;
+        }
+    }
+
+    [Fact]
+    public async Task ConsoleTerminalLauncher_EngineExitFreesSlotWhileConsoleStaysOpen()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new
+        {
+            log = fake.LogFile,
+            steps = new object[] { new { err = "Model 'missing' not found.\n" } },
+            exit = 1,
+        });
+        var launcher = new CapturingConsoleLauncher();
+        ConsoleTerminalLauncher.HideWindowForTests = true;
+        ConsoleTerminalLauncher.ConsoleTerminalSession? captured = null;
+        try
+        {
+            using var host = fake.Host();
+            var session = new GetModelsSession(host, new TestNetwork(), launcher);
+
+            var chat = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            Assert.True(chat.Opened, chat.Reason);
+            captured = launcher.Last;
+            Assert.NotNull(captured);
+            var consolePid = captured!.ProcessId;
+
+            // llmfit exits right away while cmd /k stays open so output stays readable.
+            await Wait.UntilAsync(() => !session.State.ChatRunning && host.Long.BusyKind is null, 15000);
+            Assert.False(captured.HasConsoleExited);
+            Assert.False(Process.GetProcessById(consolePid).HasExited);
+            Assert.Null(session.State.Busy);
+            Assert.Contains($"ARGS --no-dashboard|run|--json|--|{ModelFile}", File.ReadAllText(fake.LogFile));
+
+            // With cmd /k still open, a Download is no longer blocked by the ended chat.
+            fake.Scenario(new
+            {
+                steps = new object[] { new { @out = "  Saved to: D:\\m\\after-chat.gguf\n" } },
+                exit = 0,
+            });
+            var dl = await session.StartDownloadAsync(new DownloadRequest { Model = Repo });
+            Assert.True(dl.Started, dl.Reason);
+            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Done, 15000);
+            Assert.False(Process.GetProcessById(consolePid).HasExited);
+
+            // Clean up the hidden test console window.
+            captured.Stop();
+            captured.Dispose();
+            captured = null;
+            Assert.True(FakeEngine.WaitGone(consolePid, TimeSpan.FromSeconds(5)), $"console {consolePid} stayed alive");
+        }
+        finally
+        {
+            captured?.Stop();
+            captured?.Dispose();
             ConsoleTerminalLauncher.HideWindowForTests = false;
         }
     }

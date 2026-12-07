@@ -827,6 +827,7 @@ public sealed class GetModelsSession
         catch (Exception ex) when (ex is not OutOfMemoryException) { }
         finally
         {
+            var consoleStillOpen = term is ConsoleTerminalLauncher.ConsoleTerminalSession { HasConsoleExited: false };
             var updated = false;
             lock (_gate)
             {
@@ -841,14 +842,17 @@ public sealed class GetModelsSession
                             Model = model,
                             Opened = _state.Chat.Opened,
                             Running = false,
-                            Message = "Terminal chat ended.",
+                            Message = consoleStillOpen
+                                ? "Terminal chat ended. The terminal window stays open so you can read its output."
+                                : "Terminal chat ended.",
                         },
                     };
                     updated = true;
                 }
             }
             hold.Dispose();
-            term.Dispose();
+            // Keep an open cmd /k window alive so llmfit's output stays readable; its own exit watcher cleans up when closed.
+            if (!consoleStillOpen) term.Dispose();
             if (updated) RaiseChanged();
         }
     }

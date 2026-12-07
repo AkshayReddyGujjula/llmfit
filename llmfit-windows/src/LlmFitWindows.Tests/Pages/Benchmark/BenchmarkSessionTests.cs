@@ -185,7 +185,7 @@ public sealed class BenchmarkSessionTests
             steps = new object[]
             {
                 new { sleep_ms = 400 },
-                new { @out = "{\"model\":\"m2\",\"provider\":\"llamacpp\",\"verdict\":\"ok\",\"passed\":1,\"attempts\":[\"ok\"]}\n" },
+                new { @out = "{\"model\":\"m2\",\"provider\":\"llamacpp\",\"verdict\":\"ok\",\"passed\":1,\"attempts\":[\"called\"]}\n" },
             },
             exit = 0,
         });
@@ -200,6 +200,8 @@ public sealed class BenchmarkSessionTests
         await Wait.UntilAsync(() => session.State.Phase != BenchPhase.Running);
         Assert.Equal(BenchPhase.Done, session.State.Phase);
         Assert.Equal("m2", session.State.Document?.Model);
+        Assert.Equal(["called"], session.State.Document?.Attempts);
+        Assert.Equal("1", LlmNumber.Show(session.State.Document?.Passed));
     }
 
     [Fact]
@@ -216,13 +218,29 @@ public sealed class BenchmarkSessionTests
               "overall_composite": 8.4,
               "roles": [
                 { "role": "coding", "quality": 8.6, "speed": 42.3, "composite": 8.4, "test_count": 2 }
+              ],
+              "test_results": [
+                {
+                  "test_name": "fizzbuzz_rust",
+                  "role": "coding",
+                  "quality": 9.0,
+                  "tok_per_sec": 44.1,
+                  "composite": 8.7,
+                  "response_preview": "fn main() { for i in 1..=100 { ... } }",
+                  "ttft_ms": 112.5,
+                  "wall_time_sec": 1.8,
+                  "eval_tokens": 79,
+                  "error": null
+                }
               ]
             }
           ],
           "routing": [
             { "role": "coding", "model": "qwen2.5:7b", "quality": 8.6, "speed": 42.3, "composite": 8.4 }
           ],
-          "runner_ups": []
+          "runner_ups": [
+            { "role": "coding", "model": "llama3.2:3b", "quality": 7.5, "speed": 61.0, "composite": 7.8, "note": "faster fallback" }
+          ]
         }
         """;
         using var fake = new FakeEngine();
@@ -239,8 +257,22 @@ public sealed class BenchmarkSessionTests
         });
         Assert.Equal(BenchPhase.Done, s.Phase);
         Assert.Single(s.Document!.QualityResults!);
-        Assert.Equal("8.6", LlmNumber.Show(s.Document.QualityResults![0].OverallQuality));
+        var qr = s.Document.QualityResults![0];
+        Assert.Equal("8.6", LlmNumber.Show(qr.OverallQuality));
+        Assert.Single(qr.TestResults!);
+        var tr = qr.TestResults![0];
+        Assert.Equal("fizzbuzz_rust", tr.TestName);
+        Assert.Equal("coding", tr.Role);
+        Assert.Equal("9.0", LlmNumber.Show(tr.Quality));
+        Assert.Equal("44.1", LlmNumber.Show(tr.TokPerSec));
+        Assert.Equal("79", LlmNumber.Show(tr.EvalTokens));
+        Assert.Null(tr.Error);
         Assert.Single(s.Document.Routing!);
+        Assert.Single(s.Document.RunnerUps!);
+        var ru = s.Document.RunnerUps![0];
+        Assert.Equal("coding", ru.Role);
+        Assert.Equal("llama3.2:3b", ru.Model);
+        Assert.Equal("faster fallback", ru.Note);
         Assert.Contains("ARGS --no-dashboard|bench|--all|--quality|--routing|--roles=coding|--skip=tiny|--json", File.ReadAllText(log));
     }
 
@@ -278,6 +310,19 @@ public sealed class BenchmarkSessionTests
         var text = File.ReadAllText(log);
         Assert.Contains("ARGS --no-dashboard|bench|--runs=5|--json|--|m", text);
         Assert.Contains(@"ENV LLMFIT_BENCH_STORE=D:\bench", text);
+    }
+
+    [Fact]
+    public async Task Runs_PassesFullU32Value_ToFakeEngine()
+    {
+        using var fake = new FakeEngine();
+        var log = Path.Combine(fake.Dir, "args.txt");
+        var doc = Path.Combine(TestPaths.ModelledFixtures, "bench", "success-ollama.stdout.json");
+        fake.Scenario(new { log, steps = new object[] { new { out_file = doc } }, exit = 0 });
+        using var host = fake.Host();
+        var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest { Model = "m", RunsU32 = 3_000_000_000u });
+        Assert.Equal(BenchPhase.Done, s.Phase);
+        Assert.Contains("ARGS --no-dashboard|bench|--runs=3000000000|--json|--|m", File.ReadAllText(log));
     }
 
     [Fact]
@@ -327,16 +372,18 @@ public sealed class BenchmarkSessionTests
             log,
             steps = new object[]
             {
-                new { @out = "{\"model\":\"qwen2.5-7b\",\"provider\":\"llamacpp\",\"verdict\":\"ok\",\"passed\":2,\"attempts\":[\"ok\",\"ok\"]}\n" },
+                new { @out = "{\"model\":\"qwen2.5-7b\",\"provider\":\"llamacpp\",\"verdict\":\"flaky\",\"passed\":1,\"attempts\":[\"called\",\"no_tool_call\",\"malformed\"]}\n" },
             },
             exit = 0,
         });
         using var host = fake.Host();
-        var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest { Mode = BenchMode.ToolCalls, Provider = "llamacpp", Runs = 2 });
+        var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest { Mode = BenchMode.ToolCalls, Provider = "llamacpp", Runs = 3 });
         Assert.Equal(BenchPhase.Done, s.Phase);
-        Assert.Equal("ok", s.Document?.Verdict);
+        Assert.Equal("flaky", s.Document?.Verdict);
         Assert.Equal("qwen2.5-7b", s.Document?.Model);
-        Assert.Contains("ARGS --no-dashboard|bench|--provider=llamacpp|--runs=2|--tool-calls|--json", File.ReadAllText(log));
+        Assert.Equal(["called", "no_tool_call", "malformed"], s.Document?.Attempts);
+        Assert.Equal("1", LlmNumber.Show(s.Document?.Passed));
+        Assert.Contains("ARGS --no-dashboard|bench|--provider=llamacpp|--runs=3|--tool-calls|--json", File.ReadAllText(log));
     }
 
     [Fact]

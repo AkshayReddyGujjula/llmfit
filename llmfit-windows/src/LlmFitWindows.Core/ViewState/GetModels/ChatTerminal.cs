@@ -29,10 +29,11 @@ public sealed record RunRequest
 }
 
 /// <summary>One running interactive terminal chat session. Closing the console or calling <see cref="Stop"/>
-/// ends the console and every child process (llmfit and llama-cli).</summary>
+/// ends the console and every child process (llmfit and llama-cli). When llmfit exits while <c>cmd /k</c> stays
+/// open for reading output, <see cref="Exited"/> completes so the shared long-task slot is released.</summary>
 public interface ITerminalSession : IDisposable
 {
-    /// <summary>Completes when the terminal process exits.</summary>
+    /// <summary>Completes when llmfit exits or when the terminal process exits.</summary>
     Task Exited { get; }
 
     /// <summary>Terminates the terminal and every child process it started. Safe to call more than once.</summary>
@@ -57,6 +58,8 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
     /// <summary>Tests only: makes the next job assignment fail, verifying fail-closed refusal.</summary>
     internal static volatile bool FailJobAssignmentForTests;
 
+    private const string CmdKeepOpenPrefix = "/d /v:off /s /k \"";
+
     public ITerminalSession? TryOpen(ProcessStartInfo start, out string? reason)
     {
         IntPtr envBlock = IntPtr.Zero;
@@ -64,6 +67,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
         var created = false;
         ProcessJob? job = null;
         Process? process = null;
+        string? signalPath = null;
         try
         {
             var si = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
@@ -73,10 +77,23 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
                 si.wShowWindow = SW_HIDE;
             }
 
+            var launchArgs = start.Arguments;
+            if (!string.IsNullOrEmpty(launchArgs)
+                && launchArgs.StartsWith(CmdKeepOpenPrefix, StringComparison.Ordinal)
+                && launchArgs.EndsWith('"')
+                && launchArgs.Length > CmdKeepOpenPrefix.Length + 1)
+            {
+                // Append a silent no-op redirection after llmfit finishes so the app learns llmfit exited while
+                // cmd /k stays open with all output readable.
+                signalPath = Path.Combine(Path.GetTempPath(), $"llmfit-chat-{Guid.NewGuid():N}.done");
+                var inner = launchArgs[CmdKeepOpenPrefix.Length..^1];
+                launchArgs = $"{CmdKeepOpenPrefix}{inner} & break> \"{signalPath}\"\"";
+            }
+
             envBlock = Marshal.StringToHGlobalUni(EnvironmentBlock(start));
             var cmdLine = new StringBuilder();
             cmdLine.Append('"').Append(start.FileName).Append('"');
-            if (!string.IsNullOrEmpty(start.Arguments)) cmdLine.Append(' ').Append(start.Arguments);
+            if (!string.IsNullOrEmpty(launchArgs)) cmdLine.Append(' ').Append(launchArgs);
 
             var cwd = string.IsNullOrWhiteSpace(start.WorkingDirectory) ? null : start.WorkingDirectory;
             if (!CreateProcessW(start.FileName, cmdLine, IntPtr.Zero, IntPtr.Zero, false,
@@ -98,9 +115,10 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             _ = process.Handle; // keep handle open so exit detection stays valid
             if (ResumeThread(pi.hThread) == uint.MaxValue) throw new Win32Exception();
 
-            var session = new ConsoleTerminalSession(process, job);
+            var session = new ConsoleTerminalSession(process, job, signalPath);
             process = null;
             job = null;
+            signalPath = null;
             reason = null;
             return session;
         }
@@ -115,6 +133,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
         {
             job?.Dispose();
             process?.Dispose();
+            TryDeleteSignal(signalPath);
             if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
             if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
             if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
@@ -134,21 +153,37 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
         return sb.ToString();
     }
 
-    private sealed class ConsoleTerminalSession : ITerminalSession
+    private static void TryDeleteSignal(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return;
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+    }
+
+    internal sealed class ConsoleTerminalSession : ITerminalSession
     {
         private readonly Lock _gate = new();
         private readonly Process _process;
+        private readonly int _processId;
+        private readonly string? _signalPath;
+        private readonly CancellationTokenSource _consoleCts = new();
         private ProcessJob? _job;
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private volatile bool _consoleExited;
         private bool _disposed;
 
-        public ConsoleTerminalSession(Process process, ProcessJob job)
+        public ConsoleTerminalSession(Process process, ProcessJob job, string? signalPath)
         {
             _process = process;
+            _processId = process.Id;
             _job = job;
-            _ = Task.Run(WatchAsync);
+            _signalPath = signalPath;
+            _ = Task.Run(WatchConsoleAsync);
+            if (signalPath is not null) _ = Task.Run(WatchEngineExitAsync);
         }
 
+        public int ProcessId => _processId;
+        public bool HasConsoleExited => _consoleExited;
         public Task Exited => _exited.Task;
 
         public void Stop()
@@ -167,19 +202,54 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 
         public void Dispose()
         {
+            var ownCleanup = false;
             lock (_gate)
             {
-                if (_disposed) return;
-                _disposed = true;
-                _job?.Terminate(1);
-                _job?.Dispose();
-                _job = null;
+                if (!_disposed)
+                {
+                    _disposed = true;
+                    ownCleanup = true;
+                    _job?.Terminate(1);
+                    _job?.Dispose();
+                    _job = null;
+                }
             }
-            try { _process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            try { _consoleCts.Cancel(); } catch (ObjectDisposedException) { }
+            if (ownCleanup)
+            {
+                try
+                {
+                    if (!_process.HasExited) _process.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                try { _process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+            }
+            TryDeleteSignal(_signalPath);
             _exited.TrySetResult();
         }
 
-        private async Task WatchAsync()
+        private async Task WatchEngineExitAsync()
+        {
+            try
+            {
+                while (!_consoleCts.IsCancellationRequested)
+                {
+                    if (_signalPath is not null && File.Exists(_signalPath))
+                    {
+                        TryDeleteSignal(_signalPath);
+                        // Release the shared long-task slot while leaving cmd /k open so output stays readable.
+                        _exited.TrySetResult();
+                        return;
+                    }
+                    await Task.Delay(40, _consoleCts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        }
+
+        private async Task WatchConsoleAsync()
         {
             try
             {
@@ -188,15 +258,25 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
             finally
             {
+                _consoleExited = true;
+                try { _consoleCts.Cancel(); } catch (ObjectDisposedException) { }
+                var ownCleanup = false;
                 lock (_gate)
                 {
                     if (!_disposed)
                     {
+                        _disposed = true;
+                        ownCleanup = true;
                         _job?.Terminate(0);
                         _job?.Dispose();
                         _job = null;
                     }
                 }
+                if (ownCleanup)
+                {
+                    try { _process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+                }
+                TryDeleteSignal(_signalPath);
                 _exited.TrySetResult();
             }
         }
