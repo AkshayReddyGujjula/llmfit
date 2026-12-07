@@ -39,6 +39,7 @@ public sealed class GetModelsSession
     private LongCommand? _files;
     private LongCommand? _server;
     private CancellationTokenSource? _search;
+    private Task? _runningSearch;
 
     /// <summary>The app's session, on <see cref="EngineHost.Shared"/>.</summary>
     public static GetModelsSession Shared => s_shared.Value;
@@ -91,29 +92,93 @@ public sealed class GetModelsSession
     {
         query = query.Trim();
         if (query.Length == 0) return;
-        CancellationTokenSource cts;
+        CancellationTokenSource? cts = null;
+        var offline = !_network.IsAvailable;
         lock (_gate)
         {
             _search?.Cancel();
-            cts = _search = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            if (offline)
+            {
+                _search = null;
+                _state = _state with { Search = new SearchState { Phase = SearchPhase.NoNetwork, Query = query, Limit = limit } };
+            }
+            else
+            {
+                cts = _search = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                _state = _state with { Search = new SearchState { Phase = SearchPhase.Searching, Query = query, Limit = limit } };
+            }
         }
-        if (!_network.IsAvailable)
+        RaiseChanged();
+        if (offline) return;
+
+        TaskCompletionSource? mySlot = null;
+        try
         {
-            Update(s => s with { Search = new SearchState { Phase = SearchPhase.NoNetwork, Query = query, Limit = limit } });
-            return;
+            while (true)
+            {
+                Task? waitFor;
+                var cancelledBeforeStart = false;
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_search, cts)) return;
+                    if (cts!.IsCancellationRequested)
+                    {
+                        _search = null;
+                        _state = _state with { Search = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limit } };
+                        cancelledBeforeStart = true;
+                        waitFor = null;
+                    }
+                    else
+                    {
+                        waitFor = _runningSearch;
+                        if (waitFor is null)
+                        {
+                            mySlot = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                            _runningSearch = mySlot.Task;
+                            break;
+                        }
+                    }
+                }
+                if (cancelledBeforeStart)
+                {
+                    RaiseChanged();
+                    return;
+                }
+                try { await waitFor!.WaitAsync(cts!.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            }
+
+            var r = await _host.Client.HfSearchAsync(query, limit, ct: cts!.Token).ConfigureAwait(false);
+            SearchState next;
+            if (r.Status == LlmFitStatus.Cancelled) next = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limit };
+            else if (r is { IsOk: true, Value: { } v })
+                next = v.NoResults
+                    ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limit, Message = v.NoResultsMessage ?? HfSearchResult.NoResultsLine }
+                    : new SearchState { Phase = SearchPhase.Results, Query = query, Limit = limit, Rows = v.Rows };
+            else next = new SearchState { Phase = SearchPhase.Failed, Query = query, Limit = limit, Message = r.Message };
+
+            var published = false;
+            lock (_gate)
+            {
+                if (ReferenceEquals(_search, cts))
+                {
+                    _search = null;
+                    _state = _state with { Search = next };
+                    published = true;
+                }
+            }
+            if (published) RaiseChanged();
         }
-        Update(s => s with { Search = new SearchState { Phase = SearchPhase.Searching, Query = query, Limit = limit } });
-        var r = await _host.Client.HfSearchAsync(query, limit, ct: cts.Token).ConfigureAwait(false);
-        lock (_gate)
-            if (!ReferenceEquals(_search, cts)) return; // a newer search replaced this one
-        SearchState next;
-        if (r.Status == LlmFitStatus.Cancelled) next = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limit };
-        else if (r is { IsOk: true, Value: { } v })
-            next = v.NoResults
-                ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limit, Message = v.NoResultsMessage ?? HfSearchResult.NoResultsLine }
-                : new SearchState { Phase = SearchPhase.Results, Query = query, Limit = limit, Rows = v.Rows };
-        else next = new SearchState { Phase = SearchPhase.Failed, Query = query, Limit = limit, Message = r.Message };
-        Update(s => s with { Search = next });
+        finally
+        {
+            lock (_gate)
+            {
+                if (mySlot is not null && ReferenceEquals(_runningSearch, mySlot.Task)) _runningSearch = null;
+                if (cts is not null && ReferenceEquals(_search, cts)) _search = null;
+            }
+            mySlot?.TrySetResult();
+            cts?.Dispose();
+        }
     }
 
     /// <summary>Cancels a running search.</summary>

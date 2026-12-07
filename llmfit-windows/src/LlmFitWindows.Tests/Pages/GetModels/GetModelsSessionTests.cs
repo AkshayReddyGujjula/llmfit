@@ -165,6 +165,26 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
+    public async Task Search_RapidTripleReplacement_DispatchesOnlyLatestAfterRelease()
+    {
+        using var fake = new FakeEngine().Fixtures().Case("real/hf-search").LineDelay(200).Log();
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            var first = session.SearchAsync("first", 3);
+            await Wait.UntilAsync(() => host.Long.BusyKind == LlmFitCommandKind.HfSearch);
+            var second = session.SearchAsync("second", 4);
+            var third = session.SearchAsync("third", 5);
+            await Task.WhenAll(first, second, third);
+            Assert.Equal(SearchPhase.Results, session.State.Search.Phase);
+            Assert.Equal("third", session.State.Search.Query);
+            Assert.Equal(5, session.State.Search.Limit);
+            Assert.DoesNotContain(fake.LogLines(), l => l.Contains("second", StringComparison.Ordinal));
+            Assert.Contains(fake.LogLines(), l => l.Contains("third", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task Search_BadOutput_Fails()
     {
         using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { @out = "not llmfit's table\n" } }, exit = 0 });
