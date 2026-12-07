@@ -1,0 +1,272 @@
+using System.Text.Json;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.ThisPc;
+using LlmFitWindows.Core.Wire;
+using LlmFitWindows.Tests.TestSupport;
+
+namespace LlmFitWindows.Tests.Pages.ThisPc;
+
+[Collection(ProcessCollection.Name)]
+public sealed class ThisPcViewStateTests
+{
+    [Fact]
+    public async Task Real_system_fixture_preserves_every_llmfit_value()
+    {
+        var path = Path.Combine(TestPaths.RealFixtures, "system.json");
+        var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.System, path);
+        var sys = ThisPcViewStateBuilder.BuildSystem(doc);
+
+        Assert.Equal("Intel(R) Core(TM) Ultra 7 258V", sys.CpuName);
+        Assert.Equal("8", sys.CpuCoresText);
+        Assert.Equal("31.55", sys.TotalRamGbText);
+        Assert.Equal("13.39", sys.AvailableRamGbText);
+        Assert.Equal("SYCL", sys.Backend);
+        Assert.True(sys.HasGpu);
+        Assert.True(sys.UnifiedMemory);
+        Assert.Equal("Yes", sys.UnifiedMemoryText);
+        Assert.Equal("Intel(R) Arc(TM) 140V GPU (16GB)", sys.GpuName);
+        Assert.Equal("1", sys.GpuCountText);
+        Assert.Equal("17.98", sys.GpuVramGbText);
+        Assert.Equal("-", sys.GpuAvailableGbText);
+
+        Assert.Single(sys.Gpus);
+        var gpu = sys.Gpus[0];
+        Assert.Equal("Intel(R) Arc(TM) 140V GPU (16GB)", gpu.Name);
+        Assert.Equal("17.98", gpu.VramGbText);
+        Assert.Equal("-", gpu.FreeVramGbText);
+        Assert.Equal("-", gpu.MemoryBandwidthGbpsText);
+        Assert.Equal("Yes", gpu.UnifiedMemoryText);
+
+        Assert.Single(sys.Providers);
+        var provider = sys.Providers[0];
+        Assert.Equal("llama.cpp", provider.Name);
+        Assert.False(provider.Available);
+        Assert.Equal("Not detected", provider.AvailableText);
+        Assert.Equal("separate", provider.BinaryStyle);
+        Assert.Equal("not in PATH, set LLAMA_CPP_PATH", provider.DetectionHint);
+        Assert.Equal("-", provider.LlamaCliPath);
+        Assert.Equal("-", provider.LlamaServerPath);
+        Assert.Equal("Not running", provider.ServerRunningText);
+    }
+
+    [Fact]
+    public async Task Real_hardware_fixtures_build_profiles_detail_and_path()
+    {
+        var listDoc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.HardwareList, Path.Combine(TestPaths.RealFixtures, "hardware-list.json"));
+        var pathDoc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.HardwarePath, Path.Combine(TestPaths.RealFixtures, "hardware-path.json"));
+        var showDoc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.HardwareShow, Path.Combine(TestPaths.RealFixtures, "hardware-show.json"));
+
+        var profiles = ThisPcViewStateBuilder.BuildProfilesFromDocuments(listDoc, pathDoc.Path, pathDoc.Exists, null, showDoc);
+        Assert.Equal(ThisPcSectionState.Ready, profiles.State);
+        Assert.Equal(3, profiles.Profiles.Count);
+        Assert.Equal("apple-m3-max-128gb", profiles.Profiles[0].Name);
+        Assert.Equal("128.0", profiles.Profiles[0].TotalRamGbText);
+        Assert.Equal("Yes", profiles.Profiles[0].UnifiedMemoryText);
+        Assert.Equal("400.0", profiles.Profiles[0].GpuBandwidthGbpsText);
+        Assert.Equal("-", profiles.Profiles[0].GpuComputeTflopsFp16Text);
+        Assert.Equal("bundled", profiles.Profiles[0].Origin);
+
+        Assert.Equal(@"C:\Users\user\AppData\Roaming\llmfit\hardware", profiles.ProfilesPath);
+        Assert.False(profiles.ProfilesPathExists);
+
+        var detail = profiles.SelectedProfile!;
+        Assert.Equal("nvidia-rtx-4090", detail.Name);
+        Assert.Equal("bundled", detail.Origin);
+        Assert.Equal("1", detail.SchemaVersionText);
+        Assert.Equal("RTX 4090", detail.MatchGpuContains);
+        Assert.False(detail.CalibrationApplied);
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "Total RAM" && r.Value == "64.0 GB");
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "GPU bandwidth" && r.Value == "1008.0 GB/s");
+        Assert.Equal("64.0", detail.Effective.TotalRamGbText);
+        Assert.Equal("17.98202751159668", detail.Effective.GpuVramGbText);
+        Assert.Equal("1008.0", detail.Effective.GpuBandwidthGbpsText);
+        Assert.Equal("0.55", detail.Effective.EfficiencyText);
+    }
+
+    [Fact]
+    public async Task Real_doctor_fixture_preserves_markdown_verbatim()
+    {
+        var doctorText = await File.ReadAllTextAsync(Path.Combine(TestPaths.RealFixtures, "doctor.txt"));
+        var report = LlmFitParsers.ParseBytes(LlmFitParsers.Doctor, System.Text.Encoding.UTF8.GetBytes(doctorText));
+        var view = ThisPcViewStateBuilder.BuildDoctor(new LlmFitResult<DoctorReport>
+        {
+            Status = LlmFitStatus.Ok,
+            Value = report,
+        });
+
+        Assert.Equal(ThisPcSectionState.Ready, view.State);
+        Assert.Equal(doctorText, view.Markdown);
+    }
+
+    [Fact]
+    public void No_gpu_and_pcie_links_and_calibration_entries_format_cleanly()
+    {
+        var noGpuDoc = new SystemDocument
+        {
+            System = new SystemSpecs
+            {
+                CpuName = "Test CPU",
+                CpuCores = new LlmNumber("4"),
+                TotalRamGb = new LlmNumber("16.00"),
+                AvailableRamGb = new LlmNumber("9.50"),
+                HasGpu = false,
+                UnifiedMemory = false,
+                Backend = "CPU (x86)",
+                Gpus = [],
+            },
+        };
+        var noGpu = ThisPcViewStateBuilder.BuildSystem(noGpuDoc);
+        Assert.Equal("Not detected", noGpu.GpuName);
+        Assert.Equal("-", noGpu.GpuVramGbText);
+        Assert.Empty(noGpu.Gpus);
+
+        var pcieDoc = new SystemDocument
+        {
+            System = new SystemSpecs
+            {
+                HasGpu = true,
+                Gpus =
+                [
+                    new GpuGroup
+                    {
+                        Name = "Test Discrete GPU",
+                        Backend = "CUDA",
+                        Count = new LlmNumber("2"),
+                        VramGb = new LlmNumber("24.00"),
+                        FreeVramGb = new LlmNumber("22.10"),
+                        MemoryBandwidthGbps = new LlmNumber("1008.0"),
+                        UnifiedMemory = false,
+                        PcieLinks =
+                        [
+                            new PcieLink
+                            {
+                                Index = new LlmNumber("0"),
+                                Generation = new LlmNumber("4"),
+                                Width = new LlmNumber("16"),
+                                MaxGeneration = new LlmNumber("4"),
+                                MaxWidth = new LlmNumber("16"),
+                            },
+                        ],
+                    },
+                ],
+            },
+        };
+        var pcie = ThisPcViewStateBuilder.BuildSystem(pcieDoc);
+        Assert.Equal("#0: Gen 4 x16 (max Gen 4 x16)", pcie.Gpus[0].PcieLinks[0]);
+        Assert.Equal("22.10", pcie.Gpus[0].FreeVramGbText);
+        Assert.Equal("1008.0", pcie.Gpus[0].MemoryBandwidthGbpsText);
+
+        var calJson = """
+        {
+          "origin": "bundled",
+          "calibration_applied": false,
+          "profile": {
+            "schema_version": 1,
+            "name": "ryzen-ai-max-plus-395",
+            "hardware": { "total_ram_gb": 128.0, "unified_memory": true },
+            "estimation": { "efficiency": 0.72, "run_mode_factors": { "gpu": 1.0 } },
+            "calibration": [
+              { "model": "Qwen/Qwen2.5-7B-Instruct", "quant": "Q4_K_M", "run_mode": "gpu", "measured_tps": 55.2, "source": "bench" }
+            ]
+          },
+          "effective": { "total_ram_gb": 128.0, "unified_memory": true, "gpu_vram_gb": 96.0, "gpu_bandwidth_gbps": 256.0, "efficiency": 0.72 }
+        }
+        """;
+        var showDoc = JsonSerializer.Deserialize<HardwareShowDocument>(calJson, LlmFitParsers.Options)!;
+        var detail = ThisPcViewStateBuilder.BuildProfileDetailFromDocument(showDoc);
+        Assert.Contains(detail.EstimationEntries, e => e.Label == "Efficiency" && e.Value == "0.72");
+        Assert.Contains(detail.EstimationEntries, e => e.Label == "Run mode factor (gpu)" && e.Value == "1.0");
+        Assert.Single(detail.CalibrationEntries);
+        Assert.Equal("55.2", detail.CalibrationEntries[0].MeasuredTpsText);
+        Assert.Equal("GPU", detail.CalibrationEntries[0].RunMode);
+    }
+
+    [Fact]
+    public async Task Fake_engine_handles_error_states_and_hardware_validate()
+    {
+        // Engine missing
+        using var missingRunner = new LlmFitRunner(Path.Combine(TestPaths.Scratch, "no-engine", "llmfit.exe"));
+        var missing = await ThisPcLoader.LoadSystemAsync(new LlmFitClient(missingRunner));
+        Assert.Equal(ThisPcStateKind.EngineMissing, missing.Kind);
+
+        using var fake = new FakeEngine();
+        using var runner = fake.Runner();
+        var client = new LlmFitClient(runner);
+
+        // Crashed
+        fake.Scenario(new
+        {
+            steps = new object[] { new { err = "fatal panic\n" } },
+            exit = 101,
+        });
+        var crashed = await ThisPcLoader.LoadSystemAsync(client);
+        Assert.Equal(ThisPcStateKind.EngineCrashed, crashed.Kind);
+        Assert.Contains("fatal panic", crashed.ErrorDetail);
+
+        // Bad JSON
+        fake.Scenario(new
+        {
+            steps = new object[] { new { @out = "{broken json" } },
+            exit = 0,
+        });
+        var badJson = await ThisPcLoader.LoadSystemAsync(client);
+        Assert.Equal(ThisPcStateKind.BadOutput, badJson.Kind);
+        Assert.Contains("bad JSON", badJson.ErrorBody);
+
+        // Hardware validate valid (exit 0)
+        fake.Scenario(new
+        {
+            steps = new object[]
+            {
+                new { @out = """{"ok":true,"results":[{"path":"custom.json","ok":true,"name":"custom-box"}]}""" },
+            },
+            exit = 0,
+        });
+        var valid = await ThisPcLoader.ValidateProfileAsync(client, "custom.json");
+        Assert.True(valid.Ok);
+        Assert.Single(valid.Results);
+        Assert.Equal("custom-box", valid.Results[0].Name);
+
+        // Hardware validate invalid (stdout JSON + exit 1 + stderr summary)
+        fake.Scenario(new
+        {
+            steps = new object[]
+            {
+                new { @out = """{"ok":false,"results":[{"path":"bad.json","ok":false,"error":"unknown field 'foo'"}]}""" },
+                new { err = "Error: 1 of 1 profile file(s) failed validation\n" },
+            },
+            exit = 1,
+        });
+        var invalid = await ThisPcLoader.ValidateProfileAsync(client, "bad.json");
+        Assert.False(invalid.Ok);
+        Assert.Single(invalid.Results);
+        Assert.False(invalid.Results[0].Ok);
+        Assert.Equal("unknown field 'foo'", invalid.Results[0].Error);
+    }
+
+    [Fact]
+    public void State_data_builder_handles_stub_errors_and_filled_state()
+    {
+        var stub = ThisPcViewStateBuilder.FromStateData(null);
+        Assert.Equal(ThisPcStateKind.Error, stub.Kind);
+
+        using var loadingDoc = JsonDocument.Parse("""{"state":"loading"}""");
+        Assert.Equal(ThisPcStateKind.Loading, ThisPcViewStateBuilder.FromStateData(loadingDoc.RootElement).Kind);
+
+        using var badDoc = JsonDocument.Parse("""{"state":"bad-json","message":"bad json"}""");
+        Assert.Equal(ThisPcStateKind.BadOutput, ThisPcViewStateBuilder.FromStateData(badDoc.RootElement).Kind);
+
+        var sysJson = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "system.json"));
+        var listJson = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hardware-list.json"));
+        var pathJson = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hardware-path.json"));
+        var showJson = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hardware-show.json"));
+        using var filledDoc = JsonDocument.Parse(
+            $"{{\"system\":{sysJson},\"hardwareList\":{listJson},\"hardwarePath\":{pathJson},\"hardwareShow\":{showJson},\"doctor\":\"# llmfit doctor report\\n- OS: windows\"}}");
+        var filled = ThisPcViewStateBuilder.FromStateData(filledDoc.RootElement);
+        Assert.Equal(ThisPcStateKind.Ready, filled.Kind);
+        Assert.Equal("Intel(R) Core(TM) Ultra 7 258V", filled.System!.CpuName);
+        Assert.Equal(3, filled.Profiles.Profiles.Count);
+        Assert.Equal("nvidia-rtx-4090", filled.Profiles.SelectedProfile!.Name);
+        Assert.Equal(ThisPcSectionState.Ready, filled.Doctor.State);
+    }
+}
