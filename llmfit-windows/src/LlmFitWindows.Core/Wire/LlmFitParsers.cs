@@ -8,7 +8,8 @@ namespace LlmFitWindows.Core.Wire;
 /// The stream parsers for every quick command's stdout. Each reads while llmfit is still writing (the full
 /// <c>fit</c> output is over 30 MB), ignores unknown keys, leaves missing keys null and keeps numbers as printed.
 /// A parser throws <see cref="JsonException"/> or <see cref="LlmFitFormatException"/> when the document is not
-/// the expected shape; the runner turns that into <see cref="LlmFitStatus.BadOutput"/>.
+/// the expected shape, including a null entry inside any list (pages treat list entries as rows that are always
+/// there); the runner turns that into <see cref="LlmFitStatus.BadOutput"/>.
 /// </summary>
 public static class LlmFitParsers
 {
@@ -60,6 +61,8 @@ public static class LlmFitParsers
                            Options, ct).ConfigureAwait(false))
         {
             if (row is null) throw new LlmFitFormatException("the list holds a null entry");
+            if (NullRows.Find(row, $"$[{rows.Count}]") is { } at)
+                throw new LlmFitFormatException($"the output holds an empty entry at {at}");
             rows.Add(row);
         }
         return rows;
@@ -88,6 +91,7 @@ public static class LlmFitParsers
                   ?? throw new LlmFitFormatException("the document is null");
         var problem = check(doc);
         if (problem is not null) throw new LlmFitFormatException(problem);
+        if (NullRows.Find(doc) is { } at) throw new LlmFitFormatException($"the output holds an empty entry at {at}");
         return doc;
     };
 
