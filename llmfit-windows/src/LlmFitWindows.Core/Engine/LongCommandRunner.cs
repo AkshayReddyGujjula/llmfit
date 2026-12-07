@@ -283,11 +283,36 @@ public sealed class LongCommandRunner : IDisposable
         get { lock (_gate) return _current; }
     }
 
-    /// <summary>True while a long command runs. The app asks before closing when this is true.</summary>
+    /// <summary>True while a <see cref="LongCommand"/> (download, run, bench, update) runs. An hf-search holding the
+    /// slot does not count here; use <see cref="IsBusy"/> for the app's close check.</summary>
     public bool IsRunning => Current?.IsRunning == true;
+
+    /// <summary>The kind of whatever holds the one-long-task slot now: the running command (download, run, bench,
+    /// update) or a held task (hf-search). Null when the slot is free. The app's close check reads this.</summary>
+    public LlmFitCommandKind? BusyKind
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_current is { IsRunning: true } running) return running.Kind;
+                return _held;
+            }
+        }
+    }
+
+    /// <summary>True while anything holds the one-long-task slot (<see cref="BusyKind"/> is not null).</summary>
+    public bool IsBusy => BusyKind is not null;
+
+    /// <summary>The words for a kind as llmfit names the command ("download", "hf-search").</summary>
+    public static string CommandWord(LlmFitCommandKind kind) => Word(kind);
 
     /// <summary>Raised when a command starts and when it ends (on a background thread).</summary>
     public event Action<LongCommand>? RunningChanged;
+
+    /// <summary>Raised whenever <see cref="BusyKind"/> may have changed: a command starts or ends, or a held task
+    /// (hf-search) takes or frees the slot. On a background thread or the caller's thread.</summary>
+    public event Action? BusyChanged;
 
     /// <summary>Starts a long command. False, with a plain reason, when another long task is running (including an
     /// hf-search), the invocation is not a long command, the arguments are refused, the engine is missing, too old
@@ -374,8 +399,9 @@ public sealed class LongCommandRunner : IDisposable
             reason = Refusal();
             if (reason is not null) return null;
             _held = kind;
-            return new Hold(this);
         }
+        RaiseBusyChanged();
+        return new Hold(this);
     }
 
     private sealed class Hold(LongCommandRunner owner) : IDisposable
@@ -384,8 +410,9 @@ public sealed class LongCommandRunner : IDisposable
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _released, 1) == 0)
-                lock (owner._gate) owner._held = null;
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            lock (owner._gate) owner._held = null;
+            owner.RaiseBusyChanged();
         }
     }
 
@@ -564,6 +591,13 @@ public sealed class LongCommandRunner : IDisposable
     {
         try { RunningChanged?.Invoke(cmd); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine("RunningChanged handler failed: " + ex.Message); }
+        RaiseBusyChanged();
+    }
+
+    private void RaiseBusyChanged()
+    {
+        try { BusyChanged?.Invoke(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine("BusyChanged handler failed: " + ex.Message); }
     }
 
     internal static string Word(LlmFitCommandKind k) => k switch

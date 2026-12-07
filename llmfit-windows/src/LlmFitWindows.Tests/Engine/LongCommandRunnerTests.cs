@@ -29,6 +29,11 @@ public sealed class LongCommandRunnerTests
         return (cmd!, events);
     }
 
+    /// <summary>Completion resolves before the end event is delivered (subscribers never hold it up), so a test that
+    /// reads the events after awaiting Completion waits for the end event first.</summary>
+    private static Task EndedAsync(ConcurrentQueue<LongCommandEvent> events) =>
+        LlmFitRunnerTests.WaitForAsync(() => events.Any(e => e is EndedEvent), 10_000);
+
     public static TheoryData<string, string, string> ModelledLongCases
     {
         get
@@ -73,6 +78,7 @@ public sealed class LongCommandRunnerTests
         };
         Assert.True(expected == outcome.State, $"{command}/{caseName}: {outcome.State} {outcome.Message}");
         Assert.Equal(outcome.State, cmd.State);
+        await EndedAsync(events);
         var ended = Assert.Single(events, e => e is EndedEvent);
         Assert.IsType<EndedEvent>(events.Last());
         Assert.Same(outcome, ((EndedEvent)ended).Outcome);
@@ -89,6 +95,7 @@ public sealed class LongCommandRunnerTests
         var outcome = await cmd.Completion.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(LongCommandState.Done, outcome.State);
         Assert.Equal(ModelFile, outcome.SavedTo);
+        await EndedAsync(events);
         var progress = events.OfType<ProgressEvent>().Select(p => p.Progress).ToList();
         Assert.Contains(progress, p => p.PercentText == "12.4" && p.Status == "Downloading 0.0/0.4 GB");
         Assert.Equal("100.0", progress[^1].PercentText);
@@ -109,6 +116,7 @@ public sealed class LongCommandRunnerTests
         Assert.Equal(LongCommandState.Failed, outcome.State);
         Assert.Equal(1, outcome.ExitCode);
         Assert.Contains("Download failed: Download error", outcome.Message);
+        await EndedAsync(events);
         Assert.NotEmpty(events.OfType<ProgressEvent>());
         Assert.Null(outcome.SavedTo);
     }
@@ -145,6 +153,7 @@ public sealed class LongCommandRunnerTests
         Assert.Equal("8080", info.Port);
         Assert.Equal(ModelFile, info.ModelPath);
         Assert.StartsWith("Starting llama-server on port 8080", info.StartLine);
+        await LlmFitRunnerTests.WaitForAsync(() => events.Any(e => e is RunStartedEvent));
         Assert.Contains(events, e => e is RunStartedEvent);
         Assert.True(cmd.IsRunning);
         await LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("CHILD").Count > 0);
@@ -214,6 +223,7 @@ public sealed class LongCommandRunnerTests
         var (cmd, events) = Start(runner, InvocationFor("update"));
         var outcome = await cmd.Completion.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(LongCommandState.Done, outcome.State);
+        await EndedAsync(events);
         Assert.Contains(events.OfType<OutputLineEvent>(), e => e.Text == "  Total cached: 118");
         Assert.Contains(outcome.StdoutLines, l => l.StartsWith("Fetching 100 trending models", StringComparison.Ordinal));
     }
