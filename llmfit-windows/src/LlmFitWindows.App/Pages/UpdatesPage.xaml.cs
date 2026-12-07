@@ -47,7 +47,7 @@ public sealed partial class UpdatesPage : AppPageBase
         }
 
         _onPage = true;
-        Runner.RunningChanged += OnRunnerChanged;
+        Runner.BusyChanged += OnBusyChanged;
         NetworkChange.NetworkAvailabilityChanged += OnNetworkChanged;
         if (Runner.Current is { Kind: LlmFitCommandKind.Update } command)
             Observe(command, refreshOnCompletion: command.IsRunning);
@@ -58,7 +58,7 @@ public sealed partial class UpdatesPage : AppPageBase
     {
         if (!_onPage) return;
         _onPage = false;
-        Runner.RunningChanged -= OnRunnerChanged;
+        Runner.BusyChanged -= OnBusyChanged;
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkChanged;
         _refresh?.Cancel();
         if (_operation is not null) _operation.Event -= OnCommandEvent;
@@ -151,38 +151,32 @@ public sealed partial class UpdatesPage : AppPageBase
         CacheText.Text = string.IsNullOrWhiteSpace(status?.Text) ? "-" : status.Text;
     }
 
-    private void RenderActions()
+    // Follows whatever holds the shared long-task slot (BusyKind), so an hf-search started on Get models also
+    // blocks Update and Clear cache here.
+    private void RenderActions() => ApplyAvailability(Runner.BusyKind, _workflow.HasNetwork);
+
+    private void ApplyAvailability(LlmFitCommandKind? busyKind, bool hasNetwork)
     {
-        var command = Runner.Current;
-        var busy = command?.IsRunning == true;
-        var ownCommand = busy && command!.Kind == LlmFitCommandKind.Update;
-        var blocked = command switch
-        {
-            { IsRunning: true, Kind: LlmFitCommandKind.Update } => "A cache command is running.",
-            { IsRunning: true } => $"Another task is running ({command.Kind.ToString().ToLowerInvariant()}).",
-            _ => null,
-        };
-        ApplyAvailability(blocked, ownCommand, _workflow.HasNetwork);
+        var actions = UpdatesAvailability.For(busyKind, _engineReady, checking: _refresh is not null,
+            _confirmingClear, hasNetwork, _cancelling);
+        UpdateButton.IsEnabled = actions.CanUpdate;
+        ClearButton.IsEnabled = actions.CanClear;
+        StatusButton.IsEnabled = actions.CanCheckStatus;
+        CancelButton.Visibility = actions.ShowCancel ? Visibility.Visible : Visibility.Collapsed;
+        CancelButton.IsEnabled = actions.CanCancel;
+        UpdateReason.Text = actions.Reason ?? "";
+        UpdateReason.Visibility = actions.Reason is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ApplyAvailability(string? blocked, bool ownCommand, bool hasNetwork)
+    /// <summary>True (and the controls redrawn) when another long task took the slot since they were last drawn.</summary>
+    private bool SlotTakenSinceRender()
     {
-        var checking = _refresh is not null;
-        var canWrite = _engineReady && !checking && blocked is null && !_confirmingClear;
-        UpdateButton.IsEnabled = canWrite && hasNetwork;
-        ClearButton.IsEnabled = canWrite;
-        StatusButton.IsEnabled = !checking && !ownCommand && !_confirmingClear;
-        CancelButton.Visibility = ownCommand ? Visibility.Visible : Visibility.Collapsed;
-        CancelButton.IsEnabled = !_cancelling;
-
-        var reason = blocked ?? (checking ? "Checking the engine and cache status..."
-            : !_engineReady ? "A working llmfit engine is required."
-            : !hasNetwork ? UpdatesWorkflow.NoNetworkMessage : null);
-        UpdateReason.Text = reason ?? "";
-        UpdateReason.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
+        if (Runner.BusyKind is null) return false;
+        RenderActions();
+        return true;
     }
 
-    private void OnRunnerChanged(LongCommand _) => QueueAvailability();
+    private void OnBusyChanged() => QueueAvailability();
 
     private void OnNetworkChanged(object? sender, NetworkAvailabilityEventArgs e) => QueueAvailability();
 
@@ -193,7 +187,7 @@ public sealed partial class UpdatesPage : AppPageBase
 
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        if (IsToolRun || !UpdateButton.IsEnabled) return;
+        if (IsToolRun || !UpdateButton.IsEnabled || SlotTakenSinceRender()) return;
         var trendingValid = TryCount(TrendingBox.Text, out var trending);
         var downloadsValid = TryCount(DownloadsBox.Text, out var downloads);
         if (!trendingValid || !downloadsValid)
@@ -238,7 +232,7 @@ public sealed partial class UpdatesPage : AppPageBase
 
     private async void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        if (IsToolRun || !ClearButton.IsEnabled || XamlRoot is not { } root) return;
+        if (IsToolRun || !ClearButton.IsEnabled || XamlRoot is not { } root || SlotTakenSinceRender()) return;
         _confirmingClear = true;
         RenderActions();
         try
@@ -364,8 +358,13 @@ public sealed partial class UpdatesPage : AppPageBase
         ShowEngineVersions(Value("engineVersion"), Value("manifestVersion"), Value("commit"));
         ShowCache(Value("cache") is { } cache ? new CatalogueStatus(cache, Failed: false) : null);
         UpdateOptionsPanel.IsExpanded = state == "options";
-        ApplyAvailability(state switch { "running" => "A cache command is running.", "busy" => "Another task is running (download).", _ => null },
-            ownCommand: state == "running", hasNetwork: state != "no-network");
+        LlmFitCommandKind? busyKind = state switch
+        {
+            "running" => LlmFitCommandKind.Update,
+            "busy" => Value("busyKind") == "hf-search" ? LlmFitCommandKind.HfSearch : LlmFitCommandKind.Download,
+            _ => null,
+        };
+        ApplyAvailability(busyKind, hasNetwork: state != "no-network");
 
         var progress = Value("progress") ?? "";
         var detail = Value("detail") ?? "";
