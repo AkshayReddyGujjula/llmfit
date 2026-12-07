@@ -162,36 +162,63 @@ public sealed class UpdatesWorkflowTests
         Assert.Empty(fake.LogLines());
     }
 
+    private const string DummyToken = "hf_dummy_7f3a9c_not_real";
+
     [Theory]
-    [InlineData(null)]
-    [InlineData("example-token")]
-    public async Task UpdatePassesFlagsAndInheritsBothTokenVariables(string? token)
+    [InlineData(null, 0)]
+    [InlineData("", 0)]
+    [InlineData("   ", 0)]
+    [InlineData("  " + DummyToken + "  ", 0)]
+    [InlineData(DummyToken, 1)]
+    public async Task TypedTokenGoesToTheChildAsHfToken_NeverInArgvOrTheAppLog(string? token, int exit)
     {
-        // HF_TOKEN and HUGGING_FACE_HUB_TOKEN are not app settings (inventory: left out); llmfit inherits them from
-        // the app's own environment, so the child must still see them.
+        // A typed token reaches that llmfit process only, as HF_TOKEN (llmfit reads --token, HF_TOKEN, then
+        // HUGGING_FACE_HUB_TOKEN). Blank input adds nothing, so the child inherits both variables as they are.
         var oldHf = Environment.GetEnvironmentVariable("HF_TOKEN");
         var oldHub = Environment.GetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN");
         Environment.SetEnvironmentVariable("HF_TOKEN", "first");
         Environment.SetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN", "second");
+        var logged = new List<string>();
+        void OnDetail(string line) { lock (logged) logged.Add(line); }
+        EngineDiagnostics.Detail += OnDetail;
         try
         {
             using var fake = new FakeEngine();
-            fake.Scenario(new { log = fake.LogFile, log_env = new[] { "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN" }, exit = 0 });
+            fake.Scenario(new
+            {
+                log = fake.LogFile,
+                log_env = new[] { "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN" },
+                steps = new object[] { new { err = "llmfit failed" } },
+                exit,
+            });
             using var host = fake.Host();
             var workflow = new UpdatesWorkflow(host, new Network());
 
-            var start = await workflow.TryUpdateAsync(new(ulong.MaxValue, 0, token));
+            var options = new CatalogueUpdateOptions(ulong.MaxValue, 0, token);
+            var start = await workflow.TryUpdateAsync(options);
             Assert.True(start.Started, start.Reason);
-            await FinishAsync(start.Command!);
+            var outcome = await FinishAsync(start.Command!);
 
-            var args = "ARGS --no-dashboard|update|--trending=18446744073709551615|--downloads=0";
-            if (token is not null) args += "|--token=" + token;
-            Assert.Contains(args + "|--json", fake.LogLines());
-            Assert.Contains("ENV HF_TOKEN=first", fake.LogLines());
-            Assert.Contains("ENV HUGGING_FACE_HUB_TOKEN=second", fake.LogLines());
+            var log = fake.LogLines();
+            Assert.Contains("ARGS --no-dashboard|update|--trending=18446744073709551615|--downloads=0|--json", log);
+            Assert.Contains("ENV HUGGING_FACE_HUB_TOKEN=second", log);
+            var typed = !string.IsNullOrWhiteSpace(token);
+            Assert.Contains(typed ? "ENV HF_TOKEN=" + DummyToken : "ENV HF_TOKEN=first", log);
+
+            // Nowhere but the child's environment.
+            Assert.DoesNotContain(log, l => l.StartsWith("ARGS", StringComparison.Ordinal) && l.Contains(DummyToken, StringComparison.Ordinal));
+            Assert.DoesNotContain(start.Command!.Arguments, a => a.Contains(DummyToken, StringComparison.Ordinal));
+            Assert.DoesNotContain(DummyToken, start.Command!.Invocation.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(DummyToken, options.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(DummyToken, outcome.Message ?? "", StringComparison.Ordinal);
+            lock (logged) Assert.DoesNotContain(logged, l => l.Contains(DummyToken, StringComparison.Ordinal));
+
+            // The app's own environment is untouched.
+            Assert.Equal("first", Environment.GetEnvironmentVariable("HF_TOKEN"));
         }
         finally
         {
+            EngineDiagnostics.Detail -= OnDetail;
             Environment.SetEnvironmentVariable("HF_TOKEN", oldHf);
             Environment.SetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN", oldHub);
         }

@@ -4,7 +4,13 @@ using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Updates;
 
-public sealed record CatalogueUpdateOptions(ulong? Trending = null, ulong? Downloads = null, string? Token = null);
+/// <summary>What the Updates page asks for. <see cref="Token"/> is a typed Hugging Face token; it is never shown by
+/// <see cref="ToString"/>.</summary>
+public sealed record CatalogueUpdateOptions(ulong? Trending = null, ulong? Downloads = null, string? Token = null)
+{
+    public override string ToString() =>
+        $"CatalogueUpdateOptions {{ Trending = {Trending}, Downloads = {Downloads}, Token = {(string.IsNullOrWhiteSpace(Token) ? "none" : "set")} }}";
+}
 
 public sealed record CatalogueStatus(string Text, bool Failed)
 {
@@ -54,13 +60,28 @@ public sealed class UpdatesWorkflow(EngineHost host, INetworkStatus network)
         return CatalogueStatus.FromResult(result);
     }
 
+    /// <summary>The token variable llmfit reads first (its order: <c>--token</c>, <c>HF_TOKEN</c>, <c>HUGGING_FACE_HUB_TOKEN</c>).</summary>
+    public const string TokenVariable = "HF_TOKEN";
+
     /// <summary>Starts <c>update</c> through the shared long-command runner, waiting (without blocking) for the
-    /// engine's version check. Refused with a plain reason when there is no network or another long task runs.</summary>
+    /// engine's version check. Refused with a plain reason when there is no network or another long task runs.
+    /// A typed token goes to that llmfit process only, as <c>HF_TOKEN</c>, never on its command line (other programs
+    /// can read command lines). A blank token adds nothing, so llmfit reads its own variables in its own order.</summary>
     public Task<LongStart> TryUpdateAsync(CatalogueUpdateOptions options, CancellationToken ct = default)
     {
         if (!HasNetwork) return Task.FromResult(new LongStart(false, null, NoNetworkMessage));
 
-        var invocation = LlmFitCommands.Update(new UpdateOptions { Token = options.Token });
+        var invocation = LlmFitCommands.Update(new UpdateOptions());
+        if (!string.IsNullOrWhiteSpace(options.Token))
+        {
+            invocation = invocation with
+            {
+                Environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [TokenVariable] = options.Token.Trim(),
+                },
+            };
+        }
         // The x64 engine accepts usize counts, wider than UpdateOptions' signed int fields.
         var flags = new List<string>();
         if (options.Trending is { } trending) flags.Add("--trending=" + trending.ToString(CultureInfo.InvariantCulture));

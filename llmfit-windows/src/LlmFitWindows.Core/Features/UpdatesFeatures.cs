@@ -9,8 +9,8 @@ public sealed class UpdatesFeatures : IPageFeatureSet
         "cmd-update",
         "flag-update-trending",
         "flag-update-downloads",
-        "flag-update-token",
         "flag-update-status",
         "flag-update-clear",
+        "env-hf-token",
     ];
 }

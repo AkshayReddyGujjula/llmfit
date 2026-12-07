@@ -86,7 +86,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | flag-hf-search-limit | hf-search --limit, -n | flag | app | GetModels | via `hf-search <query> --limit <n> --json --no-dashboard`. Caps the number of results printed. |
 | flag-update-trending | update --trending | flag | app | Updates | via `update --trending <n> --json --no-dashboard`. Sets the number of trending models to fetch. |
 | flag-update-downloads | update --downloads | flag | app | Updates | via `update --downloads <n> --json --no-dashboard`. Sets the number of top-downloaded models to fetch. Zero skips this list. |
-| flag-update-token | update --token | flag | app | Updates | via `update --token <token> --json --no-dashboard`. Overrides both token environment variables for catalogue updates. |
+| flag-update-token | update --token | flag | left-out | - | Not used: other programs can read a command line, so the Updates page gives a typed token to that update as HF_TOKEN instead (see env-hf-token). |
 | flag-update-status | update --status | flag | app | Updates | via `update --status --json --no-dashboard`. Reports cache status and relative age without fetching. |
 | flag-update-clear | update --clear | flag | app | Updates | via `update --clear --json --no-dashboard`. Clears the cached models. The app checks status after the call. |
 | flag-run-server | run --server | flag | app | GetModels | via `run <model-or-path> --server --json --no-dashboard`. Starts the llama-server OpenAI-compatible API. |
@@ -140,8 +140,8 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | gflag-csv | --csv | global-flag | left-out | - | CSV export is outside the JSON engine contract. |
 | env-ollama-host | OLLAMA_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the Ollama endpoint for provider detection. |
 | env-ollama-context-length | OLLAMA_CONTEXT_LENGTH | env | app | Plan | via `fit --json --no-dashboard`. Also applies to `concurrency` and `storage` when `--max-context` is absent. |
-| env-hf-token | HF_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
-| env-hugging-face-hub-token | HUGGING_FACE_HUB_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
+| env-hf-token | HF_TOKEN | env | app | Updates | via `update --json --no-dashboard` with HF_TOKEN set for that llmfit process only, when a token is typed (never in the command line). A typed token wins over both token variables. Blank adds nothing, so llmfit reads HF_TOKEN, then HUGGING_FACE_HUB_TOKEN, from Windows. |
+| env-hugging-face-hub-token | HUGGING_FACE_HUB_TOKEN | env | left-out | - | No own control: a token typed on the Updates page goes to that update as HF_TOKEN, which llmfit reads first; llmfit still reads this one from the Windows environment when HF_TOKEN is not set. |
 | env-llama-cpp-path | LLAMA_CPP_PATH | env | app | Settings | via `system --json --no-dashboard`. Uses the child environment's llama.cpp directory. A valid `--llama-cpp-path` takes priority. |
 | env-llama-server-host | LLAMA_SERVER_HOST | env | app | Settings | via `bench <model> --provider llamacpp --json --no-dashboard`. Sets the full benchmark endpoint unless `--url` is supplied. |
 | env-llama-server-port | LLAMA_SERVER_PORT | env | app | Settings | via `bench <model> --provider llamacpp --json --no-dashboard`. Sets the local port when no full benchmark URL is configured. Also affects the local probe in `system`. |

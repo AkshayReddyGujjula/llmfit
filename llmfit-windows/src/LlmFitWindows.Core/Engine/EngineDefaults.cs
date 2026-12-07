@@ -19,9 +19,10 @@ public sealed record EngineDefaults
     /// child's environment. A name not in <see cref="Variables"/> is never passed.</summary>
     public IReadOnlyDictionary<string, string?> Environment { get; init; } = LlmFitInvocation.NoEnvironment;
 
-    /// <summary>The variables the app may set for llmfit: the "app" env rows of docs\feature-inventory.md. Others
-    /// (the Hugging Face tokens, which the Updates page passes as <c>--token</c>, and the tokens for result sharing,
-    /// dashboard and cluster) are left out and never set by the app; llmfit still reads them from the app's own environment.</summary>
+    /// <summary>The variables the app may set for llmfit: the "app" env rows of docs\feature-inventory.md. HF_TOKEN is
+    /// set only by the Updates page, for one update, when the user types a token. Others (HUGGING_FACE_HUB_TOKEN and
+    /// the tokens for result sharing, dashboard and cluster) are left out and never set by the app; llmfit still reads
+    /// them from the app's own environment.</summary>
     public static readonly IReadOnlySet<string> Variables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "OLLAMA_HOST",
@@ -42,6 +43,7 @@ public sealed record EngineDefaults
         "MLX_LM_HOST",
         "RAMALAMA_HOST",
         "FERRUM_HOST",
+        "HF_TOKEN",
     };
 
     /// <summary>True when the app may set <paramref name="name"/> for llmfit.</summary>
