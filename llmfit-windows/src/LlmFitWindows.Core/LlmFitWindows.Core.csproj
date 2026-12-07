@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- No UI types. The engine runner, llmfit's JSON wire types, parsing and page view state. -->
+  <PropertyGroup>
+    <RootNamespace>LlmFitWindows.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LlmFitWindows.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,11 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/LlmFitWindows.App/LlmFitWindows.App.csproj" />
+    <Project Path="src/LlmFitWindows.Core/LlmFitWindows.Core.csproj" />
+    <Project Path="src/LlmFitWindows.Tests/LlmFitWindows.Tests.csproj" />
+    <Project Path="src/LlmFitWindows.Tests/FakeLlmFit/FakeLlmFit.csproj" />
+  </Folder>
+</Solution>
