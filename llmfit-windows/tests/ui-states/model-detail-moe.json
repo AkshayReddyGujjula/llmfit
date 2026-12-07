@@ -2,7 +2,7 @@
   "name": "model-detail-moe",
   "page": "ModelDetail",
   "parameter": "cloudyu/Mixtral_7Bx4_MOE_DPO",
-  "description": "Model detail for a MoE model: llmfit's own MoE Architecture lines, shown verbatim, beside the JSON fields labelled by what they are.",
+  "description": "Model detail for a MoE model: the numbers as llmfit prints them in its text report, llmfit's own MoE Architecture lines shown verbatim, and the JSON memory fields labelled by what they are.",
   "data": {
     "info": {
       "models": [
@@ -105,6 +105,6 @@
         "unified_memory": true
       }
     },
-    "infoText": "MoE Architecture:\n  Experts: 2 active / 4 total per token\n  Active VRAM: 7.5 GB (vs 12.4 GB full model)\n"
+    "infoText": "\n=== cloudyu/Mixtral_7Bx4_MOE_DPO ===\n\nScore Breakdown:\n  Overall Score: 63.4 / 100\n  Quality: 78  Speed: 25  Fit: 72  Context: 100\n  Baseline Est. Speed: 10.0 tok/s\n\nResource Requirements:\n  Disk (est): 14.0 GB (at Q4_K_M)\n\nMoE Architecture:\n  Experts: 2 active / 4 total per token\n  Active VRAM: 7.5 GB (vs 12.4 GB full model)\n\nFit Analysis:\n  Run Mode: GPU\n  Memory Utilization: 86.2% (15.5 / 18.0 GB)\n"
   }
 }
