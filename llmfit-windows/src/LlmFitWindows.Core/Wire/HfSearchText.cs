@@ -31,7 +31,14 @@ public sealed record HfSearchResult
 
     private const string SearchingPrefix = "Searching HuggingFace for GGUF models matching '";
 
-    /// <summary>Reads llmfit's hf-search text. Throws <see cref="LlmFitFormatException"/> when it is not that text.</summary>
+    /// <summary>llmfit's footer after a complete table (main.rs run_hf_search).</summary>
+    public const string FooterLine = "To download: llmfit download <repository>";
+
+    /// <summary>
+    /// Reads llmfit's hf-search text. Throws <see cref="LlmFitFormatException"/> when it is not that text or the text
+    /// is incomplete: every row must be a whole <c>owner/name</c> id followed by its type, and the table must end with
+    /// llmfit's footer, so output cut off part way (a crash, a closed pipe) never yields a partial repository id.
+    /// </summary>
     public static HfSearchResult Parse(string text)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
@@ -40,22 +47,40 @@ public sealed record HfSearchResult
             throw new LlmFitFormatException("hf-search did not print its \"Searching HuggingFace\" line");
         var query = first.EndsWith("'...", StringComparison.Ordinal) ? first[SearchingPrefix.Length..^4] : null;
 
-        var noResults = lines.FirstOrDefault(l => l.StartsWith("No GGUF models found", StringComparison.Ordinal));
+        var noResults = lines.FirstOrDefault(l => l.TrimEnd() == NoResultsLine);
         if (noResults is not null)
             return new HfSearchResult { Query = query, NoResults = true, NoResultsMessage = noResults.TrimEnd(), Text = text };
 
-        var header = Array.FindIndex(lines, l => l.StartsWith("Repository", StringComparison.Ordinal) && l.TrimEnd().EndsWith("Type", StringComparison.Ordinal));
-        if (header < 0 || header + 1 >= lines.Length || !lines[header + 1].StartsWith("-----", StringComparison.Ordinal))
+        var header = Array.FindIndex(lines, l => l.StartsWith("Repository ", StringComparison.Ordinal) && l.TrimEnd().EndsWith(" Type", StringComparison.Ordinal));
+        if (header < 0 || header + 1 >= lines.Length || lines[header + 1].TrimEnd() != new string('-', 65))
             throw new LlmFitFormatException("hf-search printed no result table");
         var rows = new List<HfSearchRow>();
-        for (var i = header + 2; i < lines.Length; i++)
+        var i = header + 2;
+        for (; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd();
             if (line.Length == 0) break;
             // "{id:<50} {type}": the id never holds a space; a longer id simply pushes the type right.
             var space = line.IndexOf(' ');
-            rows.Add(space < 0 ? new HfSearchRow(line, "") : new HfSearchRow(line[..space], line[space..].Trim()));
+            var id = space < 0 ? line : line[..space];
+            var type = space < 0 ? "" : line[space..].Trim();
+            if (!IsRepositoryId(id) || type.Length == 0)
+                throw new LlmFitFormatException($"hf-search printed a row that is not a whole repository and type: \"{line}\"");
+            rows.Add(new HfSearchRow(id, type));
         }
+        var footer = lines.Skip(i).FirstOrDefault(l => l.Trim().Length > 0)?.TrimEnd();
+        if (footer != FooterLine)
+            throw new LlmFitFormatException("hf-search's result table is incomplete (llmfit's closing lines are missing)");
         return new HfSearchResult { Query = query, Rows = rows, Text = text };
+    }
+
+    /// <summary>A Hugging Face repository id: <c>owner/name</c>, letters, digits, '.', '_' and '-'.</summary>
+    public static bool IsRepositoryId(string id)
+    {
+        var slash = id.IndexOf('/');
+        if (slash <= 0 || slash == id.Length - 1 || id.IndexOf('/', slash + 1) >= 0) return false;
+        foreach (var c in id)
+            if (!(char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '/')) return false;
+        return true;
     }
 }
