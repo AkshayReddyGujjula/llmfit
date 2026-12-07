@@ -34,13 +34,8 @@ public sealed partial class ModelsPage : AppPageBase
     {
         public static ModelsQuery Query = ModelsQuery.Default;
         public static PicksQuery Picks = PicksQuery.Default;
-        public static ModelsQuery? TableFor;
-        public static ModelsLoad? Table;
-        public static string? HitsFor;
-        public static ModelsLoad? Hits;
-        public static PicksQuery? PicksFor;
-        public static PicksLoad? PicksLoad;
-        public static RawParams? RawParams;
+        /// <summary>The finished results, written only by the current visit (<see cref="ModelsVisitCache"/>).</summary>
+        public static readonly ModelsVisitCache Cache = new();
         public static string? RawParamsProblem;
         public static IReadOnlyList<string> ProviderOptions = [];
         public static IReadOnlyList<string> QuantOptions = [];
@@ -53,18 +48,15 @@ public sealed partial class ModelsPage : AppPageBase
             foreach (var c in new[] { TableCts, SearchCts, PicksCts, RawCts }) try { c?.Cancel(); } catch (ObjectDisposedException) { }
         }
 
-        /// <summary>Forgets every llmfit result (a new engine or llama.cpp folder gives different answers).</summary>
-        public static void Forget()
-        {
-            Table = null; TableFor = null; Hits = null; HitsFor = null; PicksLoad = null; PicksFor = null;
-            RawParams = null; RawParamsProblem = null;
-        }
     }
 
     private ModelsQuery _query = ModelsQuery.Default;
     private PicksQuery _picksQuery = PicksQuery.Default;
     private ModelsLoad _table = ModelsLoad.Loading;
     private ModelsQuery? _tableFor;
+    /// <summary>The query of the latest table call started (running, or the one that last finished).</summary>
+    private ModelsQuery? _tableRequested;
+    private ModelsVisitCache.Visit? _visit;
     private ModelsLoad? _hits;
     private string? _hitsFor;
     private PicksLoad? _picks = PicksLoad.Loading;
@@ -113,35 +105,36 @@ public sealed partial class ModelsPage : AppPageBase
             return;
         }
 
-        // A different engine or llama.cpp folder (Settings) gives different answers: start again.
+        // A different engine or llama.cpp folder (Settings) gives different answers: the cache starts again.
         var stamp = CurrentEngineStamp();
-        if (Session.EngineStamp != stamp) Session.Forget();
+        if (Session.EngineStamp != stamp) Session.RawParamsProblem = null;
         Session.EngineStamp = stamp;
+        _visit = Session.Cache.Begin(stamp);
 
         _query = Session.Query;
         _picksQuery = Session.Picks;
-        _raw = Session.RawParams;
+        _raw = Session.Cache.RawParams;
         SyncControls();
         // Only finished results are kept: a stopped, failed or timed-out call runs again.
-        if (Session.Table is { IsReady: true } t && Session.TableFor is { } tf && tf.SameCall(_query))
+        if (Session.Cache.TableMatching(_query) is { } t)
         {
             _table = t;
-            _tableFor = tf;
+            _tableFor = _tableRequested = Session.Cache.TableFor;
         }
         else StartTable();
         if (_query.HasSearch)
         {
-            if (Session.Hits is { IsReady: true } h && Session.HitsFor == _query.Search.Trim())
+            if (Session.Cache.HitsMatching(_query.Search) is { } h)
             {
                 _hits = h;
-                _hitsFor = Session.HitsFor;
+                _hitsFor = Session.Cache.HitsFor;
             }
             else StartSearch();
         }
-        if (Session.PicksLoad is { Load.IsReady: true } p && _picksQuery.SameCall(Session.PicksFor))
+        if (Session.Cache.PicksMatching(_picksQuery) is { } p)
         {
             _picks = p;
-            _picksFor = Session.PicksFor;
+            _picksFor = Session.Cache.PicksFor;
         }
         else StartPicks();
         EnsureRawParams();
@@ -153,8 +146,13 @@ public sealed partial class ModelsPage : AppPageBase
     {
         base.OnNavigatedFrom(e);
         _searchTimer?.Stop();
-        // Calls still running are not needed once the page is gone; finished results stay in the session.
+        // Calls still running are not needed once the page is gone; finished results stay in the session. A call
+        // that already finished but has not reached the page yet must not publish either: end the visit and retire
+        // every call this instance started.
         Session.CancelAll();
+        if (_visit is { } visit) Session.Cache.End(visit);
+        _tableGen++; _searchGen++; _picksGen++; _rawGen++;
+        _tableRunning = _searchRunning = _picksRunning = _rawRunning = false;
     }
 
     /// <summary>A UI walk state: the page drawn from the state file's llmfit JSON, without running llmfit.</summary>
@@ -215,6 +213,7 @@ public sealed partial class ModelsPage : AppPageBase
         Swap(ref Session.TableCts, out var ct);
         var gen = ++_tableGen;
         var query = _query;
+        _tableRequested = query;
         _tableRunning = true;
         Render();
         var load = query.Source == ModelsSource.Catalogue
@@ -230,24 +229,25 @@ public sealed partial class ModelsPage : AppPageBase
         }
         _table = load;
         _tableFor = query;
-        Session.Table = load;
-        Session.TableFor = query;
+        if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
         if (load.IsReady)
         {
             var view = ModelsView.Build(query with { Filters = ModelsFilters.None, Search = "", Providers = null }, load.Rows, null);
             if (query.Source == ModelsSource.Fit)
             {
-                // The provider picker lists the providers in llmfit's rows before --providers narrowed them.
-                if (query.Providers is null) Session.ProviderOptions = view.ProviderOptions;
-                // The quantisation boxes come from the widest call (no narrowing flag), so a flag never hides a
-                // value that is filtering; FillQuantBoxes also keeps every selected value.
-                if (!query.HasFitFlags || Session.QuantOptions.Count == 0) Session.QuantOptions = view.QuantOptions;
+                // The provider picker and the quantisation boxes list what an unrestricted fit returned, as the
+                // terminal UI's lists come from all of fit's rows (tui_app.rs:1437-1450): --perfect, --tool-use,
+                // --providers or --limit never remove a choice. A narrowed call fills them only until then.
+                // FillQuantBoxes also keeps every selected value.
+                if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = view.ProviderOptions;
+                if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = view.QuantOptions;
                 FillQuantBoxes();
             }
-            else if (Session.RawParams is null)
+            else if (_raw is null)
             {
                 // The catalogue rows carry llmfit's raw parameter counts: keep only that map.
-                Session.RawParams = _raw = RawParams.From(load.Rows);
+                _raw = RawParams.From(load.Rows);
+                if (_visit is { } v) Session.Cache.StoreRawParams(v, _raw);
             }
         }
         Render();
@@ -264,7 +264,11 @@ public sealed partial class ModelsPage : AppPageBase
         var (load, raw) = await ModelsLoader.RawParamsAsync(Client, Globals, ct);
         if (gen != _rawGen) return;
         _rawRunning = false;
-        if (raw is not null) Session.RawParams = _raw = raw;
+        if (raw is not null)
+        {
+            _raw = raw;
+            if (_visit is { } visit) Session.Cache.StoreRawParams(visit, raw);
+        }
         else if (load.Outcome != ModelsOutcome.Cancelled)
             Session.RawParamsProblem = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
         Render();
@@ -299,8 +303,7 @@ public sealed partial class ModelsPage : AppPageBase
         }
         _hits = load;
         _hitsFor = text;
-        Session.Hits = load;
-        Session.HitsFor = text;
+        if (_visit is { } visit) Session.Cache.StoreHits(visit, text, load);
         Render();
     }
 
@@ -322,8 +325,7 @@ public sealed partial class ModelsPage : AppPageBase
         }
         _picks = load;
         _picksFor = q;
-        Session.PicksLoad = load;
-        Session.PicksFor = q;
+        if (_visit is { } visit) Session.Cache.StorePicks(visit, q, load);
         Render();
     }
 
@@ -357,7 +359,8 @@ public sealed partial class ModelsPage : AppPageBase
     /// already returned.</summary>
     private void SetQuery(ModelsQuery next, bool searchNow = false)
     {
-        var callChanged = !next.SameCall(_query);
+        // Compared with the call behind the rows on screen, or the one running (ModelsQuery.NeedsNewCall).
+        var callChanged = next.NeedsNewCall(_tableRunning ? _tableRequested : _tableFor);
         var searchChanged = !string.Equals(next.Search.Trim(), _query.Search.Trim(), StringComparison.Ordinal);
         _query = next;
         Session.Query = next;
@@ -370,6 +373,8 @@ public sealed partial class ModelsPage : AppPageBase
         EnsureRawParams();
         Render();
     }
+
+    private static bool SkipsCall(ModelsQuery q) => q.Source == ModelsSource.Fit && q.NoProviders;
 
     private void SetPicksQuery(PicksQuery next)
     {
@@ -426,7 +431,7 @@ public sealed partial class ModelsPage : AppPageBase
         PicksCaption.Text = "llmfit recommend" + string.Concat(LlmFitCommands.Recommend(_picksQuery.ToRecommendOptions()).Flags.Select(f => " " + f));
         // A UI state with no picks data has no section. With an engine problem the table says so; the picks section
         // would only repeat it.
-        if (_picks is not { } picks || ModelsLoad.IsEngineProblem(picks.Load.Outcome))
+        if (!PicksLoad.ShowsSection(_picks) || _picks is not { } picks)
         {
             PicksSection.Visibility = Visibility.Collapsed;
             PicksPanel.Children.Clear();
@@ -437,12 +442,15 @@ public sealed partial class ModelsPage : AppPageBase
         var load = picks.Load;
         var loading = load.Outcome == ModelsOutcome.Loading || (_picksRunning && !load.IsReady);
         PicksLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-        // While recommend runs with new options, the cards on screen are for the old ones.
-        var stale = load.IsReady && _picksRunning && !_picksQuery.SameCall(_picksFor);
+        // While recommend runs with new options, or after it was stopped, the cards on screen are for the old ones.
+        var stale = load.IsReady && !_picksQuery.SameCall(_picksFor);
 
         string? message = null;
         if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
-        else if (stale) message = "These picks are for the previous options. llmfit recommend is running with the new ones.";
+        else if (stale)
+            message = _picksRunning
+                ? "These picks are for the previous options. llmfit recommend is running with the new ones."
+                : "Stopped. These picks are for the previous options. Refresh (F5) runs llmfit recommend with the new ones.";
         else if (load.IsReady && load.Rows.Count == 0) message = "llmfit recommend returned no models for these options.";
         PicksMessage.Text = message ?? "";
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
@@ -550,10 +558,25 @@ public sealed partial class ModelsPage : AppPageBase
         MeasuredNote.Visibility = view.AnyMeasured ? Visibility.Visible : Visibility.Collapsed;
 
         var notes = new List<string>();
-        var tableStale = _tableRunning && _tableFor is { } tf && !tf.SameCall(_query);
+        // Rows for other options stay on screen, dimmed and labelled, until a matching result arrives: while the new
+        // call runs, and after it was stopped (Stop or Esc).
+        var command = catalogue ? "list" : "fit";
+        var tableStale = !SkipsCall(_query) && _tableFor is { } tf && !tf.SameCall(_query);
+        var searchWaiting = _searchRunning || _searchTimer?.IsRunning == true;
         var searchStale = _query.HasSearch && hits is not null && query.Search.Trim() != searchText;
-        if (tableStale) notes.Add($"These rows are from the previous llmfit {(catalogue ? "list" : "fit")} call. It is running again with the new options.");
-        if (searchStale) notes.Add($"These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' has not finished.");
+        var searchNotRun = _query.HasSearch && hits is null && _hits is null;
+        if (tableStale)
+            notes.Add(_tableRunning
+                ? $"These rows are from the previous llmfit {command} call. It is running again with the new options."
+                : $"Stopped. These rows are from the previous llmfit {command} call, not the options shown. Refresh (F5) runs it with them.");
+        if (searchStale)
+            notes.Add(searchWaiting
+                ? $"These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' has not finished."
+                : $"Stopped. These rows are for the search '{query.Search.Trim()}'. llmfit search for '{searchText}' did not run. Press Enter or Refresh (F5) to run it.");
+        if (searchNotRun)
+            notes.Add(searchWaiting
+                ? $"llmfit search for '{searchText}' has not finished. Until then these rows are not narrowed by it."
+                : $"Stopped. llmfit search for '{searchText}' did not run, so these rows are not narrowed by it. Press Enter or Refresh (F5) to run it.");
         if (view.ParamsFromJson)
             notes.Add(_rawRunning
                 ? "Reading llmfit list for the exact parameter counts. Until then the size and Params order use fit's rounded params_b."
@@ -562,7 +585,7 @@ public sealed partial class ModelsPage : AppPageBase
                   + " A model within 0.005B of a bucket edge may land in the next bucket.");
         TableNote.Text = string.Join(" ", notes);
         TableNote.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RowsCard.Opacity = tableStale || searchStale ? 0.5 : 1.0;
+        RowsCard.Opacity = tableStale || searchStale || searchNotRun ? 0.5 : 1.0;
 
         if (view.Empty != ModelsEmpty.None)
         {
