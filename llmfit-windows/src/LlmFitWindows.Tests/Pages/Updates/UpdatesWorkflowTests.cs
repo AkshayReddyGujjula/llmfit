@@ -21,7 +21,9 @@ public sealed class UpdatesWorkflowTests
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network());
 
-        Assert.True(workflow.TryUpdate(new(), out var command, out var reason), reason);
+        var start = await workflow.TryUpdateAsync(new());
+        Assert.True(start.Started, start.Reason);
+        var command = start.Command;
         var outcome = await FinishAsync(command!);
         var result = CatalogueResult.FromOutcome(outcome, clearing: false);
 
@@ -75,7 +77,9 @@ public sealed class UpdatesWorkflowTests
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network(false));
 
-        Assert.True(workflow.TryClear(out var command, out var reason), reason);
+        var start = await workflow.TryClearAsync();
+        Assert.True(start.Started, start.Reason);
+        var command = start.Command;
         Assert.True(UpdatesWorkflow.IsClear(command!));
         var result = CatalogueResult.FromOutcome(await FinishAsync(command!), clearing: true);
 
@@ -91,7 +95,9 @@ public sealed class UpdatesWorkflowTests
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network());
 
-        Assert.True(workflow.TryClear(out var command, out var reason), reason);
+        var start = await workflow.TryClearAsync();
+        Assert.True(start.Started, start.Reason);
+        var command = start.Command;
         var outcome = await FinishAsync(command!);
 
         Assert.Equal(0, outcome.ExitCode);
@@ -105,7 +111,9 @@ public sealed class UpdatesWorkflowTests
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network());
 
-        Assert.True(workflow.TryUpdate(new(), out var command, out var reason), reason);
+        var start = await workflow.TryUpdateAsync(new());
+        Assert.True(start.Started, start.Reason);
+        var command = start.Command;
         Assert.NotNull(command);
         var line = await WaitForProgressAsync(command);
         Assert.False(command.Completion.IsCompleted);
@@ -124,29 +132,33 @@ public sealed class UpdatesWorkflowTests
         using var fake = new FakeEngine().Case("update/success").HangAfter();
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network());
-        Assert.True(host.Long.TryStart(LlmFitCommands.Download(new DownloadOptions { Model = "test/model" }),
-            out var other, out var reason), reason);
+        var first = await host.Long.TryStartAsync(LlmFitCommands.Download(new DownloadOptions { Model = "test/model" }));
+        Assert.True(first.Started, first.Reason);
+        var other = first.Command;
 
-        Assert.False(workflow.TryUpdate(new(), out _, out var updateReason));
-        Assert.Contains("download", updateReason);
-        Assert.False(workflow.TryClear(out _, out var clearReason));
-        Assert.Contains("download", clearReason);
+        var update = await workflow.TryUpdateAsync(new());
+        Assert.False(update.Started);
+        Assert.Contains("download", update.Reason);
+        var clear = await workflow.TryClearAsync();
+        Assert.False(clear.Started);
+        Assert.Contains("download", clear.Reason);
 
         other!.Cancel();
         await FinishAsync(other);
     }
 
     [Fact]
-    public void OfflineUpdateDoesNotStartAnEngineProcess()
+    public async Task OfflineUpdateDoesNotStartAnEngineProcess()
     {
         using var fake = new FakeEngine().Log();
         using var host = fake.Host();
         var workflow = new UpdatesWorkflow(host, new Network(false));
 
-        Assert.False(workflow.TryUpdate(new(), out var command, out var reason));
+        var start = await workflow.TryUpdateAsync(new());
 
-        Assert.Null(command);
-        Assert.Equal(UpdatesWorkflow.NoNetworkMessage, reason);
+        Assert.False(start.Started);
+        Assert.Null(start.Command);
+        Assert.Equal(UpdatesWorkflow.NoNetworkMessage, start.Reason);
         Assert.Empty(fake.LogLines());
     }
 
@@ -155,22 +167,34 @@ public sealed class UpdatesWorkflowTests
     [InlineData("example-token")]
     public async Task UpdatePassesFlagsAndInheritsBothTokenVariables(string? token)
     {
-        using var fake = new FakeEngine();
-        fake.Scenario(new { log = fake.LogFile, log_env = new[] { "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN" }, exit = 0 });
-        using var host = fake.Host(() => new EngineDefaults
+        // HF_TOKEN and HUGGING_FACE_HUB_TOKEN are not app settings (inventory: left out); llmfit inherits them from
+        // the app's own environment, so the child must still see them.
+        var oldHf = Environment.GetEnvironmentVariable("HF_TOKEN");
+        var oldHub = Environment.GetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN");
+        Environment.SetEnvironmentVariable("HF_TOKEN", "first");
+        Environment.SetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN", "second");
+        try
         {
-            Environment = new Dictionary<string, string?> { ["HF_TOKEN"] = "first", ["HUGGING_FACE_HUB_TOKEN"] = "second" },
-        });
-        var workflow = new UpdatesWorkflow(host, new Network());
+            using var fake = new FakeEngine();
+            fake.Scenario(new { log = fake.LogFile, log_env = new[] { "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN" }, exit = 0 });
+            using var host = fake.Host();
+            var workflow = new UpdatesWorkflow(host, new Network());
 
-        Assert.True(workflow.TryUpdate(new(ulong.MaxValue, 0, token), out var command, out var reason), reason);
-        await FinishAsync(command!);
+            var start = await workflow.TryUpdateAsync(new(ulong.MaxValue, 0, token));
+            Assert.True(start.Started, start.Reason);
+            await FinishAsync(start.Command!);
 
-        var args = "ARGS --no-dashboard|update|--trending=18446744073709551615|--downloads=0";
-        if (token is not null) args += "|--token=" + token;
-        Assert.Contains(args + "|--json", fake.LogLines());
-        Assert.Contains("ENV HF_TOKEN=first", fake.LogLines());
-        Assert.Contains("ENV HUGGING_FACE_HUB_TOKEN=second", fake.LogLines());
+            var args = "ARGS --no-dashboard|update|--trending=18446744073709551615|--downloads=0";
+            if (token is not null) args += "|--token=" + token;
+            Assert.Contains(args + "|--json", fake.LogLines());
+            Assert.Contains("ENV HF_TOKEN=first", fake.LogLines());
+            Assert.Contains("ENV HUGGING_FACE_HUB_TOKEN=second", fake.LogLines());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HF_TOKEN", oldHf);
+            Environment.SetEnvironmentVariable("HUGGING_FACE_HUB_TOKEN", oldHub);
+        }
     }
 
     private static Task<LongCommandOutcome> FinishAsync(LongCommand command) =>

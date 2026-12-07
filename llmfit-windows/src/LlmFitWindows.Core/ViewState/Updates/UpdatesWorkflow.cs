@@ -54,14 +54,11 @@ public sealed class UpdatesWorkflow(EngineHost host, INetworkStatus network)
         return CatalogueStatus.FromResult(result);
     }
 
-    public bool TryUpdate(CatalogueUpdateOptions options, out LongCommand? command, out string? reason)
+    /// <summary>Starts <c>update</c> through the shared long-command runner, waiting (without blocking) for the
+    /// engine's version check. Refused with a plain reason when there is no network or another long task runs.</summary>
+    public Task<LongStart> TryUpdateAsync(CatalogueUpdateOptions options, CancellationToken ct = default)
     {
-        if (!HasNetwork)
-        {
-            command = null;
-            reason = NoNetworkMessage;
-            return false;
-        }
+        if (!HasNetwork) return Task.FromResult(new LongStart(false, null, NoNetworkMessage));
 
         var invocation = LlmFitCommands.Update(new UpdateOptions { Token = options.Token });
         // The x64 engine accepts usize counts, wider than UpdateOptions' signed int fields.
@@ -70,12 +67,13 @@ public sealed class UpdatesWorkflow(EngineHost host, INetworkStatus network)
         if (options.Downloads is { } downloads) flags.Add("--downloads=" + downloads.ToString(CultureInfo.InvariantCulture));
         flags.AddRange(invocation.Flags);
         // The enrichment phase fetches model configuration files sequentially.
-        return host.Long.TryStart(invocation with { Flags = flags, Timeout = TimeSpan.FromHours(1) }, out command, out reason);
+        return host.Long.TryStartAsync(invocation with { Flags = flags, Timeout = TimeSpan.FromHours(1) }, ct: ct);
     }
 
-    public bool TryClear(out LongCommand? command, out string? reason) =>
-        host.Long.TryStart(LlmFitCommands.Update(new UpdateOptions { Clear = true }) with { Timeout = LlmFitRunner.DefaultTimeout },
-            out command, out reason);
+    /// <summary>Starts <c>update --clear</c> through the shared long-command runner.</summary>
+    public Task<LongStart> TryClearAsync(CancellationToken ct = default) =>
+        host.Long.TryStartAsync(LlmFitCommands.Update(new UpdateOptions { Clear = true }) with { Timeout = LlmFitRunner.DefaultTimeout },
+            ct: ct);
 
     public static bool IsClear(LongCommand command) => command.Invocation.Flags is ["--clear"];
 }

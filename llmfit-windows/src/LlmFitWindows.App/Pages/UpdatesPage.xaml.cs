@@ -191,7 +191,7 @@ public sealed partial class UpdatesPage : AppPageBase
         if (_onPage) RenderActions();
     });
 
-    private void UpdateButton_Click(object sender, RoutedEventArgs e)
+    private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun || !UpdateButton.IsEnabled) return;
         var trendingValid = TryCount(TrendingBox.Text, out var trending);
@@ -206,15 +206,25 @@ public sealed partial class UpdatesPage : AppPageBase
         }
 
         OptionsError.Visibility = Visibility.Collapsed;
-        if (!_workflow.TryUpdate(new(trending, downloads, TokenBox.Password), out var command, out var reason))
+        UpdateButton.IsEnabled = false; // until the start is decided (the version check may still run)
+        LongStart start;
+        try { start = await _workflow.TryUpdateAsync(new(trending, downloads, TokenBox.Password)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ShowOperation("Update could not start", reason, "", running: false);
+            ErrorReporter.Report(ex, "Updates: start");
+            RenderActions();
+            return;
+        }
+        if (!_onPage) return;
+        if (!start.Started)
+        {
+            ShowOperation("Update could not start", start.Reason, "", running: false);
             RenderActions();
             return;
         }
 
         TokenBox.Password = "";
-        Observe(command!, refreshOnCompletion: true);
+        Observe(start.Command!, refreshOnCompletion: true);
     }
 
     private static bool TryCount(string text, out ulong? count)
@@ -244,8 +254,10 @@ public sealed partial class UpdatesPage : AppPageBase
             };
             if (await dialog.ShowAsync() != ContentDialogResult.Primary || !_onPage) return;
 
-            if (_workflow.TryClear(out var command, out var reason)) Observe(command!, refreshOnCompletion: true);
-            else ShowOperation("Clear cache could not start", reason, "", running: false);
+            var start = await _workflow.TryClearAsync();
+            if (!_onPage) return;
+            if (start.Started) Observe(start.Command!, refreshOnCompletion: true);
+            else ShowOperation("Clear cache could not start", start.Reason, "", running: false);
         }
         finally
         {
