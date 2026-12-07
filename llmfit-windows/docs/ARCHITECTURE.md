@@ -4,6 +4,56 @@ The app never runs Rust in its own process and never starts `llmfit serve`. It r
 process, reads what llmfit prints, and shows it. Every number, verdict and word on screen comes from llmfit.
 This file is the public API of `LlmFitWindows.Core` that pages use.
 
+## Start here: EngineHost.Shared
+
+Pages reach llmfit only through `EngineHost.Shared`. They never create an `LlmFitRunner` or a
+`LongCommandRunner` themselves. One shared host means one quick-command runner (one call at a time per command
+kind, at most two llmfit processes app-wide) and one long-command runner (one download, run, bench or update in
+the whole app).
+
+| Member | What it is |
+| --- | --- |
+| `EngineHost.Shared.Client` | `LlmFitClient`: one typed method per quick command (see the table below). |
+| `EngineHost.Shared.Long` | `LongCommandRunner`: download, run, bench, update. `IsRunning` tells the shell to ask before closing. |
+| `EngineHost.Shared.UseDefaults(provider)` | The app shell calls this once at startup. The provider is read on every call. |
+| `EngineHost.Shared.Defaults` | The settings the next call will get. |
+| `EngineHost.Shared.CheckEngineAsync(ct)` | `EngineProbe.CheckAsync` for the engine the host uses. |
+| `EngineHost.Shared.Dispose()` | The app shell calls this once on close: cancels calls, kills every llmfit the host started. |
+
+```csharp
+// App startup (shell), once:
+EngineHost.Shared.UseDefaults(() => new EngineDefaults
+{
+    LlamaCppPath = userLlamaFolder,                               // null: llmfit finds llama.cpp itself
+    Environment = new Dictionary<string, string?> { ["OLLAMA_HOST"] = userOllamaHost },
+});
+
+// Any page:
+var fit = await EngineHost.Shared.Client.FitAsync(new FitOptions { Limit = 50 }, ct: ct);
+
+// Plan's what-if: per call only. Other pages' calls never see these flags.
+var plan = await EngineHost.Shared.Client.PlanAsync(opts, new GlobalOptions { Ram = "64G", Profile = "rtx-4090" }, ct);
+
+// Long commands:
+if (EngineHost.Shared.Long.TryStart(LlmFitCommands.Update(), e => dispatcher.TryEnqueue(() => Show(e)), out var cmd, out var why)) ...
+```
+
+What the user's settings add to every call (`EngineDefaults`, applied by both runners just before llmfit starts):
+
+- `LlamaCppPath`: passed as `--llama-cpp-path=<folder>` (built by `LlamaCppLocation`, the one place that decides
+  how llama.cpp is found) when the call set none. A call's own `GlobalOptions.LlamaCppPath` wins for that call.
+- `Environment`: set in the llmfit child's environment. A null value removes an inherited variable. A call can
+  add or replace entries for itself only with `invocation with { Environment = ... }`. Only the names in
+  `EngineDefaults.Variables` are ever passed: exactly the "app" env rows of `docs\feature-inventory.md` (a test
+  checks this). Tokens for result sharing (`GITHUB_TOKEN`, `GH_TOKEN`, `LLMFIT_GH_CLIENT_ID`) are never set.
+  Environment values never appear in `LlmFitInvocation.ToString()` or the argument list.
+- The provider is read again on every call, so a setting changed in Settings reaches the next call. A provider
+  that returns null or throws gives `EngineDefaults.None`; a settings problem never stops a call.
+- Per-call `GlobalOptions` (`--memory`, `--ram`, `--profile`, `--max-context` and the rest) are never stored:
+  they belong to the one invocation they were passed with.
+
+Tests and tools build their own `new EngineHost(exePath, defaults)`; the app uses `Shared` only.
+
 ## Projects
 
 | Project | What it holds |
@@ -29,11 +79,11 @@ if (!status.IsReady) ShowEngineProblem(status.Message);
 ## Quick commands
 
 `LlmFitRunner` runs one command and parses stdout while llmfit writes it. `LlmFitClient` wraps it with one typed
-method per command. Pages use the client.
+method per command. Pages use `EngineHost.Shared.Client`; the lines below show the parts underneath.
 
 ```csharp
 using var runner = new LlmFitRunner();            // engine from EngineLocator, read on every call
-var client = new LlmFitClient(runner);
+var client = new LlmFitClient(runner);            // pages: EngineHost.Shared.Client instead
 var globals = new GlobalOptions { Memory = "24G" }; // llmfit's global flags, or GlobalOptions.None
 var r = await client.FitAsync(new FitOptions { Limit = 50, Perfect = true }, globals, ct);
 if (r.IsOk) Show(r.Value!.Models); else ShowError(r.Message);

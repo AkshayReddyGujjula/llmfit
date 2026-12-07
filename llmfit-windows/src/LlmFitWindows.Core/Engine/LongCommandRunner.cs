@@ -211,6 +211,7 @@ public sealed class LongCommand
 public sealed class LongCommandRunner : IDisposable
 {
     private readonly Func<string> _exePath;
+    private readonly Func<EngineDefaults>? _defaults;
     private readonly Lock _gate = new();
     private LongCommand? _current;
     private bool _disposed;
@@ -218,7 +219,13 @@ public sealed class LongCommandRunner : IDisposable
     public LongCommandRunner(string? exePath = null)
         : this(exePath is null ? () => EngineLocator.Resolve() : () => exePath) { }
 
-    public LongCommandRunner(Func<string> exePath) => _exePath = exePath;
+    /// <summary>A runner that asks <paramref name="exePath"/> for the engine path, and <paramref name="defaults"/>
+    /// (when given) for the user's settings, on every start (see <see cref="EngineDefaults.ApplyTo"/>).</summary>
+    public LongCommandRunner(Func<string> exePath, Func<EngineDefaults>? defaults = null)
+    {
+        _exePath = exePath;
+        _defaults = defaults;
+    }
 
     /// <summary>The command running now, or the last one (check its <see cref="LongCommand.State"/>).</summary>
     public LongCommand? Current
@@ -247,6 +254,7 @@ public sealed class LongCommandRunner : IDisposable
             reason = $"{invocation.Kind} is not a long command.";
             return false;
         }
+        invocation = EngineDefaults.Read(_defaults).ApplyTo(invocation);
         var args = invocation.ToArgumentList();
         reason = LlmFitInvocation.Check(args);
         if (reason is not null) return false;
@@ -271,7 +279,7 @@ public sealed class LongCommandRunner : IDisposable
             }
             var created = new LongCommand(invocation, args);
             if (onEvent is not null) created.Event += onEvent;
-            var proc = EngineProcess.TryStart(exe, args, out var failure);
+            var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
             if (proc is null)
             {
                 reason = failure ?? "llmfit did not start.";

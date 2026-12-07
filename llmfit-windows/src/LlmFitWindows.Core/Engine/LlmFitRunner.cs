@@ -49,6 +49,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
     private const int HeadBytes = 64 * 1024;
 
     private readonly Func<string> _exePath;
+    private readonly Func<EngineDefaults>? _defaults;
     private readonly TimeSpan _timeout;
     private readonly ConcurrentDictionary<LlmFitCommandKind, SemaphoreSlim> _perKind = new();
     private readonly SemaphoreSlim _overall = new(MaxParallel, MaxParallel);
@@ -60,10 +61,13 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
     public LlmFitRunner(string? exePath = null, TimeSpan? defaultTimeout = null)
         : this(exePath is null ? () => EngineLocator.Resolve() : () => exePath, defaultTimeout) { }
 
-    /// <summary>A runner that asks <paramref name="exePath"/> for the engine path on every call.</summary>
-    public LlmFitRunner(Func<string> exePath, TimeSpan? defaultTimeout = null)
+    /// <summary>A runner that asks <paramref name="exePath"/> for the engine path on every call, and
+    /// <paramref name="defaults"/> (when given) for the user's settings applied to every call
+    /// (see <see cref="EngineDefaults.ApplyTo"/>).</summary>
+    public LlmFitRunner(Func<string> exePath, TimeSpan? defaultTimeout = null, Func<EngineDefaults>? defaults = null)
     {
         _exePath = exePath;
+        _defaults = defaults;
         _timeout = defaultTimeout ?? DefaultTimeout;
     }
 
@@ -76,6 +80,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
+        invocation = EngineDefaults.Read(_defaults).ApplyTo(invocation);
         var args = invocation.ToArgumentList();
         var refused = LlmFitInvocation.Check(args);
         if (refused is not null) return Done<T>(LlmFitStatus.StartFailed, args, sw, refused);
@@ -115,7 +120,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         if (!File.Exists(exe)) return Done<T>(LlmFitStatus.EngineMissing, args, sw, LlmFitMessages.Missing(exe));
 
         ct.ThrowIfCancellationRequested();
-        var proc = EngineProcess.TryStart(exe, args, out var failure);
+        var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
         if (proc is null) return Done<T>(LlmFitStatus.StartFailed, args, sw, failure ?? "llmfit did not start.");
         _running[proc] = 0;
         try

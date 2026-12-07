@@ -24,7 +24,13 @@ internal sealed class EngineProcess : IDisposable
     }
 
     /// <summary>Starts the engine. Returns null and a plain reason if Windows refused to start it.</summary>
-    public static EngineProcess? TryStart(string exePath, IReadOnlyList<string> args, out string? failure)
+    public static EngineProcess? TryStart(string exePath, IReadOnlyList<string> args, out string? failure) =>
+        TryStart(exePath, args, null, out failure);
+
+    /// <summary>As above, with <paramref name="environment"/> set in the child's environment (a null value removes
+    /// the variable). Everything else is inherited from the app.</summary>
+    public static EngineProcess? TryStart(string exePath, IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string?>? environment, out string? failure)
     {
         var psi = new ProcessStartInfo(exePath)
         {
@@ -38,6 +44,14 @@ internal sealed class EngineProcess : IDisposable
             WorkingDirectory = Path.GetTempPath(),
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        if (environment is not null)
+        {
+            foreach (var (name, value) in environment)
+            {
+                if (value is null) psi.Environment.Remove(name);
+                else psi.Environment[name] = value;
+            }
+        }
 
         var p = new Process { StartInfo = psi };
         try

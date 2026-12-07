@@ -49,12 +49,12 @@ public sealed class ParserToleranceTests
     }
 
     [Fact]
-    public void NumberSplitAcrossReadBuffers_IsStillExact()
+    public async Task NumberSplitAcrossReadBuffers_IsStillExact()
     {
         // A one-byte-at-a-time stream forces number tokens across buffer edges (HasValueSequence).
         var json = """{"models": [{"score": 17.98202751159668, "estimated_tps": 123456.789}]}""";
         using var s = new TrickleStream(Encoding.UTF8.GetBytes(json));
-        var d = LlmFitParsers.Fit(s, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        var d = await LlmFitParsers.Fit(s, CancellationToken.None);
         Assert.Equal("17.98202751159668", d.Models![0].Score!.Value.Text);
         Assert.Equal("123456.789", d.Models[0].EstimatedTps!.Value.Text);
     }

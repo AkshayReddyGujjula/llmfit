@@ -9,6 +9,7 @@ using System.Text.Json;
 // 1. Scenario file: the environment variable FAKE_LLMFIT_SCENARIO names a JSON file:
 //    {
 //      "log": "<file>",            // receives "ARGS a|b|c", "PID n" and "CHILD n" lines
+//      "log_env": ["NAME"],         // also logs "ENV NAME=value" or "ENV NAME unset" for each name
 //      "spawn_child": true,         // start a sleeping child (inherits nothing) and log its PID
 //      "steps": [                   // played in order
 //        { "out": "text" },         // write to stdout (UTF-8, flushed)
@@ -54,6 +55,15 @@ if (!string.IsNullOrEmpty(scenarioPath))
     string? log = root.TryGetProperty("log", out var l) ? l.GetString() : null;
     if (log is not null)
         File.AppendAllText(log, $"ARGS {string.Join("|", args)}{Environment.NewLine}PID {Environment.ProcessId}{Environment.NewLine}");
+    if (log is not null && root.TryGetProperty("log_env", out var names))
+    {
+        foreach (var n in names.EnumerateArray())
+        {
+            var name = n.GetString()!;
+            var value = Environment.GetEnvironmentVariable(name);
+            File.AppendAllText(log, (value is null ? $"ENV {name} unset" : $"ENV {name}={value}") + Environment.NewLine);
+        }
+    }
     if (root.TryGetProperty("spawn_child", out var sc) && sc.ValueKind == JsonValueKind.True)
     {
         var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--child-sleep")

@@ -1,0 +1,85 @@
+namespace LlmFitWindows.Core.Engine;
+
+/// <summary>
+/// What the user's settings add to EVERY llmfit call: the llama.cpp folder (passed as <c>--llama-cpp-path</c> by
+/// <see cref="LlamaCppLocation"/>) and the environment variables llmfit reads that Settings shows. The app gives
+/// these to <see cref="EngineHost"/> once at startup as a provider, read again on every call, so a changed setting
+/// reaches the next call. Per-call values win: an invocation's own <see cref="GlobalOptions.LlamaCppPath"/> or
+/// <see cref="LlmFitInvocation.Environment"/> entry replaces the default for that call only.
+/// </summary>
+public sealed record EngineDefaults
+{
+    public static readonly EngineDefaults None = new();
+
+    /// <summary>The llama.cpp folder from Settings, or null (then llmfit finds llama.cpp itself).</summary>
+    public string? LlamaCppPath { get; init; }
+
+    /// <summary>Environment variables for every llmfit process. A null value removes the variable from the child's
+    /// environment; a name not in <see cref="Variables"/> is never passed.</summary>
+    public IReadOnlyDictionary<string, string?> Environment { get; init; } = LlmFitInvocation.NoEnvironment;
+
+    /// <summary>The variables the app may set for llmfit: the "app" env rows of docs\feature-inventory.md. Others
+    /// (tokens for result sharing, dashboard, cluster) are left out and never set by the app.</summary>
+    public static readonly IReadOnlySet<string> Variables = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "OLLAMA_HOST",
+        "OLLAMA_CONTEXT_LENGTH",
+        "HF_TOKEN",
+        "HUGGING_FACE_HUB_TOKEN",
+        "LLAMA_CPP_PATH",
+        "LLAMA_SERVER_HOST",
+        "LLAMA_SERVER_PORT",
+        "LLMFIT_MODELS_DIR",
+        "LLMFIT_CUSTOM_MODELS",
+        "LLMFIT_HARDWARE_PROFILES",
+        "LLMFIT_BENCH_STORE",
+        "LLMFIT_DDR_BANDWIDTH",
+        "DOCKER_MODEL_RUNNER_HOST",
+        "LMSTUDIO_HOST",
+        "LMSTUDIO_API_KEY",
+        "VLLM_HOST",
+        "VLLM_PORT",
+        "MLX_LM_HOST",
+        "RAMALAMA_HOST",
+        "FERRUM_HOST",
+    };
+
+    /// <summary>True when the app may set <paramref name="name"/> for llmfit.</summary>
+    public static bool IsAllowedVariable(string? name) => !string.IsNullOrWhiteSpace(name) && Variables.Contains(name.Trim());
+
+    /// <summary>The invocation as it is run: the default llama.cpp folder when the call set none, and the default
+    /// environment with the call's own entries on top. Names not in <see cref="Variables"/> are dropped.</summary>
+    public LlmFitInvocation ApplyTo(LlmFitInvocation invocation)
+    {
+        var globals = invocation.Globals;
+        if (string.IsNullOrWhiteSpace(globals.LlamaCppPath) && !string.IsNullOrWhiteSpace(LlamaCppPath))
+            globals = globals with { LlamaCppPath = LlamaCppPath };
+
+        var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in Environment)
+            if (IsAllowedVariable(k)) env[k.Trim()] = v;
+        foreach (var (k, v) in invocation.Environment)
+            if (IsAllowedVariable(k)) env[k.Trim()] = v;
+
+        return invocation with
+        {
+            Globals = globals,
+            Environment = env.Count == 0 ? LlmFitInvocation.NoEnvironment : env,
+        };
+    }
+
+    /// <summary>Reads <paramref name="provider"/>; a missing provider, a null result or a provider that throws gives
+    /// <see cref="None"/>, so a settings problem never stops a call.</summary>
+    internal static EngineDefaults Read(Func<EngineDefaults>? provider)
+    {
+        if (provider is null) return None;
+        try
+        {
+            return provider() ?? None;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return None;
+        }
+    }
+}
