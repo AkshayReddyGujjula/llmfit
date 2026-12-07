@@ -27,7 +27,6 @@ public sealed class ModelDetailParityTests
 
         // 2. llmfit info as text: labels and lines llmfit prints alongside its JSON.
         var text = await RunRawAsync(exe, ["--no-dashboard", "info", TestModel]);
-        var rawScores = rawModel.GetProperty("score_components");
 
         // 3. The app's own loader against the same engine.
         using var runner = new LlmFitRunner(exe);
@@ -47,18 +46,32 @@ public sealed class ModelDetailParityTests
         Assert.Equal(RawString(rawModel, "runtime_label") ?? RawString(rawModel, "runtime"), m.RuntimeLabel);
         Assert.StartsWith(m.RuntimeLabel, Require(text, "Runtime"));
 
-        // Every number the page shows preserves llmfit info --json's exact token without re-rounding.
-        Assert.Equal(RawNumber(rawModel, "score"), m.ScoreText);
-        Assert.Equal(RawNumber(rawScores, "quality"), m.QualityScoreText);
-        Assert.Equal(RawNumber(rawScores, "speed"), m.SpeedScoreText);
-        Assert.Equal(RawNumber(rawScores, "fit"), m.FitScoreText);
-        Assert.Equal(RawNumber(rawScores, "context"), m.ContextScoreText);
-        Assert.Equal(RawNumber(rawModel, "memory_required_gb"), m.MemoryRequiredGbText);
-        Assert.Equal(RawNumber(rawModel, "memory_available_gb"), m.MemoryAvailableGbText);
+        // Every number the page shows is the one llmfit prints in its text report (display.rs), read here with
+        // the test's own patterns, not the app's parser. The JSON rounds first, so it can differ by a digit.
+        var stripped = StripAnsi(text);
+        var overall = Regex.Match(stripped, @"Overall Score:\s*([\d.]+) / 100");
+        Assert.True(overall.Success, "llmfit's overall score line is missing from its text output.");
+        var parts = Regex.Match(stripped, @"Quality:\s*(\d+)\s+Speed:\s*(\d+)\s+Fit:\s*(\d+)\s+Context:\s*(\d+)");
+        Assert.True(parts.Success, "llmfit's score breakdown line is missing from its text output.");
+        var memory = Regex.Match(stripped, @"Memory Utilization:\s*([\d.]+)%\s*\(([\d.]+) / ([\d.]+) GB\)");
+        Assert.True(memory.Success, "llmfit's memory utilization line is missing from its text output.");
+        var disk = Regex.Match(stripped, @"Disk \(est\):\s*([\d.]+) GB");
+        Assert.True(disk.Success, "llmfit's disk line is missing from its text output.");
+        var baseline = Regex.Match(stripped, @"Baseline Est\. Speed:\s*([\d.]+) tok/s");
+        Assert.True(baseline.Success, "llmfit's baseline speed line is missing from its text output.");
+
+        Assert.Equal(overall.Groups[1].Value, m.ScoreText);
+        Assert.Equal(parts.Groups[1].Value, m.QualityScoreText);
+        Assert.Equal(parts.Groups[2].Value, m.SpeedScoreText);
+        Assert.Equal(parts.Groups[3].Value, m.FitScoreText);
+        Assert.Equal(parts.Groups[4].Value, m.ContextScoreText);
+        Assert.Equal(memory.Groups[1].Value, m.UtilizationPctText);
+        Assert.Equal(memory.Groups[2].Value, m.MemoryRequiredGbText);
+        Assert.Equal(memory.Groups[3].Value, m.MemoryAvailableGbText);
+        Assert.Equal(disk.Groups[1].Value, m.DiskSizeGbText);
+        Assert.Equal(baseline.Groups[1].Value, m.EstimatedTpsText);
+        // llmfit prints no total in text: the JSON token as written.
         Assert.Equal(RawNumber(rawModel, "total_memory_gb"), m.TotalMemoryGbText);
-        Assert.Equal(RawNumber(rawModel, "utilization_pct"), m.UtilizationPctText);
-        Assert.Equal(RawNumber(rawModel, "disk_size_gb"), m.DiskSizeGbText);
-        Assert.Equal(RawNumber(rawModel, "estimated_tps"), m.EstimatedTpsText);
         Assert.Equal(RawString(rawModel, "best_quant") ?? "-", m.BestQuantText);
         Assert.Equal(Require(text, "Best Quant"), m.BestQuantText);
         Assert.Equal(RawString(rawModel, "quantization") ?? "-", m.QuantizationText);
@@ -104,10 +117,12 @@ public sealed class ModelDetailParityTests
         Assert.True(m.IsMoe);
         Assert.Equal(expectedLines, m.MoeTextLines);
 
-        Assert.Equal(RawNumber(rawModel, "memory_required_gb"), m.MemoryRequiredGbText);
-        Assert.Equal(RawNumber(rawModel, "memory_available_gb"), m.MemoryAvailableGbText);
+        var memory = Regex.Match(StripAnsi(text), @"Memory Utilization:\s*([\d.]+)%\s*\(([\d.]+) / ([\d.]+) GB\)");
+        Assert.True(memory.Success);
+        Assert.Equal(memory.Groups[1].Value, m.UtilizationPctText);
+        Assert.Equal(memory.Groups[2].Value, m.MemoryRequiredGbText);
+        Assert.Equal(memory.Groups[3].Value, m.MemoryAvailableGbText);
         Assert.Equal(RawNumber(rawModel, "total_memory_gb"), m.TotalMemoryGbText);
-        Assert.Equal(RawNumber(rawModel, "utilization_pct"), m.UtilizationPctText);
 
         // Verify the actual labels rendered by the MoE card: never Active VRAM or Full model for JSON fields.
         Assert.Equal(

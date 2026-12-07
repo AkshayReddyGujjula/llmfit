@@ -57,6 +57,11 @@ public sealed record LlmFitInvocation
     /// <summary>Overrides the runner's default timeout for this call.</summary>
     public TimeSpan? Timeout { get; init; }
 
+    /// <summary>Leaves <c>--json</c> out, for the one call that needs llmfit's text output (Model detail's
+    /// <c>info</c> text, which carries the numbers as llmfit prints them and the MoE block). The parser then reads
+    /// plain text. Everything else about the call (slots, engine check, timeout, shutdown) is unchanged.</summary>
+    internal bool OmitJson { get; init; }
+
     /// <summary>True for download, run, bench and update: they go through <see cref="LongCommandRunner"/>.</summary>
     public bool IsLong => Kind is LlmFitCommandKind.Download or LlmFitCommandKind.Run
         or LlmFitCommandKind.Bench or LlmFitCommandKind.Update;
@@ -68,7 +73,7 @@ public sealed record LlmFitInvocation
         a.AddRange(Globals.ToArgs());
         a.AddRange(Command);
         a.AddRange(Flags);
-        a.Add("--json");
+        if (!OmitJson) a.Add("--json");
         if (Positionals.Count > 0)
         {
             a.Add("--");

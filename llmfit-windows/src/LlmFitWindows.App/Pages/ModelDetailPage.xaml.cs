@@ -117,7 +117,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         try
         {
             var loaded = await ModelDetailLoader.LoadAsync(
-                client, modelName, defaults: EngineHost.Shared.Defaults, ct: cts.Token);
+                client, modelName, ct: cts.Token);
             if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
             ApplyState(loaded);
         }

@@ -324,12 +324,14 @@ public sealed class ModelDetailViewStateTests
 
         var m = state.Model!;
         Assert.True(m.IsMoe);
-        Assert.Equal("15.51", m.MemoryRequiredGbText);
+        // llmfit prints "Memory Utilization: 86.2% (15.5 / 18.0 GB)"; it prints no total, so that is the JSON token.
+        Assert.Equal("15.5", m.MemoryRequiredGbText);
         Assert.Equal("15.51", m.TotalMemoryGbText);
         Assert.Equal("-", m.MoeOffloadedGbText);
+        Assert.Equal("78", m.QualityScoreText);
         Assert.Equal(
             [
-                ("Memory required", "15.51 GB"),
+                ("Memory required", "15.5 GB"),
                 ("Required plus offloaded", "15.51 GB"),
                 ("Offloaded in RAM", "-"),
             ],
@@ -468,14 +470,133 @@ public sealed class ModelDetailViewStateTests
         // Pre-cancelled page token never launches the child process.
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var cancelledResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null, EngineDefaults.None, cancelled.Token);
+        var cancelledResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null, cancelled.Token);
         Assert.Null(cancelledResult);
         Assert.Empty(fake.LogLines());
 
         // Runner shutdown (Dispose) prevents launching the child process.
         runner.Dispose();
-        var closedResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null, EngineDefaults.None);
+        var closedResult = await ModelDetailText.InfoAsync(client, "cloudyu/Mixtral_7Bx4_MOE_DPO", null);
         Assert.Null(closedResult);
         Assert.Empty(fake.LogLines());
+    }
+
+    // llmfit's own text report for Qwen/Qwen2.5-7B-Instruct on this laptop (llmfit 1.1.22, display.rs
+    // display_model_detail), the same run as the info.json fixture.
+    private const string QwenInfoText =
+        "\n=== Qwen/Qwen2.5-7B-Instruct ===\n\nProvider: Alibaba\nBest Quant: Q8_0\n\n"
+        + "Score Breakdown:\n  Overall Score: 67.7 / 100\n  Quality: 82  Speed: 29  Fit: 100  Context: 100\n"
+        + "  Baseline Est. Speed: 11.6 tok/s\n\nResource Requirements:\n  Disk (est): 8.0 GB (at Q8_0)\n\n"
+        + "Fit Analysis:\n  Status: Perfect\n  Run Mode: GPU\n  Memory Utilization: 49.7% (8.9 / 18.0 GB)\n";
+
+    [Fact]
+    public async Task Page_numbers_are_the_ones_llmfit_prints_in_its_text_report()
+    {
+        var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit,
+            Path.Combine(TestPaths.RealFixtures, "info.json"));
+        var m = ModelDetailViewStateBuilder.BuildModel(doc.Models![0], QwenInfoText);
+
+        Assert.Equal("67.7", m.ScoreText);
+        Assert.Equal("82", m.QualityScoreText);
+        Assert.Equal("29", m.SpeedScoreText);
+        Assert.Equal("100", m.FitScoreText);
+        Assert.Equal("100", m.ContextScoreText);
+        Assert.Equal("11.6", m.EstimatedTpsText);
+        Assert.Equal("8.0", m.DiskSizeGbText);
+        Assert.Equal("49.7", m.UtilizationPctText);
+        Assert.Equal("8.9", m.MemoryRequiredGbText);
+        Assert.Equal("18.0", m.MemoryAvailableGbText);
+        // Not in llmfit's text report: the JSON token as written.
+        Assert.Equal("8.93", m.TotalMemoryGbText);
+    }
+
+    [Fact]
+    public void A_json_value_on_a_rounding_midpoint_shows_llmfits_printed_digit()
+    {
+        // Raw quality 81.49: JSON round1 writes 81.5 (formatting that again gives 82), llmfit prints {:.0} = 81.
+        // Raw memory 8.949: JSON round2 writes 8.95 (formatting that again gives 9.0), llmfit prints {:.1} = 8.9.
+        var model = new FitModel
+        {
+            Name = "example/midpoint",
+            Score = new LlmNumber("67.5"),
+            ScoreComponents = new ScoreComponents
+            {
+                Quality = new LlmNumber("81.5"),
+                Speed = new LlmNumber("28.5"),
+                Fit = new LlmNumber("99.5"),
+                Context = new LlmNumber("50.5"),
+            },
+            MemoryRequiredGb = new LlmNumber("8.95"),
+            MemoryAvailableGb = new LlmNumber("17.95"),
+            DiskSizeGb = new LlmNumber("4.65"),
+            UtilizationPct = new LlmNumber("49.95"),
+            EstimatedTps = new LlmNumber("11.5"),
+        };
+        var text = "=== example/midpoint ===\n  Overall Score: 67.5 / 100\n"
+            + "  Quality: 81  Speed: 28  Fit: 99  Context: 50\n  Baseline Est. Speed: 11.5 tok/s\n"
+            + "  Disk (est): 4.6 GB (at Q4_K_M)\n  Memory Utilization: 49.9% (8.9 / 17.9 GB)\n";
+
+        var m = ModelDetailViewStateBuilder.BuildModel(model, text);
+        Assert.Equal("81", m.QualityScoreText);
+        Assert.Equal("28", m.SpeedScoreText);
+        Assert.Equal("99", m.FitScoreText);
+        Assert.Equal("50", m.ContextScoreText);
+        Assert.Equal("8.9", m.MemoryRequiredGbText);
+        Assert.Equal("17.9", m.MemoryAvailableGbText);
+        Assert.Equal("4.6", m.DiskSizeGbText);
+        Assert.Equal("49.9", m.UtilizationPctText);
+
+        // Without llmfit's text the JSON token is shown as written, never formatted into 82 or 9.0.
+        var jsonOnly = ModelDetailViewStateBuilder.BuildModel(model);
+        Assert.Equal("81.5", jsonOnly.QualityScoreText);
+        Assert.Equal("8.95", jsonOnly.MemoryRequiredGbText);
+
+        // A text report for another model is never used.
+        var other = ModelDetailViewStateBuilder.BuildModel(model, text.Replace("example/midpoint", "example/other"));
+        Assert.Equal("81.5", other.QualityScoreText);
+    }
+
+    [Fact]
+    public async Task Text_info_goes_through_the_shared_runner_without_json()
+    {
+        var runner = new RecordingRunner("=== org/model ===\n");
+        var client = new LlmFitClient(runner);
+
+        var text = await ModelDetailText.InfoAsync(client, "  org/model  ", null);
+
+        Assert.Equal("=== org/model ===\n", text);
+        var call = Assert.Single(runner.Calls);
+        // The runner's Info slot, overall limit, engine check, engine path and shutdown token apply to this call.
+        Assert.Equal(LlmFitCommandKind.Info, call.Kind);
+        var args = call.ToArgumentList();
+        Assert.DoesNotContain("--json", args);
+        Assert.Equal(["--no-dashboard", "info", "--", "org/model"], args);
+
+        // The loader reads llmfit's text report after its JSON one, both through the runner.
+        var loaderRunner = new RecordingRunner(QwenInfoText, await File.ReadAllTextAsync(
+            Path.Combine(TestPaths.RealFixtures, "info.json")));
+        var state = await ModelDetailLoader.LoadAsync(new LlmFitClient(loaderRunner), "Qwen/Qwen2.5-7B-Instruct");
+        Assert.Equal(2, loaderRunner.Calls.Count);
+        Assert.Contains("--json", loaderRunner.Calls[0].ToArgumentList());
+        Assert.DoesNotContain("--json", loaderRunner.Calls[1].ToArgumentList());
+        Assert.Equal("82", state.Model!.QualityScoreText);
+    }
+
+    /// <summary>Answers every call from fixed text: the JSON document for --json calls, else the text report.</summary>
+    private sealed class RecordingRunner(string text, string? json = null) : ILlmFitRunner
+    {
+        public List<LlmFitInvocation> Calls { get; } = [];
+        public string ExePath => "llmfit.exe";
+
+        public async Task<LlmFitResult<T>> RunAsync<T>(LlmFitInvocation invocation, OutputParser<T> parse,
+            CancellationToken ct = default)
+        {
+            Calls.Add(invocation);
+            var args = invocation.ToArgumentList();
+            var body = args.Contains("--json") ? json ?? "{}" : text;
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body));
+            var value = await parse(stream, ct);
+            return new LlmFitResult<T> { Status = LlmFitStatus.Ok, Value = value, Arguments = args };
+        }
     }
 }

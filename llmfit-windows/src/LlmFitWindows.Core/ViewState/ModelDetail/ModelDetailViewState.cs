@@ -189,7 +189,7 @@ public static class ModelDetailViewStateBuilder
     };
 
     public static ModelDetailViewState FromResult(string? requestedModel, LlmFitResult<FitDocument> result,
-        string? moeText = null)
+        string? infoText = null)
     {
         var req = requestedModel?.Trim() ?? "";
         if (string.IsNullOrEmpty(req)) return NoModelSelected();
@@ -207,7 +207,7 @@ public static class ModelDetailViewStateBuilder
                         ErrorBody = $"llmfit returned no model matching \"{req}\".",
                     };
                 }
-                return FromDocument(req, result.Value, moeText);
+                return FromDocument(req, result.Value, infoText);
 
             case LlmFitStatus.EngineMissing:
                 return new ModelDetailViewState
@@ -298,7 +298,7 @@ public static class ModelDetailViewStateBuilder
         }
     }
 
-    public static ModelDetailViewState FromDocument(string requestedModel, FitDocument document, string? moeText = null)
+    public static ModelDetailViewState FromDocument(string requestedModel, FitDocument document, string? infoText = null)
     {
         if (document.Models is not { Count: > 0 })
         {
@@ -315,7 +315,7 @@ public static class ModelDetailViewStateBuilder
         {
             Kind = ModelDetailStateKind.Ready,
             RequestedModel = requestedModel,
-            Model = BuildModel(document.Models[0], moeText),
+            Model = BuildModel(document.Models[0], infoText),
             SystemSummary = FormatSystemSummary(document.System),
         };
     }
@@ -425,8 +425,12 @@ public static class ModelDetailViewStateBuilder
         return NoModelSelected();
     }
 
-    public static ModelDetailData BuildModel(FitModel m, string? moeText = null)
+    /// <param name="infoText">llmfit's text <c>info</c> report for this model, when it was read: the numbers as
+    /// llmfit prints them (<see cref="InfoPrintedNumbers"/>) and the MoE block. Without it the page shows the JSON
+    /// values exactly as llmfit wrote them, never formatted again.</param>
+    public static ModelDetailData BuildModel(FitModel m, string? infoText = null)
     {
+        var printed = InfoPrintedNumbers.Parse(infoText, m.Name);
         var fitLevel = m.Fit;
         var fitLabel = !string.IsNullOrWhiteSpace(m.FitLabel)
             ? m.FitLabel
@@ -456,7 +460,7 @@ public static class ModelDetailViewStateBuilder
 
         var estimatedTpsText = layoutRefusal is not null
             ? "- (layout refused)"
-            : LlmNumber.Show(m.EstimatedTps);
+            : printed?.EstimatedTps ?? LlmNumber.Show(m.EstimatedTps);
 
         var supportsTpText = m.SupportsTp is { Count: > 0 }
             ? string.Join(", ", m.SupportsTp.Select(n => n.Text))
@@ -498,26 +502,28 @@ public static class ModelDetailViewStateBuilder
             Runtime = runtime,
             RuntimeLabel = runtimeLabel,
 
-            // Keep llmfit's exact JSON precision without re-rounding, so a rounded JSON value is never double-rounded.
-            ScoreText = LlmNumber.Show(m.Score),
+            // llmfit's printed number, else the JSON token unchanged: the JSON is already rounded, so formatting it
+            // again could print a digit llmfit never printed.
+            ScoreText = printed?.Score ?? LlmNumber.Show(m.Score),
             ScoreValue = m.Score?.Value,
-            QualityScoreText = LlmNumber.Show(m.ScoreComponents?.Quality),
+            QualityScoreText = printed?.Quality ?? LlmNumber.Show(m.ScoreComponents?.Quality),
             QualityScoreValue = m.ScoreComponents?.Quality?.Value,
-            SpeedScoreText = LlmNumber.Show(m.ScoreComponents?.Speed),
+            SpeedScoreText = printed?.Speed ?? LlmNumber.Show(m.ScoreComponents?.Speed),
             SpeedScoreValue = m.ScoreComponents?.Speed?.Value,
-            FitScoreText = LlmNumber.Show(m.ScoreComponents?.Fit),
+            FitScoreText = printed?.Fit ?? LlmNumber.Show(m.ScoreComponents?.Fit),
             FitScoreValue = m.ScoreComponents?.Fit?.Value,
-            ContextScoreText = LlmNumber.Show(m.ScoreComponents?.Context),
+            ContextScoreText = printed?.Context ?? LlmNumber.Show(m.ScoreComponents?.Context),
             ContextScoreValue = m.ScoreComponents?.Context?.Value,
 
-            MemoryRequiredGbText = LlmNumber.Show(m.MemoryRequiredGb),
+            MemoryRequiredGbText = printed?.MemoryRequiredGb ?? LlmNumber.Show(m.MemoryRequiredGb),
             MemoryRequiredGbValue = m.MemoryRequiredGb?.Value,
-            MemoryAvailableGbText = LlmNumber.Show(m.MemoryAvailableGb),
+            MemoryAvailableGbText = printed?.MemoryAvailableGb ?? LlmNumber.Show(m.MemoryAvailableGb),
             MemoryAvailableGbValue = m.MemoryAvailableGb?.Value,
+            // llmfit prints no total in its text report: the JSON token as written.
             TotalMemoryGbText = LlmNumber.Show(m.TotalMemoryGb),
-            UtilizationPctText = LlmNumber.Show(m.UtilizationPct),
+            UtilizationPctText = printed?.UtilizationPct ?? LlmNumber.Show(m.UtilizationPct),
             UtilizationPctValue = m.UtilizationPct?.Value,
-            DiskSizeGbText = LlmNumber.Show(m.DiskSizeGb),
+            DiskSizeGbText = printed?.DiskSizeGb ?? LlmNumber.Show(m.DiskSizeGb),
             BestQuantText = bestQuant ?? Missing,
             QuantizationText = TextOrMissing(m.Quantization),
 
@@ -529,15 +535,15 @@ public static class ModelDetailViewStateBuilder
             EstimatedTpsValue = layoutRefusal is not null ? null : m.EstimatedTps?.Value,
             EstimateConfidenceLabel = TextOrMissing(m.EstimateConfidenceLabel ?? m.EstimateConfidence),
             EstimateBasis = BuildEstimateBasis(m.EstimateBasis),
-            PrefillTpsText = LlmNumber.Show(m.PrefillTps),
-            TtftMsText = LlmNumber.Show(m.TtftMs),
+            PrefillTpsText = printed?.PrefillTps ?? LlmNumber.Show(m.PrefillTps),
+            TtftMsText = printed?.TtftMs ?? LlmNumber.Show(m.TtftMs),
             VerifyCommand = TextOrNull(m.VerifyCommand),
             MeasuredTps = measured,
             LayoutRefusal = layoutRefusal,
 
             IsMoe = m.IsMoe == true,
-            MoeOffloadedGbText = LlmNumber.Show(m.MoeOffloadedGb),
-            MoeTextLines = MoeArchitectureText.ParseLines(moeText),
+            MoeOffloadedGbText = printed?.MoeOffloadedGb ?? LlmNumber.Show(m.MoeOffloadedGb),
+            MoeTextLines = MoeArchitectureText.ParseLines(infoText),
             SupportsTpText = supportsTpText,
             TpSizeText = LlmNumber.Show(m.TpSize),
             PpSizeText = LlmNumber.Show(m.PpSize),
@@ -569,11 +575,13 @@ public static class ModelDetailViewStateBuilder
         {
             MethodCode = method ?? Missing,
             MethodDescription = description,
-            GpuBandwidthGbpsText = LlmNumber.Show(b?.GpuBandwidthGbps),
-            DdrBandwidthGbpsText = LlmNumber.Show(b?.DdrBandwidthGbps),
-            EfficiencyText = LlmNumber.Show(b?.Efficiency),
+            // estimate_basis is the raw struct in JSON (not rounded), so one {:.N} gives llmfit's printed text
+            // (display.rs display_estimate_basis: "{:.0} GB/s x {:.2} efficiency", "Calibrated x{:.2}").
+            GpuBandwidthGbpsText = LlmNumberText.Fixed(b?.GpuBandwidthGbps, 0),
+            DdrBandwidthGbpsText = LlmNumberText.Fixed(b?.DdrBandwidthGbps, 0),
+            EfficiencyText = LlmNumberText.Fixed(b?.Efficiency, 2),
             AssumedContextText = LlmNumber.Show(b?.AssumedContext),
-            LocalCalibrationText = LlmNumber.Show(b?.LocalCalibration),
+            LocalCalibrationText = LlmNumberText.Fixed(b?.LocalCalibration, 2),
         };
     }
 
@@ -582,7 +590,8 @@ public static class ModelDetailViewStateBuilder
         if (m is null) return null;
         return new MeasuredTpsView
         {
-            TokSText = LlmNumber.Show(m.TokS),
+            // measured_tps is the raw struct in JSON: one {:.1} as display.rs prints it.
+            TokSText = LlmNumberText.Fixed(m.TokS, 1),
             SampleCountText = LlmNumber.Show(m.SampleCount),
             HardwareLabel = TextOrMissing(m.HardwareLabel),
             Source = TextOrMissing(m.Source),
