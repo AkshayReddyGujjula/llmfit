@@ -123,7 +123,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | gflag-cpu-cores | --cpu-cores | global-flag | app | Plan | via `fit --cpu-cores <n> --json --no-dashboard`. Overrides the detected core count. |
 | gflag-profile | --profile | global-flag | app | Plan | via `fit --profile <name-or-path> --json --no-dashboard`. Uses a whole hardware profile. This conflicts with the individual sizing overrides. |
 | gflag-llama-cpp-path | --llama-cpp-path | global-flag | app | Settings | via `system --llama-cpp-path <path> --json --no-dashboard`. Sets the binary directory for the invocation. |
-| gflag-max-context | --max-context | global-flag | app | Plan | via `fit --max-context <tokens> --json --no-dashboard`. Caps context for memory estimation. |
+| gflag-max-context | --max-context | global-flag | app | Plan | via `fit --max-context <tokens> --json --no-dashboard`. Also applies to `concurrency` and `storage`. |
 | gflag-tui | --tui | global-flag | left-out | - | The app replaces the terminal UI. |
 | gflag-no-dashboard | --no-dashboard | global-flag | left-out | - | Always passed by the runner. There is no dashboard control to expose. |
 | gflag-api-key | root --api-key | global-flag | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
@@ -139,7 +139,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | gflag-cli | root --cli | global-flag | left-out | - | Classic terminal table output. |
 | gflag-csv | --csv | global-flag | left-out | - | CSV export is outside the JSON engine contract. |
 | env-ollama-host | OLLAMA_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the Ollama endpoint for provider detection. |
-| env-ollama-context-length | OLLAMA_CONTEXT_LENGTH | env | app | Plan | via `fit --json --no-dashboard`. Uses the child environment's context cap when `--max-context` is absent. |
+| env-ollama-context-length | OLLAMA_CONTEXT_LENGTH | env | app | Plan | via `fit --json --no-dashboard`. Also applies to `concurrency` and `storage` when `--max-context` is absent. |
 | env-hf-token | HF_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
 | env-hugging-face-hub-token | HUGGING_FACE_HUB_TOKEN | env | left-out | - | No own control: the Updates page passes the token with --token; llmfit still reads these from the Windows environment when set. |
 | env-llama-cpp-path | LLAMA_CPP_PATH | env | app | Settings | via `system --json --no-dashboard`. Uses the child environment's llama.cpp directory. A valid `--llama-cpp-path` takes priority. |
@@ -237,10 +237,10 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-key-shift-tab | Shift-Tab | tui-key | left-out | - | Terminal navigation; moves focus backwards. |
 | tui-key-space | Space | tui-key | app | Models | via `fit --providers <providers> --json --no-dashboard`. Toggles membership in the provider picker. Supported recommend filters use their own flags. |
 | tui-key-picker-select-all | a (filter popup) | tui-key | app | Models | via `recommend --json --no-dashboard`. Clears the corresponding CLI filter. The quantization, run-mode and size bucket popups are terminal-only. |
-| tui-key-simulation-apply | Enter (simulation popup) | tui-key | app | Plan | via `fit --ram <size> --memory <size> --cpu-cores <n> --json --no-dashboard`. Applies input overrides. |
+| tui-key-simulation-apply | Enter (simulation popup) | tui-key | app | Plan | Apply refreshes Models on this hardware via `fit -n <limit> --ram <size> --memory <size> --cpu-cores <n> --json --no-dashboard`. |
 | tui-key-left-right | Left and Right, h and l in select and multi-compare | tui-key | left-out | - | Terminal navigation; moves the cursor in a field or scrolls compare columns. |
 | tui-key-backspace-delete | Backspace and Delete | tui-key | left-out | - | Edits a text field; the app uses standard Windows text boxes. |
-| tui-key-ctrl-r | Ctrl-R | tui-key | app | Plan | via `fit --json --no-dashboard`. Reruns fit without the simulation overrides. |
+| tui-key-ctrl-r | Ctrl-R | tui-key | app | Plan | Reset to this PC refreshes Models on this hardware via `fit -n <limit> --json --no-dashboard`. |
 | tui-key-ctrl-a | Ctrl-A | tui-key | app | Models | via `fit --json --no-dashboard`. Omits `--providers` for all providers. |
 | tui-key-ctrl-n | Ctrl-N | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-key-field-input | Text or number entry in search and edit modes | tui-key | left-out | - | Terminal input handling. The app uses Windows text controls for command inputs. |

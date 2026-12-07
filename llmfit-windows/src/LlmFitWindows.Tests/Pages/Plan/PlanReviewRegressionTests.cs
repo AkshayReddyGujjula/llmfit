@@ -47,12 +47,12 @@ public class PlanReviewRegressionTests
     [Theory]
     [InlineData("1.5", false)]
     [InlineData("-0", false)]
-    [InlineData("4294967296", false)]
-    [InlineData("3000000000", true)]
+    [InlineData("2147483648", false)]
+    [InlineData("2147483647", true)]
     [InlineData("0004", true)]
     public void Sessions_preserves_valid_unsigned_integers(string text, bool valid)
     {
-        Assert.Equal(valid, CliInteger.TryRead(text, 1, uint.MaxValue, out var users));
+        Assert.Equal(valid, CliInteger.TryRead(text, 1, CliInteger.Int32Max, out var users));
         if (!valid)
         {
             Assert.Null(users);
@@ -63,13 +63,13 @@ public class PlanReviewRegressionTests
     }
 
     [Fact]
-    public void Wide_or_zero_padded_global_integers_reach_llmfit_unchanged()
+    public void Zero_padded_global_integers_reach_llmfit_unchanged()
     {
-        Assert.True(CliInteger.TryRead("18446744073709551615", 1, ulong.MaxValue, out var cores));
-        Assert.True(CliInteger.TryRead("0002048", 1, uint.MaxValue, out var cap));
+        Assert.True(CliInteger.TryRead("0008", 1, CliInteger.Int32Max, out var cores));
+        Assert.True(CliInteger.TryRead("0002048", 1, CliInteger.Int32Max, out var cap));
         var hardware = new WhatIfInput { CpuCores = cores, MaxContext = cap };
         var invocation = hardware.Apply(LlmFitCommands.Fit(g: hardware.ToGlobals()));
-        Assert.Contains("--cpu-cores=18446744073709551615", invocation.ToArgumentList());
+        Assert.Contains("--cpu-cores=0008", invocation.ToArgumentList());
         Assert.Contains("--max-context=0002048", invocation.ToArgumentList());
     }
 

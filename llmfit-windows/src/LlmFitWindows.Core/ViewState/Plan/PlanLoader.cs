@@ -120,11 +120,11 @@ public static class PlanLoader
             Model = model,
             WhatIf = whatIf,
             Tab = tab,
-            PlanRequest = new PlanRequest { Model = model, Context = Int(pr, "context", 1, uint.MaxValue), Quant = Str(pr, "quant"), KvQuant = Str(pr, "kvQuant"), TargetTps = Dbl(pr, "targetTps") },
-            SessionsRequest = new ConcurrencyRequest { Model = model, Context = Int(sr, "context", 1, uint.MaxValue), Users = Int(sr, "users", 1, uint.MaxValue), Quant = Str(sr, "quant"), KvQuant = Str(sr, "kvQuant") },
+            PlanRequest = new PlanRequest { Model = model, Context = Int(pr, "context", 1, CliInteger.Int32Max), Quant = Str(pr, "quant"), KvQuant = Str(pr, "kvQuant"), TargetTps = Dbl(pr, "targetTps") },
+            SessionsRequest = new ConcurrencyRequest { Model = model, Context = Int(sr, "context", 1, CliInteger.Int32Max), Users = Int(sr, "users", 1, CliInteger.Int32Max), Quant = Str(sr, "quant"), KvQuant = Str(sr, "kvQuant") },
             StorageRequest = new StorageRequest
             {
-                Keep = Int(st, "keep", 1, ulong.MaxValue), Selection = Str(st, "selection"), OsReserve = Str(st, "osReserve"), Scratch = Str(st, "scratch"),
+                Keep = Int(st, "keep", 1, CliInteger.Int32Max), Selection = Str(st, "selection"), OsReserve = Str(st, "osReserve"), Scratch = Str(st, "scratch"),
                 Headroom = Int(st, "headroom", 0, 99), Perfect = st is { } so && so.TryGetProperty("perfect", out var p) && p.ValueKind == JsonValueKind.True,
                 Search = Str(st, "search"),
             },
@@ -164,9 +164,9 @@ public static class PlanLoader
         MemoryPercent = Dbl(w, "memoryPercent"),
         Ram = Str(w, "ram"),
         RamPercent = Dbl(w, "ramPercent"),
-        CpuCores = Int(w, "cpuCores", 1, ulong.MaxValue),
+        CpuCores = Int(w, "cpuCores", 1, CliInteger.Int32Max),
         Profile = Str(w, "profile"),
-        MaxContext = Int(w, "maxContext", 1, uint.MaxValue),
+        MaxContext = Int(w, "maxContext", 1, CliInteger.Int32Max),
         OllamaContextLength = Str(w, "ollamaContextLength"),
         DdrBandwidth = Str(w, "ddrBandwidth"),
     };

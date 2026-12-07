@@ -10,6 +10,9 @@ public readonly record struct CliInteger
 
     public string Text { get; }
 
+    /// <summary>The largest value the app passes. Larger values llmfit accepts are not offered yet.</summary>
+    public const ulong Int32Max = int.MaxValue;
+
     public static bool TryRead(string text, ulong minimum, ulong maximum, out CliInteger? integer)
     {
         integer = null;

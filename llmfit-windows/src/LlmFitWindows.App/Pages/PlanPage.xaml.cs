@@ -198,8 +198,8 @@ public sealed partial class PlanPage : AppPageBase
             MemoryPercent = memoryPct,
             Ram = ram,
             RamPercent = ramPct,
-            CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, ulong.MaxValue),
-            MaxContext = ReadInteger(MaxContextBox.Text, "context cap", 1, uint.MaxValue),
+            CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, CliInteger.Int32Max),
+            MaxContext = ReadInteger(MaxContextBox.Text, "context cap", 1, CliInteger.Int32Max),
             OllamaContextLength = Blank(OllamaContextBox.Text),
             DdrBandwidth = Blank(DdrBox.Text),
         };
@@ -432,7 +432,7 @@ public sealed partial class PlanPage : AppPageBase
                     var plan = new PlanRequest
                     {
                         Model = Blank(ModelBox.Text),
-                        Context = ReadInteger(PlanContextBox.Text, "hardware plan context", 1, uint.MaxValue),
+                        Context = ReadInteger(PlanContextBox.Text, "hardware plan context", 1, CliInteger.Int32Max),
                         Quant = Blank(PlanQuantBox.Text),
                         KvQuant = PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null,
                         TargetTps = Num(PlanTpsBox),
@@ -446,8 +446,8 @@ public sealed partial class PlanPage : AppPageBase
                     var sessions = new ConcurrencyRequest
                     {
                         Model = inputs.Model,
-                        Context = ReadInteger(inputs.Context, "sessions context", 1, uint.MaxValue),
-                        Users = ReadInteger(inputs.Users, "users", 1, uint.MaxValue),
+                        Context = ReadInteger(inputs.Context, "sessions context", 1, CliInteger.Int32Max),
+                        Users = ReadInteger(inputs.Users, "users", 1, CliInteger.Int32Max),
                         Quant = inputs.Quant,
                         KvQuant = inputs.KvQuant,
                     };
@@ -458,7 +458,7 @@ public sealed partial class PlanPage : AppPageBase
                 case PlanTab.Storage:
                     var storage = new StorageRequest
                     {
-                        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, ulong.MaxValue),
+                        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, CliInteger.Int32Max),
                         Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
                         OsReserve = Blank(OsReserveBox.Text),
                         Scratch = Blank(ScratchBox.Text),
