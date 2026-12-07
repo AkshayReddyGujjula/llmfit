@@ -1,0 +1,15 @@
+{
+  "name": "updates-failed",
+  "page": "Updates",
+  "parameter": null,
+  "description": "The model catalogue update failed and shows the engine error.",
+  "data": {
+    "state": "failed",
+    "engineVersion": "llmfit 1.1.22",
+    "manifestVersion": "1.1.22",
+    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago",
+    "detail": "Update failed: No models fetched \u2014 check your internet connection",
+    "progress": "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n  llmfit \u2014 Model Database Update\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\nFetching 100 trending models from HuggingFace...\n  Warning: trending text-generation fetch failed \u2014 HuggingFace API error: host not found\n  Warning: trending image-text-to-text fetch failed \u2014 HuggingFace API error: host not found\n  Warning: trending any-to-any fetch failed \u2014 HuggingFace API error: host not found\n  Warning: trending text-to-speech fetch failed \u2014 HuggingFace API error: host not found\nFetching 50 top-downloaded models...\n  Warning: downloads text-generation fetch failed \u2014 HuggingFace API error: host not found\n  Warning: downloads image-text-to-text fetch failed \u2014 HuggingFace API error: host not found\n  Warning: downloads any-to-any fetch failed \u2014 HuggingFace API error: host not found\n  Warning: downloads text-to-speech fetch failed \u2014 HuggingFace API error: host not found"
+  }
+}

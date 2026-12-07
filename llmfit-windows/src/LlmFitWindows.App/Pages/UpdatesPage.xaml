@@ -1,17 +1,123 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Updates page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.UpdatesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
     xmlns:controls="using:LlmFitWindows.App.Controls">
+    <pages:AppPageBase.Resources>
+        <Style x:Key="UpdateOutputStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallTextStyle}">
+            <Setter Property="FontFamily" Value="Consolas" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+    </pages:AppPageBase.Resources>
+
     <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel MaxWidth="{StaticResource PageColumnMaxWidthReading}" Spacing="16">
             <TextBlock x:Name="PageTitle" Text="Updates" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE895;" Title="Not built yet" Body="llmfit update and the engine and app versions come here." />
+                       AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Updates_Title" />
+
+            <controls:EmptyState x:Name="EngineErrorView" Glyph="&#xE783;" Title="Engine unavailable"
+                                 Visibility="Collapsed" AutomationProperties.AutomationId="Updates_EngineError" />
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Model catalogue" Style="{StaticResource AppSubtitleTextStyle}"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Text="Fetch the latest model entries from Hugging Face."
+                                   Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="UpdateButton" Click="UpdateButton_Click" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Updates_Update" AutomationProperties.Name="Update model catalogue">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE895;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="Update" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CancelButton" Content="Cancel" Click="CancelButton_Click" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="Updates_Cancel" AutomationProperties.Name="Cancel catalogue command" />
+                    </StackPanel>
+                    <TextBlock x:Name="UpdateReason" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
+                               TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Updates_UnavailableReason" />
+
+                    <StackPanel x:Name="OperationPanel" Spacing="8" Visibility="Collapsed">
+                        <TextBlock x:Name="OperationTitle" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Updates_OperationState" />
+                        <ProgressBar x:Name="ActivityBar" IsIndeterminate="False" Visibility="Collapsed"
+                                     AutomationProperties.Name="Catalogue command in progress" />
+                        <TextBlock x:Name="OperationDetail" Style="{StaticResource UpdateOutputStyle}"
+                                   Visibility="Collapsed" AutomationProperties.AutomationId="Updates_OperationDetail" />
+                        <Expander x:Name="ProgressLog" Header="Progress log" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                                  AutomationProperties.AutomationId="Updates_ProgressLog">
+                            <TextBlock x:Name="ProgressText" Style="{StaticResource UpdateOutputStyle}"
+                                       AutomationProperties.AutomationId="Updates_ProgressText" />
+                        </Expander>
+                    </StackPanel>
+
+                    <Expander x:Name="UpdateOptionsPanel" Header="Update options" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              AutomationProperties.AutomationId="Updates_Options">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TrendingBox" Header="Trending models" PlaceholderText="100 (default)"
+                                         InputScope="Number" AutomationProperties.AutomationId="Updates_Trending" />
+                                <TextBox x:Name="DownloadsBox" Grid.Column="1" Header="Top downloaded models"
+                                         PlaceholderText="50 (default)" InputScope="Number"
+                                         AutomationProperties.AutomationId="Updates_Downloads" />
+                            </Grid>
+                            <TextBlock Text="Enter 0 for top downloaded models to skip that list."
+                                       Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" />
+                            <PasswordBox x:Name="TokenBox" Header="Hugging Face token" PlaceholderText="Optional"
+                                         PasswordRevealMode="Hidden" AutomationProperties.AutomationId="Updates_Token" />
+                            <TextBlock Text="The token entered here takes priority. When blank, llmfit checks HF_TOKEN, then HUGGING_FACE_HUB_TOKEN."
+                                       Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="OptionsError" Style="{StaticResource AppBodySmallTextStyle}"
+                                       Foreground="{ThemeResource CriticalTextBrush}" TextWrapping="Wrap"
+                                       Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="Cache status" Style="{StaticResource AppSubtitleTextStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <controls:LoadingBlock x:Name="StatusLoading" Text="Checking cache status..." ShowSkeleton="False"
+                                           Visibility="Collapsed" />
+                    <InfoBar x:Name="CacheError" Title="Cache status unavailable" Severity="Error"
+                             IsClosable="False" Visibility="Collapsed" />
+                    <TextBlock x:Name="CacheText" Style="{StaticResource UpdateOutputStyle}"
+                               AutomationProperties.AutomationId="Updates_CacheStatus" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="StatusButton" Content="Check status" Click="StatusButton_Click"
+                                AutomationProperties.AutomationId="Updates_CheckStatus" ToolTipService.ToolTip="Check cache status (F5)" />
+                        <Button x:Name="ClearButton" Content="Clear cache" Click="ClearButton_Click"
+                                AutomationProperties.AutomationId="Updates_ClearCache" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Versions" Style="{StaticResource AppSubtitleTextStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock x:Name="AppVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="EngineVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ManifestVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="CommitText" Style="{StaticResource AppBodySmallTextStyle}" IsTextSelectionEnabled="True"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

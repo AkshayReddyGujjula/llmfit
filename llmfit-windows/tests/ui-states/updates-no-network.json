@@ -1,0 +1,13 @@
+{
+  "name": "updates-no-network",
+  "page": "Updates",
+  "parameter": null,
+  "description": "The update needs a network. The cache can still be checked or cleared.",
+  "data": {
+    "state": "no-network",
+    "engineVersion": "llmfit 1.1.22",
+    "manifestVersion": "1.1.22",
+    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago"
+  }
+}

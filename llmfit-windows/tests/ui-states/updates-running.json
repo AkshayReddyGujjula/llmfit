@@ -1,0 +1,15 @@
+{
+  "name": "updates-running",
+  "page": "Updates",
+  "parameter": null,
+  "description": "The update is streaming text and can be cancelled.",
+  "data": {
+    "state": "running",
+    "engineVersion": "llmfit 1.1.22",
+    "manifestVersion": "1.1.22",
+    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago",
+    "progress": "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n  llmfit \u2014 Model Database Update\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\nFetching 100 trending models from HuggingFace...\n  Received 100 trending text-generation models\n  Received 25 trending image-text-to-text models\n  Received 25 trending any-to-any models",
+    "detail": "  Received 25 trending any-to-any models"
+  }
+}

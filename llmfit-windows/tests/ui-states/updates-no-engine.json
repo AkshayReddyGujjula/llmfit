@@ -1,0 +1,10 @@
+{
+  "name": "updates-no-engine",
+  "page": "Updates",
+  "parameter": null,
+  "description": "The engine is missing and cannot access the cache.",
+  "data": {
+    "state": "no-engine",
+    "engineError": "llmfit.exe was not found in the engine folder."
+  }
+}
