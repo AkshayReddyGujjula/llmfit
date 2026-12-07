@@ -1,5 +1,6 @@
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Features;
+using LlmFitWindows.Tests.TestSupport;
 using Xunit.Abstractions;
 
 namespace LlmFitWindows.Tests.Features;
@@ -9,7 +10,8 @@ namespace LlmFitWindows.Tests.Features;
 /// <see cref="IPageFeatureSet"/> in Core\Features, and no page declares an id that is not an app row of that page.
 /// Strict by default: an app row whose page has no feature set fails. A development run can set
 /// LLMFIT_WINDOWS_GATE6=lenient; the strict test then shows as skipped (never silently green) and the lenient one
-/// lists the undeclared rows. What this gate proves is that the declarations match the table; it does not prove
+/// lists the undeclared rows. A release run (LLMFIT_WINDOWS_RELEASE=1) is always strict, whatever LLMFIT_WINDOWS_GATE6
+/// says. What this gate proves is that the declarations match the table; it does not prove
 /// that a page implements what it declares (the page tests and the UI walk do that).
 /// </summary>
 public sealed class FeatureInventoryGateTests(ITestOutputHelper output)
@@ -17,7 +19,22 @@ public sealed class FeatureInventoryGateTests(ITestOutputHelper output)
     public const string ModeVariable = "LLMFIT_WINDOWS_GATE6";
 
     public static bool IsLenient =>
-        string.Equals(Environment.GetEnvironmentVariable(ModeVariable), "lenient", StringComparison.OrdinalIgnoreCase);
+        LenientFor(Environment.GetEnvironmentVariable(ModeVariable), LiveEngines.IsRelease);
+
+    /// <summary>Lenient only when asked for and not a release run. A release run always runs the strict gate.</summary>
+    public static bool LenientFor(string? modeValue, bool isRelease) =>
+        !isRelease && string.Equals(modeValue?.Trim(), "lenient", StringComparison.OrdinalIgnoreCase);
+
+    [Theory]
+    [InlineData(null, false, false)]
+    [InlineData("", false, false)]
+    [InlineData("strict", false, false)]
+    [InlineData("lenient", false, true)]
+    [InlineData("LENIENT", false, true)]
+    [InlineData("lenient", true, false)]
+    [InlineData(null, true, false)]
+    public void Gate6Mode_ReleaseAlwaysRunsStrict(string? modeValue, bool isRelease, bool expectedLenient) =>
+        Assert.Equal(expectedLenient, LenientFor(modeValue, isRelease));
 
     [Fact]
     public void Inventory_IsWellFormed()
