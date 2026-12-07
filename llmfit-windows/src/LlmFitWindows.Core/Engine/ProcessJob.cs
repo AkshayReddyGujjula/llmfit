@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -7,8 +6,8 @@ namespace LlmFitWindows.Core.Engine;
 
 /// <summary>
 /// A Windows Job Object that kills every process in it when it is terminated or its handle closes. llmfit is put
-/// in one right after it starts, so Cancel and app exit also end anything llmfit started (llama-server, for
-/// example). Never throws from <see cref="Terminate"/> or <see cref="Dispose"/>.
+/// in one while it is still suspended (see <see cref="EngineProcess"/>), so Cancel and app exit also end anything
+/// llmfit started (llama-server, for example). Never throws.
 /// </summary>
 internal sealed class ProcessJob : IDisposable
 {
@@ -16,9 +15,8 @@ internal sealed class ProcessJob : IDisposable
 
     private ProcessJob(SafeJobHandle handle) => _handle = handle;
 
-    /// <summary>Creates a kill-on-close job and puts <paramref name="process"/> in it. Null if Windows refuses;
-    /// the caller then falls back to <see cref="Process.Kill(bool)"/> with the whole tree.</summary>
-    public static ProcessJob? TryAttach(Process process)
+    /// <summary>A new kill-on-close job, or null if Windows refuses.</summary>
+    public static ProcessJob? Create()
     {
         SafeJobHandle? job = null;
         try
@@ -33,11 +31,6 @@ internal sealed class ProcessJob : IDisposable
                 job.Dispose();
                 return null;
             }
-            if (!AssignProcessToJobObject(job, process.Handle))
-            {
-                job.Dispose();
-                return null;
-            }
             return new ProcessJob(job);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ExternalException)
@@ -47,6 +40,19 @@ internal sealed class ProcessJob : IDisposable
         }
     }
 
+    /// <summary>Puts the process with handle <paramref name="process"/> in the job. The caller creates the process
+    /// suspended, so it cannot start anything before this.</summary>
+    public bool TryAssign(IntPtr process)
+    {
+        try
+        {
+            return !_handle.IsInvalid && !_handle.IsClosed && AssignProcessToJobObject(_handle, process);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ExternalException)
+        {
+            return false;
+        }
+    }
     /// <summary>Ends every process in the job. Safe to call more than once.</summary>
     public void Terminate(uint exitCode = 1)
     {

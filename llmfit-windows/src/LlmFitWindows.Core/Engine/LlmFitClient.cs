@@ -12,9 +12,13 @@ namespace LlmFitWindows.Core.Engine;
 /// if (r.IsOk) Show(r.Value!.Models); else ShowError(r.Message);
 /// </code>
 /// </summary>
-public sealed class LlmFitClient(ILlmFitRunner runner)
+public sealed class LlmFitClient(ILlmFitRunner runner, LongCommandRunner? longTasks = null)
 {
     public ILlmFitRunner Runner { get; } = runner;
+
+    /// <summary>The long-task runner whose one-at-a-time slot <see cref="HfSearchAsync"/> takes (set by
+    /// <see cref="EngineHost"/>). Null: hf-search is not limited.</summary>
+    public LongCommandRunner? LongTasks { get; } = longTasks;
 
     public Task<LlmFitResult<SystemDocument>> SystemAsync(GlobalOptions? g = null, CancellationToken ct = default) =>
         Runner.RunAsync(LlmFitCommands.System(g), LlmFitParsers.System, ct);
@@ -73,8 +77,29 @@ public sealed class LlmFitClient(ILlmFitRunner runner)
         Runner.RunAsync(LlmFitCommands.Storage(o, g), LlmFitParsers.Storage, ct);
 
     /// <summary>Searches Hugging Face (needs the network). llmfit exits 0 even when offline; see
-    /// <see cref="HfSearchResult.NoResults"/>.</summary>
-    public Task<LlmFitResult<HfSearchResult>> HfSearchAsync(string query, int? limit = null, GlobalOptions? g = null,
-        CancellationToken ct = default) =>
-        Runner.RunAsync(LlmFitCommands.HfSearch(query, limit, g), LlmFitParsers.HfSearch, ct);
+    /// <see cref="HfSearchResult.NoResults"/>. hf-search is one of the long tasks: while a download, run, bench or
+    /// update runs (or another hf-search), it is refused with Status StartFailed, ErrorKind "busy" and a plain
+    /// message, and none of those can start while it runs.</summary>
+    public async Task<LlmFitResult<HfSearchResult>> HfSearchAsync(string query, int? limit = null, GlobalOptions? g = null,
+        CancellationToken ct = default)
+    {
+        var invocation = LlmFitCommands.HfSearch(query, limit, g);
+        IDisposable? hold = null;
+        if (LongTasks is not null)
+        {
+            hold = LongTasks.TryHold(LlmFitCommandKind.HfSearch, out var why);
+            if (hold is null)
+            {
+                return new LlmFitResult<HfSearchResult>
+                {
+                    Status = LlmFitStatus.StartFailed,
+                    Message = why ?? LlmFitMessages.Busy("another task"),
+                    ErrorKind = "busy",
+                    Arguments = invocation.ToArgumentList(),
+                };
+            }
+        }
+        using (hold)
+            return await Runner.RunAsync(invocation, LlmFitParsers.HfSearch, ct).ConfigureAwait(false);
+    }
 }

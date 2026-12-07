@@ -2,12 +2,20 @@ namespace LlmFitWindows.Core.Engine;
 
 /// <summary>
 /// The app's one way to reach llmfit. Pages use <c>EngineHost.Shared.Client</c> for quick commands and
-/// <c>EngineHost.Shared.Long</c> for download, run, bench and update; they never create runners. One host means
-/// one <see cref="LlmFitRunner"/> (so "one call at a time per command kind" and "at most two llmfit processes" hold
-/// app-wide) and one <see cref="LongCommandRunner"/> (so only one long command runs in the whole app).
+/// <c>EngineHost.Shared.Long</c> for download, run, bench and update; they never create runners. Every llmfit
+/// process the app starts goes through this host:
+/// <list type="bullet">
+/// <item>quick commands: one at a time per command kind, at most two at once;</item>
+/// <item>long tasks (download, run, bench, update and hf-search): one at a time in the whole app;</item>
+/// <item>the version check (<c>--version</c>): once per engine file, before its first use, and again when the
+/// file changes. No command starts on an engine that is missing, broken or older than
+/// <see cref="ProductInfo.MinimumEngineVersion"/>; the call returns the check's message instead.</item>
+/// </list>
+/// So at most four llmfit processes run at once: two quick, one long task, one version check.
 /// <code>
 /// // App startup, once:
 /// EngineHost.Shared.UseDefaults(() => new EngineDefaults { LlamaCppPath = settings.Current.LlamaCppPath });
+/// var engine = await EngineHost.Shared.CheckEngineAsync(ct); // also warms the version gate
 /// // Any page:
 /// var fit = await EngineHost.Shared.Client.FitAsync(new FitOptions { Limit = 50 }, ct: ct);
 /// // Plan's what-if: per call only, never seen by other pages' calls:
@@ -21,6 +29,11 @@ public sealed class EngineHost : IDisposable
     private static readonly Lazy<EngineHost> s_shared = new(() => new EngineHost(), LazyThreadSafetyMode.ExecutionAndPublication);
 
     private readonly Func<string> _exePath;
+    private readonly CancellationTokenSource _closing = new();
+    private readonly Lock _gateLock = new();
+    private readonly SemaphoreSlim _probeSlot = new(1, 1);
+    private string? _checkedKey;
+    private Task<EngineStatus>? _check;
     private Func<EngineDefaults>? _defaults;
 
     /// <summary>The app-wide host. The engine is found with <see cref="EngineLocator.Resolve"/> on every call.</summary>
@@ -34,22 +47,22 @@ public sealed class EngineHost : IDisposable
     {
         _exePath = exePath ?? (() => EngineLocator.Resolve());
         _defaults = defaults;
-        Runner = new LlmFitRunner(_exePath, quickTimeout, ReadDefaults);
-        Client = new LlmFitClient(Runner);
-        Long = new LongCommandRunner(_exePath, ReadDefaults);
+        Runner = new LlmFitRunner(_exePath, quickTimeout, ReadDefaults) { EngineCheck = GateAsync };
+        Long = new LongCommandRunner(_exePath, ReadDefaults) { EngineCheck = GateAsync };
+        Client = new LlmFitClient(Runner, Long);
     }
 
-    /// <summary>Quick commands (system, fit, list, plan, and the rest).</summary>
+    /// <summary>Quick commands (system, fit, list, plan, and the rest) and hf-search.</summary>
     public LlmFitClient Client { get; }
 
-    /// <summary>The long-command runner: download, run, bench, update. One long command at a time app-wide.</summary>
+    /// <summary>The long-command runner: download, run, bench, update. One long task at a time app-wide.</summary>
     public LongCommandRunner Long { get; }
 
     /// <summary>The quick-command runner behind <see cref="Client"/>.</summary>
     public LlmFitRunner Runner { get; }
 
     /// <summary>The engine path calls will use now.</summary>
-    public string ExePath => _exePath();
+    public string ExePath => EngineLocator.SafeCall(_exePath);
 
     /// <summary>The settings that the next call will get.</summary>
     public EngineDefaults Defaults => ReadDefaults();
@@ -59,15 +72,88 @@ public sealed class EngineHost : IDisposable
     /// call without restarting anything. Calls already running keep what they started with.</summary>
     public void UseDefaults(Func<EngineDefaults>? provider) => Volatile.Write(ref _defaults, provider);
 
-    /// <summary>Checks the engine: found, starts, and new enough (see <see cref="EngineProbe"/>).</summary>
-    public Task<EngineStatus> CheckEngineAsync(CancellationToken ct = default) => EngineProbe.CheckAsync(_exePath(), ct: ct);
+    /// <summary>Checks the engine: found, starts, and new enough (see <see cref="EngineProbe"/>). The result is the
+    /// same one the version gate uses, kept until the engine file changes. After <see cref="Dispose"/> it returns
+    /// Broken with "The app is closing." without starting anything. Throws only when <paramref name="ct"/> is
+    /// cancelled.</summary>
+    public async Task<EngineStatus> CheckEngineAsync(CancellationToken ct = default)
+    {
+        var exe = ExePath;
+        try
+        {
+            return await GateAsync(exe, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Closed(exe);
+        }
+    }
+
+    private static EngineStatus Closed(string exe) =>
+        new() { State = EngineState.Broken, ExePath = exe, Message = LlmFitMessages.Closing };
+
+    /// <summary>The version gate. One check per engine file (path, size, write time); calls share a check in
+    /// progress. Ready and TooOld are kept; Broken is checked again next time, since it can be passing (a hang
+    /// under load). A missing file is reported without starting anything.</summary>
+    private Task<EngineStatus> GateAsync(string exe, CancellationToken ct)
+    {
+        if (_closing.IsCancellationRequested) return Task.FromResult(Closed(exe));
+        var key = Identity(exe);
+        if (key is null)
+            return Task.FromResult(new EngineStatus { State = EngineState.Missing, ExePath = exe, Message = LlmFitMessages.Missing(exe) });
+        Task<EngineStatus> check;
+        lock (_gateLock)
+        {
+            var reuse = _check is { } c && _checkedKey == key
+                        && (!c.IsCompleted || (c.IsCompletedSuccessfully && c.Result.State is EngineState.Ready or EngineState.TooOld));
+            if (!reuse)
+            {
+                _checkedKey = key;
+                _check = ProbeAsync(exe);
+            }
+            check = _check!;
+        }
+        return check.WaitAsync(ct);
+    }
+
+    /// <summary>Runs <c>--version</c> once, tracked by the host: Dispose stops it.</summary>
+    private async Task<EngineStatus> ProbeAsync(string exe)
+    {
+        var token = _closing.Token;
+        await _probeSlot.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await EngineProbe.CheckAsync(exe, ct: token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _probeSlot.Release();
+        }
+    }
+
+    /// <summary>Path, size and write time of the engine file, or null when there is no such file.</summary>
+    private static string? Identity(string exe)
+    {
+        try
+        {
+            var info = new FileInfo(exe);
+            return info.Exists ? $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}" : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException
+                                       or NotSupportedException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
 
     private EngineDefaults ReadDefaults() => EngineDefaults.Read(Volatile.Read(ref _defaults));
 
-    /// <summary>Cancels every call and the long command, and kills every llmfit this host started. Call once when
-    /// the app closes (ask first while <see cref="LongCommandRunner.IsRunning"/>).</summary>
+    /// <summary>Cancels every call, the long task and any version check, and kills every llmfit this host started.
+    /// Call once when the app closes (ask first while <see cref="LongCommandRunner.IsRunning"/>). Later calls are
+    /// refused with "The app is closing." and start nothing.</summary>
     public void Dispose()
     {
+        if (!_closing.IsCancellationRequested) _closing.Cancel();
         Long.Dispose();
         Runner.Dispose();
     }

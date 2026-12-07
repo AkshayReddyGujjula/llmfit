@@ -14,13 +14,13 @@ public static class EngineProbe
         CancellationToken ct = default)
     {
         var path = exePath ?? EngineLocator.Resolve();
-        if (!File.Exists(path))
+        if (!EngineLocator.Exists(path))
         {
             return new EngineStatus
             {
                 State = EngineState.Missing,
                 ExePath = path,
-                Message = $"The llmfit engine was not found. Expected it at {path}.",
+                Message = LlmFitMessages.Missing(path),
             };
         }
 
@@ -30,8 +30,8 @@ public static class EngineProbe
             return new EngineStatus { State = EngineState.Broken, ExePath = path, Message = failure ?? "llmfit did not start." };
         }
 
-        var stdoutTask = EngineProcess.ReadTailAsync(proc.Process.StandardOutput, 4096);
-        var stderrTask = EngineProcess.ReadTailAsync(proc.Process.StandardError, 4096);
+        var stdoutTask = EngineProcess.ReadTailAsync(proc.Stdout, 4096);
+        var stderrTask = EngineProcess.ReadTailAsync(proc.Stderr, 4096);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout ?? DefaultTimeout);
         try
@@ -54,8 +54,13 @@ public static class EngineProbe
         string stdout, stderr;
         try
         {
-            stdout = await stdoutTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false);
-            stderr = await stderrTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false);
+            stdout = await stdoutTask.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            stderr = await stderrTask.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            proc.KillTree();
+            throw;
         }
         catch (TimeoutException)
         {
@@ -64,7 +69,7 @@ public static class EngineProbe
         }
 
         var text = stdout.Trim();
-        var version = EngineVersion.TryParse(text);
+        var version = EngineVersion.TryParseEngineOutput(text);
         if (proc.Process.ExitCode != 0 || version is null)
         {
             var detail = LlmFitMessages.FirstLines(stderr.Length > 0 ? stderr : stdout);

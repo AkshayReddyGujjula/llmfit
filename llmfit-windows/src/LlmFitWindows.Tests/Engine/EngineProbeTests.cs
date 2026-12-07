@@ -40,7 +40,7 @@ public sealed class EngineProbeTests
     [Fact]
     public async Task Broken_WhenNoVersionIsPrinted()
     {
-        using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { @out = "hello\n" } }, exit = 0 });
+        using var fake = new FakeEngine().Scenario(new { answers_version = true, steps = new object[] { new { @out = "hello\n" } }, exit = 0 });
         var s = await EngineProbe.CheckAsync(FakeEngine.Exe);
         Assert.Equal(EngineState.Broken, s.State);
     }
@@ -48,7 +48,7 @@ public sealed class EngineProbeTests
     [Fact]
     public async Task Broken_WhenItFails_WithItsOwnText()
     {
-        using var fake = new FakeEngine().Scenario(new { steps = new object[] { new { err = "some dll is missing\n" } }, exit = 3 });
+        using var fake = new FakeEngine().Scenario(new { answers_version = true, steps = new object[] { new { err = "some dll is missing\n" } }, exit = 3 });
         var s = await EngineProbe.CheckAsync(FakeEngine.Exe);
         Assert.Equal(EngineState.Broken, s.State);
         Assert.Contains("some dll is missing", s.Message);
@@ -58,10 +58,47 @@ public sealed class EngineProbeTests
     public async Task Broken_WhenItHangs_AndNothingIsLeftRunning()
     {
         using var fake = new FakeEngine();
-        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } } });
+        fake.Scenario(new { answers_version = true, log = fake.LogFile, steps = new object[] { new { hang = true } } });
         var s = await EngineProbe.CheckAsync(FakeEngine.Exe, TimeSpan.FromSeconds(2));
         Assert.Equal(EngineState.Broken, s.State);
         Assert.True(FakeEngine.WaitGone(fake.LoggedPids("PID")[0], TimeSpan.FromSeconds(5)));
+    }
+
+    [Theory]
+    [InlineData("llmfit \u0662.1.22")]
+    [InlineData("helper diagnostic 9.9.9")]
+    [InlineData("llmfit 99999999999.1.1")]
+    public async Task Broken_NotThrown_WhenTheVersionLineIsNotLlmfits(string line)
+    {
+        using var fake = new FakeEngine().Fixtures().Version(line);
+        var s = await EngineProbe.CheckAsync(FakeEngine.Exe);
+        Assert.Equal(EngineState.Broken, s.State);
+        Assert.False(s.IsReady);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("  \" \"  ")]
+    [InlineData("C:\\bad|name<>\\llmfit.exe")]
+    public async Task ABadOverridePath_IsMissing_NotAnException(string value)
+    {
+        var old = Environment.GetEnvironmentVariable(EngineLocator.OverrideVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(EngineLocator.OverrideVariable, value);
+            var path = EngineLocator.Resolve();
+            var s = await EngineProbe.CheckAsync(path);
+            Assert.Equal(EngineState.Missing, s.State);
+            using var host = new EngineHost();
+            var r = await host.Client.SystemAsync();
+            Assert.Equal(LlmFitStatus.EngineMissing, r.Status);
+            Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var why));
+            Assert.Contains("not found", why);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(EngineLocator.OverrideVariable, old);
+        }
     }
 
     [Fact]
@@ -113,7 +150,22 @@ public sealed class EngineVersionTests
     [InlineData("")]
     [InlineData("llmfit")]
     [InlineData(null)]
+    [InlineData("llmfit \u0662.1.22")]
+    [InlineData("llmfit 1.\u0661.22")]
+    [InlineData("helper diagnostic 9.9.9")]
+    [InlineData("llmfit 99999999999.1.1")]
+    [InlineData("llmfit 1.1.22 and more")]
     public void NoVersion(string? text) => Assert.Null(EngineVersion.TryParse(text));
+
+    [Theory]
+    [InlineData("llmfit 1.1.22", "1.1.22")]
+    [InlineData("warning: something\nllmfit 1.2.0-dev\n", "1.2.0-dev")]
+    [InlineData("1.1.22", null)]
+    [InlineData("helper diagnostic 9.9.9", null)]
+    [InlineData("llmfit \u0662.1.22", null)]
+    [InlineData("llmfit 4294967296.0.0", null)]
+    public void EngineOutput_NeedsAWholeLlmfitLine_WithAsciiDigits(string output, string? expected) =>
+        Assert.Equal(expected, EngineVersion.TryParseEngineOutput(output)?.ToString());
 
     [Fact]
     public void ComparesNumerically_NotAsText()

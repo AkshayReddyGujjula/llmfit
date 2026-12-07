@@ -30,7 +30,8 @@ using System.Text.Json;
 //    or FAKE_LLMFIT_LINE_DELAY_MS), then stderr, then the exit code. A case that ends "cancelled", or any case with
 //    FAKE_LLMFIT_HANG=1, then waits to be killed. FAKE_LLMFIT_LOG logs arguments and PIDs; FAKE_LLMFIT_SPAWN_CHILD=1
 //    starts a sleeping child first (to test that Stop kills the tree).
-//    "--version" prints FAKE_LLMFIT_VERSION, default "llmfit 1.1.22".
+//    "--version" prints FAKE_LLMFIT_VERSION, default "llmfit 1.1.22", in both modes; a scenario with
+//    "answers_version": true plays its steps for "--version" instead (to test a broken version answer).
 
 if (args.Length > 0 && args[0] == "--child-sleep")
 {
@@ -48,10 +49,20 @@ void Out(Stream s, ReadOnlySpan<byte> bytes)
 }
 
 var scenarioPath = Environment.GetEnvironmentVariable("FAKE_LLMFIT_SCENARIO");
-if (!string.IsNullOrEmpty(scenarioPath))
+using var scenarioDoc = string.IsNullOrEmpty(scenarioPath) ? null : JsonDocument.Parse(File.ReadAllBytes(scenarioPath));
+var answersVersion = scenarioDoc is not null && scenarioDoc.RootElement.TryGetProperty("answers_version", out var av)
+                     && av.ValueKind == JsonValueKind.True;
+
+// "--version" (the app's version gate) is answered here unless the scenario says it answers it itself.
+if (args.Contains("--version") && !answersVersion)
 {
-    using var doc = JsonDocument.Parse(File.ReadAllBytes(scenarioPath));
-    var root = doc.RootElement;
+    Out(stdout, Encoding.UTF8.GetBytes((Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION") ?? "llmfit 1.1.22") + "\n"));
+    return 0;
+}
+
+if (scenarioDoc is not null)
+{
+    var root = scenarioDoc.RootElement;
     string? log = root.TryGetProperty("log", out var l) ? l.GetString() : null;
     if (log is not null)
         File.AppendAllText(log, $"ARGS {string.Join("|", args)}{Environment.NewLine}PID {Environment.ProcessId}{Environment.NewLine}");
@@ -107,11 +118,6 @@ if (!string.IsNullOrEmpty(scenarioPath))
     return root.TryGetProperty("exit", out var e) ? e.GetInt32() : 0;
 }
 
-if (args.Contains("--version"))
-{
-    Out(stdout, Encoding.UTF8.GetBytes((Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION") ?? "llmfit 1.1.22") + "\n"));
-    return 0;
-}
 
 var fixtures = Environment.GetEnvironmentVariable("FAKE_LLMFIT_FIXTURES");
 if (string.IsNullOrEmpty(fixtures))

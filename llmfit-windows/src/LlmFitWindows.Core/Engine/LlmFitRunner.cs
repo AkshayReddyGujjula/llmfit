@@ -76,6 +76,13 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
     /// <summary>How many llmfit processes this runner has running right now.</summary>
     public int RunningCount => _running.Count;
 
+    /// <summary>The version gate, set by <see cref="EngineHost"/>: a call only starts llmfit when this says the
+    /// engine at that path is Ready. Null (a runner made directly) means no gate.</summary>
+    internal Func<string, CancellationToken, Task<EngineStatus>>? EngineCheck { get; set; }
+
+    /// <summary>Cancelled when the runner is disposed (the app is closing).</summary>
+    internal CancellationToken Closing => _disposed.Token;
+
     public async Task<LlmFitResult<T>> RunAsync<T>(LlmFitInvocation invocation, OutputParser<T> parse,
         CancellationToken ct = default)
     {
@@ -85,8 +92,34 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         var refused = LlmFitInvocation.Check(args);
         if (refused is not null) return Done<T>(LlmFitStatus.StartFailed, args, sw, refused);
 
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _disposed.Token);
+        if (_disposed.IsCancellationRequested) return Done<T>(LlmFitStatus.Cancelled, args, sw, LlmFitMessages.Closing);
+        CancellationTokenSource linked;
+        try { linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _disposed.Token); }
+        catch (ObjectDisposedException) { return Done<T>(LlmFitStatus.Cancelled, args, sw, LlmFitMessages.Closing); }
+        using var _linked = linked;
         var token = linked.Token;
+
+        var exe = EngineLocator.SafeCall(_exePath);
+        if (!EngineLocator.Exists(exe)) return Done<T>(LlmFitStatus.EngineMissing, args, sw, LlmFitMessages.Missing(exe));
+        if (EngineCheck is { } check)
+        {
+            // The version gate, before taking a slot: the check itself may need to start llmfit.
+            EngineStatus status;
+            try
+            {
+                status = await check(exe, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return Done<T>(LlmFitStatus.Cancelled, args, sw, _disposed.IsCancellationRequested ? LlmFitMessages.Closing : LlmFitMessages.Cancelled);
+            }
+            if (!status.IsReady)
+            {
+                return Done<T>(status.State == EngineState.Missing ? LlmFitStatus.EngineMissing : LlmFitStatus.StartFailed,
+                    args, sw, status.Message, kind: status.State == EngineState.TooOld ? "engine-too-old" : "engine-broken");
+            }
+        }
+
         var gate = _perKind.GetOrAdd(invocation.Kind, _ => new SemaphoreSlim(1, 1));
         var gotGate = false;
         var gotOverall = false;
@@ -96,7 +129,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
             gotGate = true;
             await _overall.WaitAsync(token).ConfigureAwait(false);
             gotOverall = true;
-            return await RunProcessAsync(invocation, args, parse, sw, token).ConfigureAwait(false);
+            return await RunProcessAsync(exe, invocation, args, parse, sw, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -113,12 +146,9 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         }
     }
 
-    private async Task<LlmFitResult<T>> RunProcessAsync<T>(LlmFitInvocation invocation, IReadOnlyList<string> args,
+    private async Task<LlmFitResult<T>> RunProcessAsync<T>(string exe, LlmFitInvocation invocation, IReadOnlyList<string> args,
         OutputParser<T> parse, Stopwatch sw, CancellationToken ct)
     {
-        var exe = _exePath();
-        if (!File.Exists(exe)) return Done<T>(LlmFitStatus.EngineMissing, args, sw, LlmFitMessages.Missing(exe));
-
         ct.ThrowIfCancellationRequested();
         var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
         if (proc is null) return Done<T>(LlmFitStatus.StartFailed, args, sw, failure ?? "llmfit did not start.");
@@ -127,9 +157,9 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         {
             if (_disposed.IsCancellationRequested) proc.KillTree();
 
-            var head = new HeadCapturingStream(proc.Process.StandardOutput.BaseStream, HeadBytes);
-            var parseTask = Task.Run(() => ParseAndDrainAsync(head, parse));
-            var stderrTask = EngineProcess.ReadTailAsync(proc.Process.StandardError);
+            var head = new HeadCapturingStream(proc.Stdout.BaseStream, HeadBytes);
+            var parseTask = Task.Run(() => ParseAndDrainAsync(head, parse, ct));
+            var stderrTask = EngineProcess.ReadTailAsync(proc.Stderr);
 
             var timeout = invocation.Timeout ?? _timeout;
             var timedOut = false;
@@ -154,8 +184,14 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
             string stderr;
             try
             {
-                parsed = await parseTask.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None).ConfigureAwait(false);
-                stderr = await stderrTask.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false);
+                parsed = await parseTask.WaitAsync(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+                stderr = await stderrTask.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                // Cancelled while llmfit's output was still being read: stop it and let the reads end.
+                proc.KillTree();
+                return Done<T>(LlmFitStatus.Cancelled, args, sw, _disposed.IsCancellationRequested ? LlmFitMessages.Closing : LlmFitMessages.Cancelled);
             }
             catch (TimeoutException)
             {
@@ -170,8 +206,11 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
             var exit = proc.Process.ExitCode;
             if (exit != 0)
             {
-                var (kind, docMessage) = ReadErrorDocument(head.Head);
-                var engineError = docMessage ?? LlmFitMessages.FirstLines(stderr);
+                var headBytes = head.Head;
+                var (kind, docMessage) = ReadErrorDocument(headBytes);
+                // llmfit's error document, else its stderr, else what it printed on stdout (some failures print
+                // their only diagnostic there).
+                var engineError = docMessage ?? LlmFitMessages.FirstLines(stderr) ?? StdoutExcerpt(headBytes);
                 return Done<T>(LlmFitStatus.Failed, args, sw, LlmFitMessages.ForExit(exit, engineError), exit, stderr,
                     kind, engineError);
             }
@@ -199,13 +238,18 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
 
     /// <summary>Parses, then reads the rest of the pipe to its end whatever happened, so llmfit never blocks on a
     /// full pipe.</summary>
-    private static async Task<(bool Ok, T? Value, string? Error)> ParseAndDrainAsync<T>(Stream stdout, OutputParser<T> parse)
+    private static async Task<(bool Ok, T? Value, string? Error)> ParseAndDrainAsync<T>(Stream stdout, OutputParser<T> parse,
+        CancellationToken ct)
     {
         (bool, T?, string?) result;
         try
         {
-            var value = await parse(stdout, CancellationToken.None).ConfigureAwait(false);
+            var value = await parse(stdout, ct).ConfigureAwait(false);
             result = (true, value, null);
+        }
+        catch (OperationCanceledException)
+        {
+            result = (false, default, "cancelled");
         }
         catch (JsonException ex)
         {
@@ -235,7 +279,9 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         if (head.Length == 0) return (null, null);
         try
         {
-            using var doc = JsonDocument.Parse(head);
+            // Only the first JSON value: llmfit may print more after its error document.
+            var reader = new Utf8JsonReader(head, new JsonReaderOptions { AllowMultipleValues = true });
+            using var doc = JsonDocument.ParseValue(ref reader);
             if (doc.RootElement.ValueKind == JsonValueKind.Object
                 && doc.RootElement.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.Object)
             {
@@ -245,6 +291,17 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         }
         catch (JsonException) { /* not an error document */ }
         return (null, null);
+    }
+
+    /// <summary>The start of stdout as text, for a failure with no error document and no stderr. Null if blank or
+    /// if it is JSON (a document that is not an error says nothing about the failure).</summary>
+    internal static string? StdoutExcerpt(byte[] head)
+    {
+        if (head.Length == 0) return null;
+        var text = Encoding.UTF8.GetString(head, 0, Math.Min(head.Length, 4096));
+        var trimmed = text.TrimStart();
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('[')) return null;
+        return LlmFitMessages.FirstLines(text);
     }
 
     private static LlmFitResult<T> Done<T>(LlmFitStatus status, IReadOnlyList<string> args, Stopwatch sw, string message,

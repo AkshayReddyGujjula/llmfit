@@ -1,13 +1,19 @@
+using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace LlmFitWindows.Core.Engine;
 
 /// <summary>
-/// One running llmfit process: no window, stdin closed, stdout and stderr redirected, and the process put in a
-/// kill-on-close job so <see cref="KillTree"/> ends llmfit and everything it started. Used by
-/// <see cref="LlmFitRunner"/> and <see cref="LongCommandRunner"/>; pages never touch it.
+/// One running llmfit process. It is created suspended, put in a kill-on-close <see cref="ProcessJob"/>, and only
+/// then allowed to run, so nothing llmfit starts (llama-server, for example) can be outside the job. If the job
+/// cannot be set up, the process is ended before it ran and the start fails. No window; stdin is an empty pipe;
+/// stdout and stderr are pipes that this object owns and closes. Only those three pipe handles are inherited.
+/// Used by <see cref="LlmFitRunner"/>, <see cref="LongCommandRunner"/> and <see cref="EngineProbe"/>; pages never
+/// touch it.
 /// </summary>
 internal sealed class EngineProcess : IDisposable
 {
@@ -15,12 +21,24 @@ internal sealed class EngineProcess : IDisposable
     private ProcessJob? _job;
     private bool _disposed;
 
+    /// <summary>The running process (for waiting, the exit code and the tree kill).</summary>
     public Process Process { get; }
 
-    private EngineProcess(Process process, ProcessJob? job)
+    /// <summary>llmfit's stdout, UTF-8.</summary>
+    public StreamReader Stdout { get; }
+
+    /// <summary>llmfit's stderr, UTF-8.</summary>
+    public StreamReader Stderr { get; }
+
+    /// <summary>Tests only: makes the next job assignment fail, to check that a start without a job is refused.</summary>
+    internal static volatile bool FailJobAssignmentForTests;
+
+    private EngineProcess(Process process, ProcessJob job, StreamReader stdout, StreamReader stderr)
     {
         Process = process;
         _job = job;
+        Stdout = stdout;
+        Stderr = stderr;
     }
 
     /// <summary>Starts the engine. Returns null and a plain reason if Windows refused to start it.</summary>
@@ -32,47 +50,108 @@ internal sealed class EngineProcess : IDisposable
     public static EngineProcess? TryStart(string exePath, IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string?>? environment, out string? failure)
     {
-        var psi = new ProcessStartInfo(exePath)
+        if (!EngineLocator.Exists(exePath))
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetTempPath(),
-        };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        if (environment is not null)
-        {
-            foreach (var (name, value) in environment)
-            {
-                if (value is null) psi.Environment.Remove(name);
-                else psi.Environment[name] = value;
-            }
+            failure = LlmFitMessages.Missing(exePath);
+            return null;
         }
 
-        var p = new Process { StartInfo = psi };
+        SafeFileHandle? stdinRead = null, stdinWrite = null, stdoutRead = null, stdoutWrite = null, stderrRead = null, stderrWrite = null;
+        IntPtr attrList = IntPtr.Zero, handleArray = IntPtr.Zero, envBlock = IntPtr.Zero;
+        var pi = default(PROCESS_INFORMATION);
+        var created = false;
+        ProcessJob? job = null;
+        Process? process = null;
         try
         {
-            if (!p.Start())
+            CreatePipeOrThrow(out stdinRead, out stdinWrite, childEnd: ChildEnd.Read);
+            CreatePipeOrThrow(out stdoutRead, out stdoutWrite, childEnd: ChildEnd.Write);
+            CreatePipeOrThrow(out stderrRead, out stderrWrite, childEnd: ChildEnd.Write);
+
+            // Only these three handles reach the child, whatever else in the app is inheritable.
+            var handles = new[] { stdinRead.DangerousGetHandle(), stdoutWrite.DangerousGetHandle(), stderrWrite.DangerousGetHandle() };
+            handleArray = Marshal.AllocHGlobal(IntPtr.Size * handles.Length);
+            Marshal.Copy(handles, 0, handleArray, handles.Length);
+            var size = IntPtr.Zero;
+            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
+            attrList = Marshal.AllocHGlobal(size);
+            if (!InitializeProcThreadAttributeList(attrList, 1, 0, ref size)) throw new Win32Exception();
+            if (!UpdateProcThreadAttribute(attrList, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handleArray,
+                    (IntPtr)(IntPtr.Size * handles.Length), IntPtr.Zero, IntPtr.Zero))
+                throw new Win32Exception();
+
+            var si = new STARTUPINFOEX();
+            si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+            si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            si.StartupInfo.hStdInput = handles[0];
+            si.StartupInfo.hStdOutput = handles[1];
+            si.StartupInfo.hStdError = handles[2];
+            si.lpAttributeList = attrList;
+
+            envBlock = Marshal.StringToHGlobalUni(EnvironmentBlock(environment));
+            var commandLine = new StringBuilder(CommandLine(exePath, args));
+            if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, true,
+                    CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                    envBlock, Path.GetTempPath(), ref si, out pi))
+                throw new Win32Exception();
+            created = true;
+
+            // The child holds its own copies now; the app keeps only the read ends of stdout and stderr.
+            stdinRead.Dispose();
+            stdinWrite.Dispose();
+            stdoutWrite.Dispose();
+            stderrWrite.Dispose();
+
+            job = FailJobAssignmentForTests ? null : ProcessJob.Create();
+            if (job is null || !job.TryAssign(pi.hProcess))
             {
-                p.Dispose();
-                failure = "llmfit did not start.";
+                TerminateProcess(pi.hProcess, 1);
+                failure = "llmfit was not started: Windows did not let the app put it in a process group it can stop, "
+                          + "so anything it started could be left running.";
                 return null;
             }
+
+            process = Process.GetProcessById(pi.dwProcessId);
+            _ = process.Handle; // hold a handle while the process exists, so the exit code stays readable
+            if (ResumeThread(pi.hThread) == uint.MaxValue) throw new Win32Exception();
+
+            var stdout = new StreamReader(new FileStream(stdoutRead, FileAccess.Read, 4096, isAsync: false), new UTF8Encoding(false));
+            var stderr = new StreamReader(new FileStream(stderrRead, FileAccess.Read, 4096, isAsync: false), new UTF8Encoding(false));
+            stdoutRead = null;
+            stderrRead = null;
+            var started = new EngineProcess(process, job, stdout, stderr);
+            job = null;
+            process = null;
+            failure = null;
+            return started;
         }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or IOException
+                                       or OutOfMemoryException or ExternalException)
         {
-            p.Dispose();
+            if (created && pi.hProcess != IntPtr.Zero) TerminateProcess(pi.hProcess, 1);
             failure = $"llmfit could not be started: {ex.Message}";
             return null;
         }
-        var job = ProcessJob.TryAttach(p);
-        try { p.StandardInput.Close(); } catch (IOException) { /* already gone */ }
-        failure = null;
-        return new EngineProcess(p, job);
+        finally
+        {
+            job?.Dispose();
+            process?.Dispose();
+            stdinRead?.Dispose();
+            stdinWrite?.Dispose();
+            stdoutRead?.Dispose();
+            stdoutWrite?.Dispose();
+            stderrRead?.Dispose();
+            stderrWrite?.Dispose();
+            if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
+            if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
+            if (attrList != IntPtr.Zero)
+            {
+                DeleteProcThreadAttributeList(attrList);
+                Marshal.FreeHGlobal(attrList);
+            }
+            if (handleArray != IntPtr.Zero) Marshal.FreeHGlobal(handleArray);
+            if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
+        }
     }
 
     /// <summary>Kills llmfit and every process it started. Never throws. Safe to call more than once.</summary>
@@ -102,15 +181,30 @@ internal sealed class EngineProcess : IDisposable
         }
     }
 
+    /// <summary>Tests only: closes the job handle without terminating it first, as happens when the app exits. The
+    /// kill-on-close job then ends every process in it.</summary>
+    internal void CloseJobHandleForTests()
+    {
+        lock (_gate)
+        {
+            _job?.Dispose();
+            _job = null;
+        }
+    }
+
+    /// <summary>Ends everything left in the job, then closes the pipes and the process handle.</summary>
     public void Dispose()
     {
         lock (_gate)
         {
             if (_disposed) return;
             _disposed = true;
+            _job?.Terminate(1);
             _job?.Dispose();
             _job = null;
         }
+        try { Stdout.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        try { Stderr.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
         try { Process.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
     }
 
@@ -132,4 +226,171 @@ internal sealed class EngineProcess : IDisposable
         if (tail.Length > keepChars) tail.Remove(0, tail.Length - keepChars);
         return tail.ToString();
     }
+
+    /// <summary>The Windows command line for <paramref name="exePath"/> and <paramref name="args"/>, quoted the way
+    /// the C runtime (and Rust's std::env::args) splits it back, so llmfit receives each argument exactly.</summary>
+    internal static string CommandLine(string exePath, IReadOnlyList<string> args)
+    {
+        var sb = new StringBuilder();
+        AppendArgument(sb, exePath);
+        foreach (var a in args) AppendArgument(sb, a);
+        return sb.ToString();
+    }
+
+    private static void AppendArgument(StringBuilder sb, string arg)
+    {
+        if (sb.Length != 0) sb.Append(' ');
+        if (arg.Length != 0 && !arg.Any(c => c is ' ' or '\t' or '\n' or '\v' or '"'))
+        {
+            sb.Append(arg);
+            return;
+        }
+        sb.Append('"');
+        for (var i = 0; i < arg.Length;)
+        {
+            var c = arg[i++];
+            if (c == '\\')
+            {
+                var count = 1;
+                while (i < arg.Length && arg[i] == '\\')
+                {
+                    i++;
+                    count++;
+                }
+                if (i == arg.Length) sb.Append('\\', count * 2);
+                else if (arg[i] == '"')
+                {
+                    sb.Append('\\', count * 2 + 1).Append('"');
+                    i++;
+                }
+                else sb.Append('\\', count);
+                continue;
+            }
+            if (c == '"') sb.Append('\\');
+            sb.Append(c);
+        }
+        sb.Append('"');
+    }
+
+    /// <summary>The app's environment with <paramref name="changes"/> applied, as a sorted Windows environment block.</summary>
+    internal static string EnvironmentBlock(IReadOnlyDictionary<string, string?>? changes)
+    {
+        var env = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())
+        {
+            if (e.Key is string k && e.Value is string v && k.Length > 0) env[k] = v;
+        }
+        if (changes is not null)
+        {
+            foreach (var (k, v) in changes)
+            {
+                if (v is null) env.Remove(k);
+                else env[k] = v;
+            }
+        }
+        var sb = new StringBuilder();
+        foreach (var (k, v) in env) sb.Append(k).Append('=').Append(v).Append('\0');
+        sb.Append('\0');
+        return sb.ToString();
+    }
+
+    private enum ChildEnd { Read, Write }
+
+    /// <summary>A pipe whose child end is inheritable and whose app end is not.</summary>
+    private static void CreatePipeOrThrow(out SafeFileHandle read, out SafeFileHandle write, ChildEnd childEnd)
+    {
+        var sa = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(), bInheritHandle = true };
+        if (!CreatePipe(out read, out write, ref sa, 0)) throw new Win32Exception();
+        var appEnd = childEnd == ChildEnd.Read ? write : read;
+        if (!SetHandleInformation(appEnd, HANDLE_FLAG_INHERIT, 0)) throw new Win32Exception();
+    }
+
+    private const uint CREATE_SUSPENDED = 0x00000004;
+    private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+    private const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
+    private const uint CREATE_NO_WINDOW = 0x08000000;
+    private const int STARTF_USESTDHANDLES = 0x00000100;
+    private const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
+    private const uint HANDLE_FLAG_INHERIT = 0x00000001;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SECURITY_ATTRIBUTES
+    {
+        public int nLength;
+        public IntPtr lpSecurityDescriptor;
+        [MarshalAs(UnmanagedType.Bool)] public bool bInheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct STARTUPINFO
+    {
+        public int cb;
+        public IntPtr lpReserved;
+        public IntPtr lpDesktop;
+        public IntPtr lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct STARTUPINFOEX
+    {
+        public STARTUPINFO StartupInfo;
+        public IntPtr lpAttributeList;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreatePipe(out SafeFileHandle hReadPipe, out SafeFileHandle hWritePipe,
+        ref SECURITY_ATTRIBUTES lpPipeAttributes, int nSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetHandleInformation(SafeFileHandle hObject, uint dwMask, uint dwFlags);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool InitializeProcThreadAttributeList(IntPtr lpAttributeList, int dwAttributeCount,
+        int dwFlags, ref IntPtr lpSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UpdateProcThreadAttribute(IntPtr lpAttributeList, uint dwFlags, IntPtr attribute,
+        IntPtr lpValue, IntPtr cbSize, IntPtr lpPreviousValue, IntPtr lpReturnSize);
+
+    [DllImport("kernel32.dll")]
+    private static extern void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcessW(string lpApplicationName, StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes, IntPtr lpThreadAttributes, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags, IntPtr lpEnvironment, string lpCurrentDirectory, ref STARTUPINFOEX lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint ResumeThread(IntPtr hThread);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TerminateProcess(IntPtr hProcess, uint uExitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
 }
