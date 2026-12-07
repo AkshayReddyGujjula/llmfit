@@ -8,7 +8,7 @@
                        "6e750d2d8457deb96d191b2e2c16be497c1d5f4f",
                        "fc8cea6fd1a440b6ac1228293bc3dfd50ef94492"
                    ],
-    "sha256":  "8cb719cdaa0117496ecb1e1fbf0171c605c064a7ae1e5b15e20eb265c0fa017e",
+    "sha256":  "139c142381f9ef4b4c51ff283a71db6cce16f1fc39d103ee8d7c2e813e7a2198",
     "cargo":  "cargo 1.100.1 (3acc79c0c 2026-11-05)",
     "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)"
 }

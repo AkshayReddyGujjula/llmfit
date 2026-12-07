@@ -38,6 +38,13 @@ function Invoke-Git {
     return (($out | Out-String).Trim())
 }
 
+# Keep the builder's home folder and checkout path out of the shipped exe. Rust embeds source paths
+# (panic locations, dependency paths), which would otherwise carry the local user name. The encoded form
+# keeps paths with spaces intact. The last matching rule wins, so the more specific repo root comes last.
+$sep = [char]0x1f
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$($env:USERPROFILE)=~" + $sep + "--remap-path-prefix=$repoRoot=llmfit"
+Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+
 Write-Host "Building llmfit (release, -j $Jobs) through the build lock..."
 Push-Location $repoRoot
 try {
