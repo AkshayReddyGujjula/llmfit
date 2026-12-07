@@ -1,17 +1,575 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Stub page from the shell. The Settings page lane replaces the body of this file (keep the root element, the scroll
-     area with PageScrollViewerStyle and the level-1 title). -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:pages="using:LlmFitWindows.App.Pages"
-    xmlns:controls="using:LlmFitWindows.App.Controls">
-    <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
-        <StackPanel MaxWidth="{StaticResource PageColumnMaxWidthReading}" Spacing="16">
-            <TextBlock x:Name="PageTitle" Text="Settings" Style="{StaticResource PageTitleStyle}"
-                       AutomationProperties.HeadingLevel="Level1" />
-            <controls:EmptyState Glyph="&#xE713;" Title="Not built yet" Body="The light and dark switch and llmfit's own options come here." />
+    xmlns:pages="using:LlmFitWindows.App.Pages">
+
+    <pages:AppPageBase.Resources>
+        <ResourceDictionary>
+            <Style x:Key="SettingsGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource AppSectionLabelTextStyle}">
+                <Setter Property="Margin" Value="0,16,0,0" />
+            </Style>
+            <Style x:Key="SettingsGroupStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
+                <Setter Property="Padding" Value="0" />
+            </Style>
+            <Style x:Key="SettingsRowGridStyle" TargetType="Grid">
+                <Setter Property="Padding" Value="20,16,20,16" />
+                <Setter Property="ColumnSpacing" Value="16" />
+                <Setter Property="RowSpacing" Value="10" />
+            </Style>
+            <Style x:Key="SettingsIconStyle" TargetType="FontIcon">
+                <Setter Property="FontSize" Value="20" />
+                <Setter Property="VerticalAlignment" Value="Top" />
+                <Setter Property="Margin" Value="0,2,0,0" />
+                <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+            </Style>
+            <Style x:Key="SettingsHeaderStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodyTextStyle}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="SettingsDescriptionStyle" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
+            </Style>
+            <Style x:Key="SettingsErrorStyle" TargetType="TextBlock" BasedOn="{StaticResource AppCaptionTextStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource CriticalTextBrush}" />
+            </Style>
+            <Style x:Key="SettingsDividerStyle" TargetType="Border">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Background" Value="{ThemeResource DividerBrush}" />
+            </Style>
+            <Style x:Key="SettingsSuccessBannerStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource PositiveFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource PositiveTextBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="14,10,14,10" />
+            </Style>
+            <Style x:Key="SettingsInfoBannerStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SelectedFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource AccentBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="14,10,14,10" />
+            </Style>
+            <Style x:Key="SettingsWarnBannerStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CautionFillBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CautionTextBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="14,10,14,10" />
+            </Style>
+        </ResourceDictionary>
+    </pages:AppPageBase.Resources>
+
+    <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScrollViewerStyle}">
+        <StackPanel x:Name="PageColumn" Spacing="8" MaxWidth="{StaticResource PageColumnMaxWidthReading}" HorizontalAlignment="Stretch">
+            <!-- Header row -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="PageTitle" Text="Settings" Style="{StaticResource PageTitleStyle}"
+                           Margin="0"
+                           AutomationProperties.HeadingLevel="Level1"
+                           AutomationProperties.AutomationId="Settings_Title" />
+                <Button x:Name="ResetAllButton" Grid.Column="1" Content="Reset llmfit options"
+                        Click="ResetAllButton_Click"
+                        Style="{StaticResource PageHeaderButtonStyle}"
+                        AutomationProperties.AutomationId="Settings_ResetAll"
+                        ToolTipService.ToolTip="Clear all saved llmfit path and endpoint overrides" />
+            </Grid>
+
+            <!-- Status / fallback / write-problem banners -->
+            <Border x:Name="NoticeBanner" Style="{StaticResource SettingsSuccessBannerStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="Settings_Notice">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE73E;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
+                              Foreground="{ThemeResource PositiveTextBrush}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Saved" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource PositiveTextBrush}" />
+                        <TextBlock x:Name="NoticeBannerMessage" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                    <Button x:Name="DismissNoticeButton" Grid.Column="2" Content="Dismiss" Click="DismissNoticeButton_Click"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="Settings_DismissNotice" />
+                </Grid>
+            </Border>
+
+            <Border x:Name="StorageFallbackBanner" Style="{StaticResource SettingsInfoBannerStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="Settings_StorageFallback">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE946;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
+                              Foreground="{ThemeResource AccentBrush}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Using per-user settings folder" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource AccentBrush}" />
+                        <TextBlock x:Name="StorageFallbackMessage" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border x:Name="StorageProblemBanner" Style="{StaticResource SettingsWarnBannerStyle}" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="Settings_StorageProblem">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7BA;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
+                              Foreground="{ThemeResource CautionTextBrush}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Settings file problem" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource CautionTextBrush}" />
+                        <TextBlock x:Name="StorageProblemMessage" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 1. Appearance (app presentation) -->
+            <TextBlock Text="Appearance" Style="{StaticResource SettingsGroupLabelStyle}"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <Border Style="{StaticResource SettingsGroupStyle}">
+                <Grid Style="{StaticResource SettingsRowGridStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE793;" Style="{StaticResource SettingsIconStyle}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="8">
+                        <TextBlock Text="App theme" Style="{StaticResource SettingsHeaderStyle}" />
+                        <RadioButtons x:Name="AppearanceChoice" MaxColumns="3"
+                                      SelectionChanged="AppearanceChoice_SelectionChanged"
+                                      AutomationProperties.Name="App theme">
+                            <RadioButton x:Name="ThemeLightRadio" Content="Light"
+                                         AutomationProperties.AutomationId="Settings_Theme_Light"
+                                         ToolTipService.ToolTip="Use light colours." />
+                            <RadioButton x:Name="ThemeDarkRadio" Content="Dark"
+                                         AutomationProperties.AutomationId="Settings_Theme_Dark"
+                                         ToolTipService.ToolTip="Use dark colours." />
+                            <RadioButton x:Name="ThemeSystemRadio" Content="Use the Windows setting"
+                                         AutomationProperties.AutomationId="Settings_Theme_System"
+                                         ToolTipService.ToolTip="Follow the Windows app theme." />
+                        </RadioButtons>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. llama.cpp -->
+            <TextBlock Text="llama.cpp" Style="{StaticResource SettingsGroupLabelStyle}"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <Border Style="{StaticResource SettingsGroupStyle}">
+                <StackPanel>
+                    <!-- llama.cpp path flag and LLAMA_CPP_PATH -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE8B7;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="llama.cpp binaries folder (--llama-cpp-path / LLAMA_CPP_PATH)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="LlamaCppHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                            <TextBlock x:Name="LlamaCppInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                            <TextBox x:Name="LlamaCppPathBox"
+                                     PlaceholderText="Leave blank to use LLAMA_CPP_PATH or PATH"
+                                     AutomationProperties.Name="llama.cpp binaries folder"
+                                     AutomationProperties.AutomationId="Settings_LlamaCppPath" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="BrowseLlamaCppButton" Content="Browse..." Click="BrowseLlamaCppButton_Click"
+                                        AutomationProperties.AutomationId="Settings_BrowseLlamaCpp" />
+                                <Button x:Name="SaveLlamaCppButton" Content="Save folder" Click="SaveLlamaCppButton_Click"
+                                        AutomationProperties.AutomationId="Settings_SaveLlamaCpp" />
+                                <Button x:Name="ClearLlamaCppButton" Content="Clear" Click="ClearLlamaCppButton_Click"
+                                        AutomationProperties.AutomationId="Settings_ClearLlamaCpp" />
+                            </StackPanel>
+                            <TextBlock x:Name="LlamaCppErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LlamaCppError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- LLAMA_SERVER_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="llama-server host (LLAMA_SERVER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="LlamaServerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="LlamaServerHostBox" PlaceholderText="For example http://127.0.0.1:8080"
+                                     AutomationProperties.Name="llama-server host"
+                                     AutomationProperties.AutomationId="Settings_LlamaServerHost" />
+                            <TextBlock x:Name="LlamaServerHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LlamaServerHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- LLAMA_SERVER_PORT -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE968;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="llama-server port (LLAMA_SERVER_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="LlamaServerPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                            <TextBox x:Name="LlamaServerPortBox" PlaceholderText="8080" Width="180" HorizontalAlignment="Left"
+                                     AutomationProperties.Name="llama-server port"
+                                     AutomationProperties.AutomationId="Settings_LlamaServerPort" />
+                            <TextBlock x:Name="LlamaServerPortErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LlamaServerPortError" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SaveLlamaServerButton" Content="Save llama-server settings"
+                                        Click="SaveLlamaServerButton_Click"
+                                        AutomationProperties.AutomationId="Settings_SaveLlamaServer" />
+                                <Button x:Name="ClearLlamaServerButton" Content="Clear"
+                                        Click="ClearLlamaServerButton_Click"
+                                        AutomationProperties.AutomationId="Settings_ClearLlamaServer" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Model catalogue -->
+            <TextBlock Text="Model catalogue" Style="{StaticResource SettingsGroupLabelStyle}"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <Border Style="{StaticResource SettingsGroupStyle}">
+                <Grid Style="{StaticResource SettingsRowGridStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <FontIcon Glyph="&#xE8A5;" Style="{StaticResource SettingsIconStyle}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Custom models file (LLMFIT_CUSTOM_MODELS)" Style="{StaticResource SettingsHeaderStyle}" />
+                        <TextBlock x:Name="CustomModelsHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                        <TextBox x:Name="CustomModelsPathBox"
+                                 PlaceholderText="Leave blank for llmfit's default custom_models.json"
+                                 AutomationProperties.Name="Custom models file"
+                                 AutomationProperties.AutomationId="Settings_CustomModelsPath" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="BrowseCustomModelsButton" Content="Browse..." Click="BrowseCustomModelsButton_Click"
+                                    AutomationProperties.AutomationId="Settings_BrowseCustomModels" />
+                            <Button x:Name="SaveCustomModelsButton" Content="Save file" Click="SaveCustomModelsButton_Click"
+                                    AutomationProperties.AutomationId="Settings_SaveCustomModels" />
+                            <Button x:Name="ClearCustomModelsButton" Content="Clear" Click="ClearCustomModelsButton_Click"
+                                    AutomationProperties.AutomationId="Settings_ClearCustomModels" />
+                        </StackPanel>
+                        <TextBlock x:Name="CustomModelsErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                   AutomationProperties.AutomationId="Settings_CustomModelsError" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 4. Provider endpoints -->
+            <TextBlock Text="Provider endpoints" Style="{StaticResource SettingsGroupLabelStyle}"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <Border Style="{StaticResource SettingsGroupStyle}">
+                <StackPanel>
+                    <!-- OLLAMA_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Ollama host (OLLAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="OllamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="OllamaHostBox" PlaceholderText="http://localhost:11434"
+                                     AutomationProperties.Name="Ollama host"
+                                     AutomationProperties.AutomationId="Settings_OllamaHost" />
+                            <TextBlock x:Name="OllamaHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_OllamaHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- LMSTUDIO_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="LM Studio host (LMSTUDIO_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="LmStudioHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="LmStudioHostBox" PlaceholderText="http://127.0.0.1:1234"
+                                     AutomationProperties.Name="LM Studio host"
+                                     AutomationProperties.AutomationId="Settings_LmStudioHost" />
+                            <TextBlock x:Name="LmStudioHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LmStudioHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- LMSTUDIO_API_KEY -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE8D7;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="LM Studio API key (LMSTUDIO_API_KEY)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="LmStudioApiKeyHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <PasswordBox x:Name="LmStudioApiKeyBox" PlaceholderText="Leave blank if not required"
+                                         PasswordRevealMode="Peek"
+                                         AutomationProperties.Name="LM Studio API key"
+                                         AutomationProperties.AutomationId="Settings_LmStudioApiKey" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- DOCKER_MODEL_RUNNER_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Docker Model Runner host (DOCKER_MODEL_RUNNER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="DockerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="DockerHostBox" PlaceholderText="http://localhost:12434"
+                                     AutomationProperties.Name="Docker Model Runner host"
+                                     AutomationProperties.AutomationId="Settings_DockerModelRunnerHost" />
+                            <TextBlock x:Name="DockerHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_DockerModelRunnerHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- VLLM_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="vLLM host (VLLM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="VllmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="VllmHostBox" PlaceholderText="http://localhost:8000"
+                                     AutomationProperties.Name="vLLM host"
+                                     AutomationProperties.AutomationId="Settings_VllmHost" />
+                            <TextBlock x:Name="VllmHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_VllmHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- VLLM_PORT -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE968;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="vLLM port (VLLM_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="VllmPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="VllmPortBox" PlaceholderText="8000" Width="180" HorizontalAlignment="Left"
+                                     AutomationProperties.Name="vLLM port"
+                                     AutomationProperties.AutomationId="Settings_VllmPort" />
+                            <TextBlock x:Name="VllmPortErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_VllmPortError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- MLX_LM_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="MLX server host (MLX_LM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="MlxLmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="MlxLmHostBox" PlaceholderText="http://localhost:8080"
+                                     AutomationProperties.Name="MLX server host"
+                                     AutomationProperties.AutomationId="Settings_MlxLmHost" />
+                            <TextBlock x:Name="MlxLmHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_MlxLmHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- RAMALAMA_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="RamaLama host (RAMALAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="RamaLamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                            <TextBox x:Name="RamaLamaHostBox" PlaceholderText="http://localhost:8080"
+                                     AutomationProperties.Name="RamaLama host"
+                                     AutomationProperties.AutomationId="Settings_RamaLamaHost" />
+                            <TextBlock x:Name="RamaLamaHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_RamaLamaHostError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsDividerStyle}" />
+
+                    <!-- FERRUM_HOST -->
+                    <Grid Style="{StaticResource SettingsRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="Ferrum host (FERRUM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock x:Name="FerrumHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
+                            <TextBox x:Name="FerrumHostBox" PlaceholderText="http://localhost:8000"
+                                     AutomationProperties.Name="Ferrum host"
+                                     AutomationProperties.AutomationId="Settings_FerrumHost" />
+                            <TextBlock x:Name="FerrumHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_FerrumHostError" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SaveProvidersButton" Content="Save provider settings"
+                                        Click="SaveProvidersButton_Click"
+                                        AutomationProperties.AutomationId="Settings_SaveProviders" />
+                                <Button x:Name="ClearProvidersButton" Content="Clear provider settings"
+                                        Click="ClearProvidersButton_Click"
+                                        AutomationProperties.AutomationId="Settings_ClearProviders" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Storage location footer -->
+            <TextBlock x:Name="StorageFooterText" Style="{StaticResource AppCaptionTextStyle}" Margin="0,8,0,0"
+                       IsTextSelectionEnabled="True"
+                       AutomationProperties.AutomationId="Settings_StorageFooter" />
         </StackPanel>
     </ScrollViewer>
 </pages:AppPageBase>

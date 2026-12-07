@@ -1,0 +1,19 @@
+{
+  "name": "about-version-mismatch",
+  "page": "About",
+  "parameter": null,
+  "description": "About page when llmfit --version and engine.json disagree: shows both versions clearly.",
+  "data": {
+    "appVersion": "0.1.0",
+    "probeState": "Ready",
+    "probedVersion": "1.1.24",
+    "probedVersionRaw": "llmfit 1.1.24",
+    "manifest": {
+      "version": "1.1.22",
+      "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+      "baseTag": "v1.1.22"
+    },
+    "licenseText": "MIT License\n\nCopyright (c) 2026 Alex Jones",
+    "noticesText": "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. This is not an official llmfit project."
+  }
+}

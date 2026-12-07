@@ -1,11 +1,247 @@
+using System.Reflection;
+using LlmFitWindows.Core;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.About;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.System;
+
 namespace LlmFitWindows.App.Pages;
 
-/// <summary>The About page. Stub from the shell.</summary>
+/// <summary>
+/// About page: app version, engine version and commit (from <c>engine\engine.json</c> and <c>llmfit --version</c>),
+/// llmfit's MIT licence, author credit with repository link, third-party notices and the unofficial-project notice.
+/// </summary>
 public sealed partial class AboutPage : AppPageBase
 {
+    private CancellationTokenSource? _loadCts;
+    private AboutViewState _state;
+    private bool _loaded;
+
     public AboutPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => IsReady = true;
+        _state = AboutViewStateBuilder.Loading(ReadAppVersion());
+        AutomationProperties.SetName(Logo, $"{ProductInfo.ProductName} logo");
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+        ActualThemeChanged += (_, _) => ShowLogo();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = true;
+        ShowLogo();
+        _ = LoadAsync();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _loaded = false;
+        CancelLoad();
+    }
+
+    public override bool HandleShortcut(AppShortcut shortcut)
+    {
+        if (shortcut == AppShortcut.Refresh && !IsToolRun)
+        {
+            _ = LoadAsync();
+            return true;
+        }
+        return false;
+    }
+
+    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsToolRun) _ = LoadAsync();
+    }
+
+    private async void RepoLinkButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun) return;
+        try
+        {
+            await Launcher.LaunchUriAsync(new Uri(_state.RepoUrl, UriKind.Absolute));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.Log.LogWarning(ex, "Could not open repository link {Url}.", _state.RepoUrl);
+        }
+    }
+
+    private void CancelLoad()
+    {
+        if (_loadCts is null) return;
+        try { _loadCts.Cancel(); } catch (ObjectDisposedException) { }
+        _loadCts.Dispose();
+        _loadCts = null;
+    }
+
+    private async Task LoadAsync()
+    {
+        CancelLoad();
+        var appVersion = ReadAppVersion();
+
+        if (IsToolRun)
+        {
+            ApplyState(AboutViewStateBuilder.FromStateData(StateData, appVersion));
+            IsReady = true;
+            return;
+        }
+
+        ApplyState(AboutViewStateBuilder.Loading(appVersion));
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+
+        try
+        {
+            var next = await AboutLoader.LoadAsync(appVersion, host: EngineHost.Shared, ct: cts.Token);
+            if (!_loaded || cts.IsCancellationRequested) return;
+            ApplyState(next);
+            IsReady = true;
+        }
+        catch (OperationCanceledException)
+        {
+            // Replaced by another refresh or unloaded.
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "About: load");
+            IsReady = true;
+        }
+    }
+
+    private void ApplyState(AboutViewState state)
+    {
+        _state = state;
+        RefreshButton.IsEnabled = !IsToolRun && !state.IsLoading;
+
+        ProductVersionText.Text = $"{state.ProductName}, version {state.AppVersion}";
+        AppDescriptionText.Text = AboutViewState.AppDescriptionLine;
+        UnofficialNoticeText.Text = state.UnofficialNotice;
+
+        if (state.IsLoading)
+        {
+            LoadingView.Visibility = Visibility.Visible;
+            DetailsCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        LoadingView.Visibility = Visibility.Collapsed;
+        DetailsCard.Visibility = Visibility.Visible;
+
+        // Engine version & commit
+        EngineVersionText.Text = state.Engine.VersionSummary;
+        EngineCommitText.Text = $"Commit: {state.Engine.CommitSummary}";
+
+        if (state.Engine.VersionsDisagree)
+        {
+            ShowEngineBanner(
+                isError: false,
+                glyph: "\uE7BA",
+                title: "Engine versions disagree",
+                message: $"llmfit --version reported {state.Engine.ProbedVersion}, while engine.json recorded {state.Engine.ManifestVersion}.");
+        }
+        else if (state.Engine.ProbeState != EngineState.Ready)
+        {
+            var isError = state.Engine.ProbeState != EngineState.Missing;
+            ShowEngineBanner(
+                isError: isError,
+                glyph: isError ? "\uEA39" : "\uE7BA",
+                title: state.Engine.ProbeState switch
+                {
+                    EngineState.Missing => "Engine not found",
+                    EngineState.TooOld => "Engine version is too old",
+                    _ => "Engine check failed",
+                },
+                message: state.Engine.ProbeMessage ?? "The llmfit engine could not be checked.");
+        }
+        else
+        {
+            EngineStatusBanner.Visibility = Visibility.Collapsed;
+        }
+
+        if (!string.IsNullOrWhiteSpace(state.Engine.ManifestProblem))
+        {
+            ManifestProblemText.Text = state.Engine.ManifestProblem;
+            ManifestProblemText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ManifestProblemText.Visibility = Visibility.Collapsed;
+        }
+
+        // Author credit & repo link
+        AuthorCreditText.Text = state.AuthorCredit;
+        RepoLinkButton.Content = state.RepoUrl;
+        AutomationProperties.SetName(RepoLinkButton, $"{state.AuthorCredit} ({state.RepoUrl})");
+        ToolTipService.SetToolTip(RepoLinkButton, $"Open {state.RepoUrl} in your browser");
+
+        // MIT licence
+        if (state.License.IsAvailable)
+        {
+            LicenseText.Text = state.License.Text;
+            LicenseBox.Visibility = Visibility.Visible;
+            LicenseMissingText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            LicenseBox.Visibility = Visibility.Collapsed;
+            LicenseMissingText.Text = state.License.MissingMessage ?? "The llmfit LICENSE file was not found.";
+            LicenseMissingText.Visibility = Visibility.Visible;
+        }
+
+        // Third-party notices
+        if (state.ThirdPartyNotices.IsAvailable)
+        {
+            NoticesText.Text = state.ThirdPartyNotices.Text;
+            NoticesBox.Visibility = Visibility.Visible;
+            NoticesMissingText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            NoticesBox.Visibility = Visibility.Collapsed;
+            NoticesMissingText.Text = state.ThirdPartyNotices.MissingMessage ?? "THIRD-PARTY-NOTICES.txt was not found.";
+            NoticesMissingText.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ShowEngineBanner(bool isError, string glyph, string title, string message)
+    {
+        EngineStatusBanner.Style = (Style)Resources[isError ? "AboutErrorBannerStyle" : "AboutWarnBannerStyle"];
+        EngineStatusIcon.Style = (Style)Resources[isError ? "AboutErrorIconStyle" : "AboutWarnIconStyle"];
+        EngineStatusTitle.Style = (Style)Resources[isError ? "AboutErrorTitleStyle" : "AboutWarnTitleStyle"];
+        EngineStatusIcon.Glyph = glyph;
+        EngineStatusTitle.Text = title;
+        EngineStatusMessage.Text = message;
+        EngineStatusBanner.Visibility = Visibility.Visible;
+    }
+
+    private void ShowLogo()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "Assets",
+            ActualTheme == ElementTheme.Dark ? "logo-dark.png" : "logo-light.png");
+        if (!File.Exists(file))
+        {
+            Logo.Visibility = Visibility.Collapsed;
+            return;
+        }
+        Logo.Source = new BitmapImage(new Uri(file));
+        Logo.Visibility = Visibility.Visible;
+    }
+
+    private static string ReadAppVersion()
+    {
+        var asm = typeof(AboutPage).Assembly;
+        var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(info))
+        {
+            var plus = info.IndexOf('+');
+            return plus > 0 ? info[..plus] : info;
+        }
+        return asm.GetName().Version?.ToString(3) ?? "0.1.0";
     }
 }

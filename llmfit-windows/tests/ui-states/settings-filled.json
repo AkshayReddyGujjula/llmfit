@@ -1,0 +1,26 @@
+{
+  "name": "settings-filled",
+  "page": "Settings",
+  "parameter": null,
+  "description": "Settings page filled with saved theme, llama.cpp folder, custom models file and provider endpoints.",
+  "data": {
+    "theme": "System",
+    "storageKind": "Portable",
+    "storagePath": "D:\\Tools\\LlmFitWindows",
+    "noticeMessage": "Saved provider settings. Applied to every llmfit call from now on.",
+    "options": {
+      "llamaCppPath": "C:\\Tools\\llama-cpp",
+      "llamaServerHost": "http://127.0.0.1:8080",
+      "llamaServerPort": "8080",
+      "customModelsPath": "C:\\Data\\llmfit\\custom_models.json",
+      "ollamaHost": "http://localhost:11434",
+      "lmStudioHost": "http://127.0.0.1:1234",
+      "dockerModelRunnerHost": "http://localhost:12434",
+      "vllmHost": "http://localhost:8000",
+      "vllmPort": "8000",
+      "mlxLmHost": "http://localhost:8080",
+      "ramaLamaHost": "http://localhost:8080",
+      "ferrumHost": "http://localhost:8000"
+    }
+  }
+}

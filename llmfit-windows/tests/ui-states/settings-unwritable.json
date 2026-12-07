@@ -1,0 +1,18 @@
+{
+  "name": "settings-unwritable",
+  "page": "Settings",
+  "parameter": null,
+  "description": "Settings page when the app folder is read-only and writing settings fails, showing the fallback note and warning.",
+  "data": {
+    "theme": "Dark",
+    "storageKind": "PerUser",
+    "storagePath": "C:\\Users\\user\\AppData\\Local\\LlmFitWindows",
+    "storageProblem": "The settings could not be saved to C:\\Users\\user\\AppData\\Local\\LlmFitWindows\\settings.json (Access is denied). They last until the app closes.",
+    "options": {
+      "ollamaHost": "http://localhost:11434"
+    },
+    "inheritedEnvironment": {
+      "LLAMA_CPP_PATH": "C:\\Tools\\llama-from-env"
+    }
+  }
+}
