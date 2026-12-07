@@ -1,0 +1,144 @@
+{
+  "name": "this-pc-profile-warnings",
+  "page": "ThisPc",
+  "description": "This PC with a user profile folder that holds one valid profile and two malformed files: the warning banner, llmfit's estimation and calibration wording, and its VRAM note.",
+  "data": {
+    "system": {
+      "providers": {
+        "llama.cpp": {
+          "available": false,
+          "binary_style": "separate",
+          "detection_hint": "not in PATH, set LLAMA_CPP_PATH",
+          "llama_cli_path": null,
+          "llama_server_path": null,
+          "server_running": false
+        }
+      },
+      "system": {
+        "available_ram_gb": 13.39,
+        "backend": "SYCL",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 1,
+        "gpu_name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+        "gpu_vram_gb": 17.98,
+        "gpus": [
+          {
+            "backend": "SYCL",
+            "count": 1,
+            "free_vram_gb": null,
+            "memory_bandwidth_gbps": null,
+            "name": "Intel(R) Arc(TM) 140V GPU (16GB)",
+            "pcie_links": [],
+            "unified_memory": true,
+            "vram_gb": 17.98
+          }
+        ],
+        "has_gpu": true,
+        "total_ram_gb": 31.55,
+        "unified_memory": true
+      }
+    },
+    "hardwarePath": {
+      "path": "C:\\llmfit-profiles",
+      "exists": true
+    },
+    "hardwareList": {
+      "profiles": [
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 400.0,
+          "gpu_compute_tflops_fp16": null,
+          "gpu_memory_bandwidth_gbps": 400.0,
+          "name": "apple-m3-max-128gb",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "name": "nvidia-rtx-4090",
+          "origin": "bundled",
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        {
+          "calibration_entries": 1,
+          "ddr_bandwidth_gbps": 256.0,
+          "gpu_compute_tflops_fp16": 29.7,
+          "gpu_memory_bandwidth_gbps": 256.0,
+          "name": "ryzen-ai-max-plus-395",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "name": "zz-test-profile",
+          "origin": "user",
+          "total_ram_gb": 64.0,
+          "unified_memory": false,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "ddr_bandwidth_gbps": 90.0,
+          "gpu_compute_tflops_fp16": 165.2,
+          "calibration_entries": 1
+        }
+      ],
+      "errors": [
+        {
+          "path": "C:\\llmfit-profiles\\broken.json",
+          "error": "expected value at line 1 column 1"
+        },
+        {
+          "path": "C:\\llmfit-profiles\\other-file.json",
+          "error": "missing field `schema_version`"
+        }
+      ]
+    },
+    "hardwareShow": {
+      "origin": "user",
+      "calibration_applied": false,
+      "profile": {
+        "schema_version": 1,
+        "name": "zz-test-profile",
+        "hardware": {
+          "total_ram_gb": 64.0,
+          "unified_memory": false,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "ddr_bandwidth_gbps": 90.0,
+          "gpu_compute_tflops_fp16": 165.2
+        },
+        "estimation": {
+          "efficiency": 0.62,
+          "run_mode_factors": {
+            "gpu": 1.1,
+            "cpu_offload": 0.9
+          }
+        },
+        "calibration": [
+          {
+            "model": "openai/gpt-oss-120b",
+            "quant": "MXFP4",
+            "run_mode": "cpu_offload",
+            "measured_tps": 12.5,
+            "source": "test-source"
+          }
+        ],
+        "match": {
+          "gpu_name_contains": "RTX 4090"
+        }
+      },
+      "effective": {
+        "total_ram_gb": 64.0,
+        "unified_memory": false,
+        "gpu_vram_gb": 24.0,
+        "gpu_bandwidth_gbps": 1008.0,
+        "efficiency": 0.62
+      }
+    },
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.22\n- OS: windows (x86_64)\n"
+  }
+}

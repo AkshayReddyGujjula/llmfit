@@ -28,6 +28,8 @@ public sealed class ThisPcViewStateTests
         Assert.Equal("1", sys.GpuCountText);
         Assert.Equal("17.98", sys.GpuVramGbText);
         Assert.Equal("-", sys.GpuAvailableGbText);
+        Assert.Equal("Intel(R) Arc(TM) 140V GPU (16GB) (unified memory, 17.98 GB shared, SYCL)", sys.GpuSummary);
+        Assert.Equal(sys.GpuSummary, sys.GpuBarSummary);
 
         Assert.Single(sys.Gpus);
         var gpu = sys.Gpus[0];
@@ -60,9 +62,9 @@ public sealed class ThisPcViewStateTests
         Assert.Equal(ThisPcSectionState.Ready, profiles.State);
         Assert.Equal(3, profiles.Profiles.Count);
         Assert.Equal("apple-m3-max-128gb", profiles.Profiles[0].Name);
-        Assert.Equal("128.0", profiles.Profiles[0].TotalRamGbText);
+        Assert.Equal("128", profiles.Profiles[0].TotalRamGbText);
         Assert.Equal("Yes", profiles.Profiles[0].UnifiedMemoryText);
-        Assert.Equal("400.0", profiles.Profiles[0].GpuBandwidthGbpsText);
+        Assert.Equal("400", profiles.Profiles[0].GpuBandwidthGbpsText);
         Assert.Equal("-", profiles.Profiles[0].GpuComputeTflopsFp16Text);
         Assert.Equal("bundled", profiles.Profiles[0].Origin);
 
@@ -75,11 +77,14 @@ public sealed class ThisPcViewStateTests
         Assert.Equal("1", detail.SchemaVersionText);
         Assert.Equal("RTX 4090", detail.MatchGpuContains);
         Assert.False(detail.CalibrationApplied);
-        Assert.Contains(detail.HardwareEntries, r => r.Label == "Total RAM" && r.Value == "64.0 GB");
-        Assert.Contains(detail.HardwareEntries, r => r.Label == "GPU bandwidth" && r.Value == "1008.0 GB/s");
-        Assert.Equal("64.0", detail.Effective.TotalRamGbText);
-        Assert.Equal("17.98202751159668", detail.Effective.GpuVramGbText);
-        Assert.Equal("1008.0", detail.Effective.GpuBandwidthGbpsText);
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "Total RAM" && r.Value == "64.00 GB");
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "GPU bandwidth" && r.Value == "1008 GB/s");
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "DDR bandwidth" && r.Value == "90 GB/s");
+        Assert.Contains(detail.HardwareEntries, r => r.Label == "GPU fp16 throughput" && r.Value == "165.2 TFLOP/s");
+        Assert.Equal("Note: profiles carry no VRAM figure, so VRAM stays as detected here.", detail.EffectiveNote);
+        Assert.Equal("64.00", detail.Effective.TotalRamGbText);
+        Assert.Equal("17.98", detail.Effective.GpuVramGbText);
+        Assert.Equal("1008", detail.Effective.GpuBandwidthGbpsText);
         Assert.Equal("0.55", detail.Effective.EfficiencyText);
     }
 
@@ -155,6 +160,31 @@ public sealed class ThisPcViewStateTests
         Assert.Equal("#0: Gen 4 x16 (max Gen 4 x16)", pcie.Gpus[0].PcieLinks[0]);
         Assert.Equal("22.10", pcie.Gpus[0].FreeVramGbText);
         Assert.Equal("1008.0", pcie.Gpus[0].MemoryBandwidthGbpsText);
+        Assert.Equal("Test Discrete GPU x2 (24.00 GB VRAM each = 48 GB total, 22.10 GB free, CUDA)", pcie.GpuSummary);
+        Assert.Equal(pcie.GpuSummary, pcie.GpuBarSummary);
+
+        // More GPU groups than the bar shows: llmfit's TUI bar appends " +N more" (tui_ui.rs, draw_system_bar).
+        var twoGroupsDoc = pcieDoc with
+        {
+            System = pcieDoc.System! with
+            {
+                Gpus =
+                [
+                    pcieDoc.System.Gpus![0],
+                    new GpuGroup
+                    {
+                        Name = "Second GPU",
+                        Backend = "CUDA",
+                        Count = new LlmNumber("1"),
+                        VramGb = new LlmNumber("12.00"),
+                        UnifiedMemory = false,
+                    },
+                ],
+            },
+        };
+        var twoGroups = ThisPcViewStateBuilder.BuildSystem(twoGroupsDoc);
+        Assert.Equal("Test Discrete GPU x2 (24.00 GB VRAM each = 48 GB total, 22.10 GB free, CUDA) +1 more", twoGroups.GpuBarSummary);
+        Assert.Equal("Test Discrete GPU x2 (24.00 GB VRAM each = 48 GB total, 22.10 GB free, CUDA)", twoGroups.GpuSummary);
 
         var calJson = """
         {
@@ -174,11 +204,32 @@ public sealed class ThisPcViewStateTests
         """;
         var showDoc = JsonSerializer.Deserialize<HardwareShowDocument>(calJson, LlmFitParsers.Options)!;
         var detail = ThisPcViewStateBuilder.BuildProfileDetailFromDocument(showDoc);
-        Assert.Contains(detail.EstimationEntries, e => e.Label == "Efficiency" && e.Value == "0.72");
-        Assert.Contains(detail.EstimationEntries, e => e.Label == "Run mode factor (gpu)" && e.Value == "1.0");
+        Assert.Contains(detail.EstimationEntries, e => e.Label == "Bandwidth efficiency" && e.Value == "0.72");
+        Assert.Contains(detail.EstimationEntries, e => e.Label == "Run mode gpu" && e.Value == "x1.00");
         Assert.Single(detail.CalibrationEntries);
         Assert.Equal("55.2", detail.CalibrationEntries[0].MeasuredTpsText);
-        Assert.Equal("GPU", detail.CalibrationEntries[0].RunMode);
+        Assert.Equal("gpu", detail.CalibrationEntries[0].RunMode);
+        Assert.Null(detail.EffectiveNote);
+
+        // A profile that leaves fp16 out still shows llmfit's own "not set" row; a non-unified profile gets
+        // llmfit's VRAM note under "On this machine".
+        const string notSetJson = """
+        {
+          "origin": "bundled",
+          "calibration_applied": false,
+          "profile": {
+            "schema_version": 1,
+            "name": "not-set-profile",
+            "hardware": { "total_ram_gb": 64.0, "unified_memory": false, "gpu_memory_bandwidth_gbps": 1008.0, "ddr_bandwidth_gbps": 90.0 }
+          },
+          "effective": { "total_ram_gb": 64.0, "unified_memory": false, "gpu_vram_gb": 24.0, "gpu_bandwidth_gbps": 1008.0, "efficiency": 0.55 }
+        }
+        """;
+        var notSetDoc = JsonSerializer.Deserialize<HardwareShowDocument>(notSetJson, LlmFitParsers.Options)!;
+        var notSet = ThisPcViewStateBuilder.BuildProfileDetailFromDocument(notSetDoc);
+        Assert.Contains(notSet.HardwareEntries,
+            r => r.Label == "GPU fp16 throughput" && r.Value == "not set (prefill and TTFT report null)");
+        Assert.Equal("Note: profiles carry no VRAM figure, so VRAM stays as detected here.", notSet.EffectiveNote);
     }
 
     [Fact]
@@ -211,7 +262,7 @@ public sealed class ThisPcViewStateTests
         });
         var badJson = await ThisPcLoader.LoadSystemAsync(client);
         Assert.Equal(ThisPcStateKind.BadOutput, badJson.Kind);
-        Assert.Contains("bad JSON", badJson.ErrorBody);
+        Assert.Equal(LlmFitMessages.BadJson, badJson.ErrorBody);
 
         // Hardware validate valid (exit 0)
         fake.Scenario(new

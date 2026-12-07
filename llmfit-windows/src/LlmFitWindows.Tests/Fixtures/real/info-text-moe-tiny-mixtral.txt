@@ -1,0 +1,54 @@
+
+=== TitanML/tiny-mixtral ===
+
+Provider: titanml
+Parameters: 247M
+Quantization: Q4_K_M
+Best Quant: Q8_0
+Context Length: 131072 tokens
+Use Case: Lightweight, edge deployment
+Category: General
+Released: 2024-04-24
+License: Unknown
+Runtime: llama.cpp (baseline est. ~880.0 tok/s)
+
+Score Breakdown:
+  Overall Score: 69.0 / 100
+  Quality: 31  Speed: 100  Fit: 100  Context: 100
+  Baseline Est. Speed: 880.0 tok/s
+
+Estimate Basis:
+  Confidence: estimated
+  Method: per-backend heuristic constant ΓÇö GPU not in the bandwidth table,
+          so expect a wide error band. Please report your GPU model so we
+          can add real bandwidth data (github.com/AlexsJones/llmfit/issues).
+  Models single-request generation at ctx <= 8192 tokens.
+  Prompt processing (prefill/TTFT) is not estimated for this model/hardware.
+  Baseline error band is roughly +/-30%.
+  Verify on this machine:
+    llmfit bench "TitanML/tiny-mixtral"    (against a running provider)
+    llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128    (compare the tg128 row; get the path via `llmfit download`)
+
+Resource Requirements:
+  Min VRAM: 0.5 GB
+  Min RAM: 1.0 GB (CPU inference)
+  Recommended RAM: 2.0 GB
+  Disk (est): 0.3 GB (at Q8_0)
+  Disk/quant: Q8_0: 0.3G  Q6_K: 0.2G  Q5_K_M: 0.2G  Q4_K_M: 0.1G  Q3_K_M: 0.1G  Q2_K: 0.1G
+
+MoE Architecture:
+  Experts: 2 active / 8 total per token
+  Active VRAM: 0.5 GB (vs 0.5 GB full model)
+
+Fit Analysis:
+  Status: ≡ƒƒó Perfect
+  Run Mode: GPU
+  Memory Utilization: 4.3% (0.8 / 18.0 GB)
+
+Notes:
+  Context capped at 8192 tokens for estimation (model supports up to 131072; use --max-context to override)
+  Unified memory: GPU and CPU share the same pool
+  MoE: 2/8 experts active (all share unified memory pool)
+  Best quantization for hardware: Q8_0 (model default: Q4_K_M)
+  Baseline estimated speed: 880.0 tok/s
+

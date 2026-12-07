@@ -1,0 +1,53 @@
+
+=== cloudyu/Mixtral_7Bx4_MOE_DPO ===
+
+Provider: cloudyu
+Parameters: 24.2B
+Quantization: Q4_K_M
+Best Quant: Q4_K_M
+Context Length: 32768 tokens
+Use Case: General purpose text generation
+Category: General
+Released: 2024-01-18
+License: cc-by-nc-4.0
+Runtime: llama.cpp (baseline est. ~10.0 tok/s)
+
+Score Breakdown:
+  Overall Score: 63.4 / 100
+  Quality: 78  Speed: 25  Fit: 72  Context: 100
+  Baseline Est. Speed: 10.0 tok/s
+
+Estimate Basis:
+  Confidence: estimated
+  Method: per-backend heuristic constant ΓÇö GPU not in the bandwidth table,
+          so expect a wide error band. Please report your GPU model so we
+          can add real bandwidth data (github.com/AlexsJones/llmfit/issues).
+  Models single-request generation at ctx <= 8192 tokens.
+  Prompt processing (prefill/TTFT) is not estimated for this model/hardware.
+  Baseline error band is roughly +/-30%.
+  Verify on this machine:
+    llmfit bench "cloudyu/Mixtral_7Bx4_MOE_DPO"    (against a running provider)
+    llama-bench -m <path-to-Q4_K_M-gguf> -ngl 99 -p 512 -n 128    (compare the tg128 row; get the path via `llmfit download`)
+
+Resource Requirements:
+  Min VRAM: 12.4 GB
+  Min RAM: 13.5 GB (CPU inference)
+  Recommended RAM: 22.5 GB
+  Disk (est): 14.0 GB (at Q4_K_M)
+  Disk/quant: Q8_0: 25.4G  Q6_K: 19.3G  Q5_K_M: 16.4G  Q4_K_M: 14.0G  Q3_K_M: 11.6G  Q2_K: 8.9G
+
+MoE Architecture:
+  Experts: 2 active / 4 total per token
+  Active VRAM: 7.5 GB (vs 12.4 GB full model)
+
+Fit Analysis:
+  Status: ≡ƒƒá Marginal
+  Run Mode: GPU
+  Memory Utilization: 86.2% (15.5 / 18.0 GB)
+
+Notes:
+  Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)
+  Unified memory: GPU and CPU share the same pool
+  MoE: 2/4 experts active (all share unified memory pool)
+  Baseline estimated speed: 10.0 tok/s
+

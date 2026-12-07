@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.ModelDetail;
 using LlmFitWindows.Core.Wire;
 using LlmFitWindows.Tests.TestSupport;
@@ -36,13 +37,13 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal(Runtime.LlamaCpp, m.Runtime);
         Assert.Equal("llama.cpp", m.RuntimeLabel);
         Assert.Equal("67.7", m.ScoreText);
-        Assert.Equal("81.5", m.QualityScoreText);
-        Assert.Equal("28.9", m.SpeedScoreText);
-        Assert.Equal("100.0", m.FitScoreText);
-        Assert.Equal("100.0", m.ContextScoreText);
-        Assert.Equal("8.93", m.MemoryRequiredGbText);
-        Assert.Equal("17.98", m.MemoryAvailableGbText);
-        Assert.Equal("8.93", m.TotalMemoryGbText);
+        Assert.Equal("82", m.QualityScoreText);
+        Assert.Equal("29", m.SpeedScoreText);
+        Assert.Equal("100", m.FitScoreText);
+        Assert.Equal("100", m.ContextScoreText);
+        Assert.Equal("8.9", m.MemoryRequiredGbText);
+        Assert.Equal("18.0", m.MemoryAvailableGbText);
+        Assert.Equal("8.9", m.TotalMemoryGbText);
         Assert.Equal("49.7", m.UtilizationPctText);
         Assert.Equal("8.0", m.DiskSizeGbText);
         Assert.Equal("Q8_0", m.BestQuantText);
@@ -81,7 +82,7 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal("meta-llama/Llama-3.1-405B-Instruct", m.Name);
         Assert.Equal(FitLevel.TooTight, m.FitLevel);
         Assert.Equal("Too Tight", m.FitLabel);
-        Assert.Equal("239.83", m.MemoryRequiredGbText);
+        Assert.Equal("239.8", m.MemoryRequiredGbText);
         Assert.Equal("1333.7", m.UtilizationPctText);
         Assert.Equal("0", m.UsableContextText);
         Assert.False(m.Runnable);
@@ -148,7 +149,10 @@ public sealed class ModelDetailViewStateTests
         Assert.Null(data.EstimatedTpsValue);
         Assert.False(data.CanRun);
         Assert.True(data.IsMoe);
-        Assert.Equal("12.50", data.MoeOffloadedGbText);
+        Assert.Equal("15.5", data.MemoryRequiredGbText);
+        Assert.Equal("28.0", data.TotalMemoryGbText);
+        Assert.Equal("12.5", data.MoeOffloadedGbText);
+        Assert.Empty(data.MoeTextLines);
         Assert.NotNull(data.MeasuredTps);
         Assert.Equal("42.5", data.MeasuredTps!.TokSText);
         Assert.Equal("exact", data.MeasuredTps.MatchGrade);
@@ -222,7 +226,7 @@ public sealed class ModelDetailViewStateTests
         });
         var badJson = await ModelDetailLoader.LoadAsync(client, "Qwen/Qwen2.5-7B-Instruct");
         Assert.Equal(ModelDetailStateKind.BadOutput, badJson.Kind);
-        Assert.Contains("bad JSON", badJson.ErrorBody);
+        Assert.Equal(LlmFitMessages.BadJson, badJson.ErrorBody);
     }
 
     [Fact]
@@ -254,5 +258,122 @@ public sealed class ModelDetailViewStateTests
         var taken = ModelDetailHandoff.Take();
         Assert.Equal(peeked, taken);
         Assert.Null(ModelDetailHandoff.Peek());
+    }
+
+    [Theory]
+    [InlineData("info-text-moe-mixtral-7bx4.txt", "Experts: 2 active / 4 total per token",
+        "Active VRAM: 7.5 GB (vs 12.4 GB full model)")]
+    [InlineData("info-text-moe-tiny-mixtral.txt", "Experts: 2 active / 8 total per token",
+        "Active VRAM: 0.5 GB (vs 0.5 GB full model)")]
+    public async Task Real_info_text_moe_block_parses_line_for_line(string fixture, string experts, string activeVram)
+    {
+        var text = await File.ReadAllTextAsync(Path.Combine(TestPaths.RealFixtures, fixture));
+        var lines = MoeArchitectureText.ParseLines(text);
+
+        Assert.Equal(new[] { experts, activeVram }, lines);
+    }
+
+    [Fact]
+    public void Moe_block_is_hidden_when_it_is_missing_or_unreadable()
+    {
+        Assert.Empty(MoeArchitectureText.ParseLines(null));
+        Assert.Empty(MoeArchitectureText.ParseLines("Fit Analysis:\n  Status: Perfect\n"));
+        Assert.Empty(MoeArchitectureText.ParseLines("MoE Architecture:\n\nFit Analysis:\n"));
+
+        // ANSI escapes (a colour terminal) must not stop the block from being read, and the lines stay verbatim.
+        var coloured = "\u001b[1mMoE Architecture:\u001b[0m\n  Experts: 2 active / 2 total per token\n\n";
+        Assert.Equal(new[] { "Experts: 2 active / 2 total per token" }, MoeArchitectureText.ParseLines(coloured));
+    }
+
+    [Fact]
+    public async Task Moe_info_json_labels_its_own_fields_and_carries_the_text_block()
+    {
+        var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit,
+            Path.Combine(TestPaths.RealFixtures, "info-moe-mixtral-7bx4.json"));
+        var text = await File.ReadAllTextAsync(Path.Combine(TestPaths.RealFixtures, "info-text-moe-mixtral-7bx4.txt"));
+        var state = ModelDetailViewStateBuilder.FromDocument("cloudyu/Mixtral_7Bx4_MOE_DPO", doc, text);
+
+        var m = state.Model!;
+        Assert.True(m.IsMoe);
+        Assert.Equal("15.5", m.MemoryRequiredGbText);
+        Assert.Equal("15.5", m.TotalMemoryGbText);
+        Assert.Equal("-", m.MoeOffloadedGbText);
+        Assert.Equal(new[] { "Experts: 2 active / 4 total per token", "Active VRAM: 7.5 GB (vs 12.4 GB full model)" },
+            m.MoeTextLines);
+    }
+
+    [Fact]
+    public void Multi_gpu_system_summary_says_each_and_total_never_a_bare_pool()
+    {
+        var doc = new FitDocument
+        {
+            System = new SystemSpecs
+            {
+                CpuName = "Test CPU",
+                CpuCores = new LlmNumber("16"),
+                TotalRamGb = new LlmNumber("128.00"),
+                AvailableRamGb = new LlmNumber("120.00"),
+                Backend = "CUDA",
+                HasGpu = true,
+                GpuName = "Test GPU",
+                GpuVramGb = new LlmNumber("24.00"),
+                GpuCount = new LlmNumber("2"),
+                UnifiedMemory = false,
+                Gpus =
+                [
+                    new GpuGroup
+                    {
+                        Name = "Test GPU",
+                        Backend = "CUDA",
+                        Count = new LlmNumber("2"),
+                        VramGb = new LlmNumber("24.00"),
+                        UnifiedMemory = false,
+                    },
+                ],
+            },
+            Models = [new FitModel { Name = "example/model" }],
+        };
+
+        var state = ModelDetailViewStateBuilder.FromDocument("example/model", doc);
+        Assert.Contains("Test GPU x2 (24.00 GB VRAM each = 48 GB total, CUDA)", state.SystemSummary);
+    }
+
+    [Theory]
+    [InlineData("Qwen/Qwen2.5-7B-Instruct", "plan:Qwen/Qwen2.5-7B-Instruct")]
+    [InlineData("  meta-llama/Llama-3.1-8B-Instruct  ", "plan:meta-llama/Llama-3.1-8B-Instruct")]
+    [InlineData("org/model:Q4_K_M", "plan:org/model:Q4_K_M")]
+    public void Plan_route_text_is_the_registry_form(string model, string route)
+    {
+        Assert.Equal(route, ModelDetailRoutes.Plan(model));
+
+        // Routes.TryParse splits at the first ':' only, so the Plan page receives the model name unchanged.
+        var colon = route.IndexOf(':');
+        Assert.Equal("plan", route[..colon]);
+        Assert.Equal(model.Trim(), route[(colon + 1)..]);
+    }
+
+    [Fact]
+    public async Task Text_formats_follow_llmfits_own_rounding()
+    {
+        var doc = await LlmFitParsers.ParseFileAsync(LlmFitParsers.Fit,
+            Path.Combine(TestPaths.RealFixtures, "info.json"));
+        var m = ModelDetailViewStateBuilder.BuildModel(doc.Models![0]);
+
+        // llmfit info prints "Overall Score: 67.7", "Quality: 82", "Memory Utilization: 49.7% (8.9 / 18.0 GB)".
+        Assert.Equal("67.7", m.ScoreText);
+        Assert.Equal("82", m.QualityScoreText);
+        Assert.Equal("8.9", m.MemoryRequiredGbText);
+        Assert.Equal("18.0", m.MemoryAvailableGbText);
+        Assert.Equal("0.55", m.EstimateBasis.EfficiencyText);
+
+        // The same rounding rules as Rust's {:.N}: half to even, invariant, exactly N digits.
+        Assert.Equal("17.98", LlmNumberText.Fixed(new LlmNumber("17.98202751159668"), 2));
+        Assert.Equal("90", LlmNumberText.Fixed(new LlmNumber("89.6"), 0));
+        Assert.Equal("82", LlmNumberText.Fixed(new LlmNumber("81.5"), 0));
+        Assert.Equal("28", LlmNumberText.Fixed(new LlmNumber("28.5"), 0));
+        Assert.Equal("8.0", LlmNumberText.Fixed(new LlmNumber("8"), 1));
+        Assert.Equal("-", LlmNumberText.Fixed(null, 2));
+        Assert.Equal("-", LlmNumberText.WithUnit(LlmNumber.Missing, " GB"));
+        Assert.Equal("32768 tokens", LlmNumberText.WithUnit("32768", " tokens"));
     }
 }

@@ -1,0 +1,102 @@
+{
+  "name": "this-pc-multi-gpu",
+  "page": "ThisPc",
+  "description": "This PC on a machine with two GPU groups: the system bar says each, total and llmfit's +1 more; the Graphics tile says per card.",
+  "data": {
+    "system": {
+      "providers": {
+        "llama.cpp": {
+          "available": false,
+          "binary_style": "separate",
+          "detection_hint": "not in PATH, set LLAMA_CPP_PATH",
+          "llama_cli_path": null,
+          "llama_server_path": null,
+          "server_running": false
+        }
+      },
+      "system": {
+        "available_ram_gb": 13.39,
+        "backend": "CUDA",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 2,
+        "gpu_name": "NVIDIA GeForce RTX 4090",
+        "gpu_vram_gb": 24.0,
+        "gpus": [
+          {
+            "name": "NVIDIA GeForce RTX 4090",
+            "vram_gb": 24.0,
+            "backend": "CUDA",
+            "count": 2,
+            "unified_memory": false,
+            "free_vram_gb": 22.1,
+            "memory_bandwidth_gbps": 1008.0,
+            "pcie_links": [
+              {
+                "index": 0,
+                "generation": 4,
+                "width": 16,
+                "max_generation": 4,
+                "max_width": 16
+              }
+            ]
+          },
+          {
+            "name": "NVIDIA GeForce RTX 3060",
+            "vram_gb": 12.0,
+            "backend": "CUDA",
+            "count": 1,
+            "unified_memory": false,
+            "free_vram_gb": 10.5,
+            "memory_bandwidth_gbps": 360.0,
+            "pcie_links": []
+          }
+        ],
+        "has_gpu": true,
+        "total_ram_gb": 31.55,
+        "unified_memory": false
+      }
+    },
+    "hardwareList": {
+      "errors": [],
+      "profiles": [
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 400.0,
+          "gpu_compute_tflops_fp16": null,
+          "gpu_memory_bandwidth_gbps": 400.0,
+          "name": "apple-m3-max-128gb",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "name": "nvidia-rtx-4090",
+          "origin": "bundled",
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        {
+          "calibration_entries": 1,
+          "ddr_bandwidth_gbps": 256.0,
+          "gpu_compute_tflops_fp16": 29.7,
+          "gpu_memory_bandwidth_gbps": 256.0,
+          "name": "ryzen-ai-max-plus-395",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        }
+      ]
+    },
+    "hardwarePath": {
+      "exists": false,
+      "path": "C:\\Users\\user\\AppData\\Roaming\\llmfit\\hardware"
+    },
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.22\n- OS: windows (x86_64)\n\n## Detected by llmfit\nCPU: Intel(R) Core(TM) Ultra 7 258V (8 cores)\nTotal RAM: 31.55 GB\nAvailable RAM: 13.39 GB\nBackend: SYCL\nGPU: Intel(R) Arc(TM) 140V GPU (16GB) (unified memory, 17.98 GB shared)\n\n## Provider app installs\nLM Studio installed: false\nDocker Desktop installed: false\nollama on PATH: false"
+  }
+}
