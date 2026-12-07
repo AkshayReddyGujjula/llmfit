@@ -52,6 +52,7 @@ public sealed partial class ComparePage : AppPageBase
         if (IsToolRun)
         {
             var state = CompareLoader.FromStateData(StateData);
+            _showLastModels = ReadShowLastModels(StateData);
             var req = state.Request.Auto || state.Request.ModelA is not null || state.Request.ModelB is not null ? state.Request : routed;
             FillInputs(req);
             Apply(state with { Request = req });
@@ -340,7 +341,7 @@ public sealed partial class ComparePage : AppPageBase
             ResultPanel.Children.Add(Text("llmfit put the model that can run first: a model that cannot run is never the baseline.", "AppCaptionTextStyle"));
 
         // The table: llmfit's diff rows, then a legend.
-        var table = Stack(12, ScrollTable(BuildTable(s, s.Rows, includeLinks: true), "Comparison table"), Text(CompareViewStateBuilder.DeltaLegend, "AppCaptionTextStyle"));
+        var table = Stack(12, PagedTable(s, s.Rows, includeLinks: true, "Comparison table", "Compare_"), Text(CompareViewStateBuilder.DeltaLegend, "AppCaptionTextStyle"));
         ResultPanel.Children.Add(Card(table, "Comparison"));
 
         // Charts of llmfit's own values.
@@ -369,7 +370,7 @@ public sealed partial class ComparePage : AppPageBase
             Header = "More fields from llmfit diff",
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = ScrollTable(BuildTable(s, s.DetailRows, includeLinks: false), "More fields from llmfit diff"),
+            Content = PagedTable(s, s.DetailRows, includeLinks: false, "More fields from llmfit diff", "Compare_More"),
             IsExpanded = IsToolRun,
         };
         AutomationProperties.SetAutomationId(more, "Compare_MoreFields");
@@ -407,88 +408,6 @@ public sealed partial class ComparePage : AppPageBase
         foreach (var i in items) g.Children.Add(i);
         Arrange(PageColumn.ActualWidth);
         _arrangeCharts = Arrange;
-    }
-
-    private static ScrollViewer ScrollTable(Grid table, string name)
-    {
-        // Room under the last row for the overlay scroll bar.
-        table.Margin = new Thickness(0, 0, 0, 16);
-        var scroller = new ScrollViewer
-        {
-            Content = table,
-            HorizontalScrollMode = ScrollMode.Enabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        };
-        AutomationProperties.SetName(scroller, name);
-        // A scroller gives its content unlimited width, so the table would grow to its longest name. Fill the
-        // visible width instead, never narrower than the readable minimum, so names wrap and scrolling starts only
-        // when the minimum columns do not fit.
-        scroller.SizeChanged += (_, e) => table.Width = Math.Max(table.MinWidth, e.NewSize.Width);
-        return scroller;
-    }
-
-    /// <summary>One label column, then one column per model in the same scroller as its header.</summary>
-    private Grid BuildTable(CompareViewState s, IReadOnlyList<CompareRow> rows, bool includeLinks)
-    {
-        var g = new Grid { ColumnSpacing = 16 };
-        const double labelWidth = 150;
-        const double modelWidth = 180;
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
-        foreach (var _ in s.Columns)
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = modelWidth });
-        g.MinWidth = labelWidth + (modelWidth + g.ColumnSpacing) * s.Columns.Count;
-        AutomationProperties.SetName(g, includeLinks ? "llmfit diff" : "More fields from llmfit diff");
-        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        for (var i = 0; i < s.Columns.Count; i++)
-        {
-            var c = s.Columns[i];
-            var head = Stack(4, Text(c.Key, "AppCaptionTextStyle", semibold: true));
-            var name = Text(c.Name, "AppBodyTextStyle", semibold: true);
-            AutomationProperties.SetHeadingLevel(name, AutomationHeadingLevel.Level2);
-            head.Children.Add(name);
-            head.Children.Add(Text(c.Provider, "AppCaptionTextStyle"));
-            if (includeLinks)
-            {
-                var open = new HyperlinkButton { Content = "Model details", Padding = new Thickness(0), Tag = c.Name };
-                AutomationProperties.SetAutomationId(open, $"Compare_Open_{c.Key}");
-                AutomationProperties.SetName(open, $"Model details for {c.Name}");
-                open.Click += (o, _) => { if (!IsToolRun && (o as FrameworkElement)?.Tag is string n) OpenModel(n); };
-                head.Children.Add(open);
-            }
-            head.Margin = new Thickness(0, 0, 0, 8);
-            Grid.SetColumn(head, i + 1);
-            g.Children.Add(head);
-        }
-        var r = 1;
-        foreach (var row in rows)
-        {
-            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var divider = new Border { BorderBrush = Brush("DividerBrush"), BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false };
-            Grid.SetRow(divider, r);
-            Grid.SetColumnSpan(divider, s.Columns.Count + 1);
-            g.Children.Add(divider);
-            var label = Text(row.Label, "AppBodySmallSecondaryTextStyle", semibold: true);
-            label.Margin = new Thickness(0, 10, 0, 10);
-            AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level3);
-            if (row.Help is { } help) ToolTipService.SetToolTip(label, help);
-            Grid.SetRow(label, r);
-            g.Children.Add(label);
-            for (var i = 0; i < row.Cells.Count; i++)
-            {
-                var cell = row.Cells[i];
-                FrameworkElement el = row.Label == "Fit" ? FitBadge(s.Columns[i].Fit, cell.Text) : CellText(cell);
-                el.Margin = new Thickness(0, 10, 0, 10);
-                el.VerticalAlignment = VerticalAlignment.Top;
-                AutomationProperties.SetName(el, $"{row.Label}, {s.Columns[i].Key}: {cell.CliText}");
-                Grid.SetRow(el, r);
-                Grid.SetColumn(el, i + 1);
-                g.Children.Add(el);
-            }
-            r++;
-        }
-        return g;
     }
 
     private static TextBlock CellText(CompareCell cell)
