@@ -60,6 +60,15 @@ public sealed partial class TerminalLineSplitter
         return _line.Length > 0 ? Take() : null;
     }
 
+    /// <summary><paramref name="text"/> without ANSI escape sequences; line breaks become spaces.</summary>
+    public static string StripEscapes(string text)
+    {
+        var s = new TerminalLineSplitter();
+        var parts = s.Feed(text).ToList();
+        if (s.Flush() is { } last) parts.Add(last);
+        return string.Join(" ", parts);
+    }
+
     private string Take()
     {
         var s = _line.ToString();

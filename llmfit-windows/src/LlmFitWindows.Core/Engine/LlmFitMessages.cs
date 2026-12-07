@@ -4,12 +4,21 @@ namespace LlmFitWindows.Core.Engine;
 /// always included as it printed it.</summary>
 public static class LlmFitMessages
 {
-    public static string Missing(string path) => $"The llmfit engine was not found. Expected it at {path}.";
+    public static string Missing(string? path) => string.IsNullOrWhiteSpace(path)
+        ? $"The llmfit engine was not found: no engine path was given (check {EngineLocator.OverrideVariable})."
+        : $"The llmfit engine was not found. Expected it at {path}.";
 
     public static string Timeout(TimeSpan t) =>
         $"llmfit did not finish within {t.TotalSeconds:0} seconds, so it was stopped.";
 
     public const string Cancelled = "Stopped.";
+
+    /// <summary>For a call or task refused or stopped because the app is closing.</summary>
+    public const string Closing = "The app is closing.";
+
+    /// <summary>For a long task refused because another one is running.</summary>
+    public static string Busy(string runningWord) =>
+        $"Another long task is running ({runningWord}). Wait for it to finish or cancel it first.";
 
     /// <summary>The message for a non-zero exit code.</summary>
     public static string ForExit(int exitCode, string? engineError) => exitCode switch
@@ -35,7 +44,14 @@ public static class LlmFitMessages
             .Take(maxLines)
             .ToList();
         if (lines.Count == 0) return null;
-        var s = string.Join(" ", lines);
+        var s = string.Join(" ", lines.Select(Clean));
         return s.Length > maxChars ? s[..maxChars] + "..." : s;
+    }
+
+    /// <summary>A line without terminal escape codes or other control characters, so it can be shown as text.</summary>
+    private static string Clean(string line)
+    {
+        var noEscapes = TerminalLineSplitter.StripEscapes(line);
+        return new string(noEscapes.Where(c => !char.IsControl(c)).ToArray()).Trim();
     }
 }
