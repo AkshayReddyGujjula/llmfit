@@ -14,8 +14,9 @@ public sealed record EngineDefaults
     /// <summary>The llama.cpp folder from Settings, or null (then llmfit finds llama.cpp itself).</summary>
     public string? LlamaCppPath { get; init; }
 
-    /// <summary>Environment variables for every llmfit process. A null value removes the variable from the child's
-    /// environment; a name not in <see cref="Variables"/> is never passed.</summary>
+    /// <summary>Environment variables for every llmfit process. A name left out is inherited from the app as it is;
+    /// a blank value (an empty Settings box) is the same as left out; a null value removes the variable from the
+    /// child's environment. A name not in <see cref="Variables"/> is never passed.</summary>
     public IReadOnlyDictionary<string, string?> Environment { get; init; } = LlmFitInvocation.NoEnvironment;
 
     /// <summary>The variables the app may set for llmfit: the "app" env rows of docs\feature-inventory.md. Others
@@ -57,9 +58,9 @@ public sealed record EngineDefaults
 
         var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in Environment)
-            if (IsAllowedVariable(k)) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
         foreach (var (k, v) in invocation.Environment)
-            if (IsAllowedVariable(k)) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
 
         return invocation with
         {

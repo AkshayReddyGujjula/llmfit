@@ -45,7 +45,7 @@ public sealed record LlmFitInvocation
     public GlobalOptions Globals { get; init; } = GlobalOptions.None;
 
     /// <summary>Environment variables for this call's llmfit process only, on top of the app's
-    /// <see cref="EngineDefaults"/> (a null value removes the variable). Only names in
+    /// <see cref="EngineDefaults"/> (a blank value is ignored; a null value removes the variable). Only names in
     /// <see cref="EngineDefaults.Variables"/> are passed. Never shown in <see cref="ToString"/>, since a value can be
     /// a token.</summary>
     public IReadOnlyDictionary<string, string?> Environment { get; init; } = NoEnvironment;

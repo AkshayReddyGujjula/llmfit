@@ -60,6 +60,15 @@ public sealed class EngineDefaultsTests
         Assert.Null(env["LLMFIT_MODELS_DIR"]);
     }
 
+    [Fact]
+    public void ABlankValue_IsTheSameAsLeftOut_SoTheAppsOwnValueIsInherited()
+    {
+        var defaults = new EngineDefaults { Environment = new Dictionary<string, string?> { ["OLLAMA_HOST"] = "", ["VLLM_HOST"] = "  " } };
+        Assert.Empty(defaults.ApplyTo(LlmFitCommands.Fit()).Environment);
+        var call = LlmFitCommands.Fit() with { Environment = new Dictionary<string, string?> { ["OLLAMA_HOST"] = " " } };
+        Assert.Equal("http://box:11434", Settings.ApplyTo(call).Environment["OLLAMA_HOST"]);
+    }
+
     [Theory]
     [InlineData("GITHUB_TOKEN")]
     [InlineData("GH_TOKEN")]

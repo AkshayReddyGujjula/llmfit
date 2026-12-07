@@ -22,10 +22,15 @@ the whole app).
 
 ```csharp
 // App startup (shell), once:
-EngineHost.Shared.UseDefaults(() => new EngineDefaults
+EngineHost.Shared.UseDefaults(() =>
 {
-    LlamaCppPath = userLlamaFolder,                               // null: llmfit finds llama.cpp itself
-    Environment = new Dictionary<string, string?> { ["OLLAMA_HOST"] = userOllamaHost },
+    var env = new Dictionary<string, string?>();
+    if (!string.IsNullOrWhiteSpace(userOllamaHost)) env["OLLAMA_HOST"] = userOllamaHost; // add only what the user set
+    return new EngineDefaults
+    {
+        LlamaCppPath = userLlamaFolder,                           // null: llmfit finds llama.cpp itself
+        Environment = env,
+    };
 });
 
 // Any page:
@@ -42,7 +47,8 @@ What the user's settings add to every call (`EngineDefaults`, applied by both ru
 
 - `LlamaCppPath`: passed as `--llama-cpp-path=<folder>` (built by `LlamaCppLocation`, the one place that decides
   how llama.cpp is found) when the call set none. A call's own `GlobalOptions.LlamaCppPath` wins for that call.
-- `Environment`: set in the llmfit child's environment. A null value removes an inherited variable. A call can
+- `Environment`: set in the llmfit child's environment. Left out = inherited from the app (what the user has in
+  Windows); a blank value = left out; null = removed from the child's environment. A call can
   add or replace entries for itself only with `invocation with { Environment = ... }`. Only the names in
   `EngineDefaults.Variables` are ever passed: exactly the "app" env rows of `docs\feature-inventory.md` (a test
   checks this). Tokens for result sharing (`GITHUB_TOKEN`, `GH_TOKEN`, `LLMFIT_GH_CLIENT_ID`) are never set.
