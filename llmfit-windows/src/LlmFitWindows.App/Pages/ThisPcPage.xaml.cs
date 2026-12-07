@@ -20,6 +20,10 @@ public sealed partial class ThisPcPage : AppPageBase
     private CancellationTokenSource? _profileCts;
     private CancellationTokenSource? _doctorCts;
     private CancellationTokenSource? _validateCts;
+    private int _loadGen;
+    private int _profileGen;
+    private int _doctorGen;
+    private int _validateGen;
     private ThisPcViewState _state = ThisPcViewStateBuilder.Loading();
     private bool _loaded;
     private int _tilesCols = -1;
@@ -72,6 +76,10 @@ public sealed partial class ThisPcPage : AppPageBase
 
     private void CancelAll()
     {
+        _loadGen++;
+        _profileGen++;
+        _doctorGen++;
+        _validateGen++;
         Cancel(ref _loadCts);
         Cancel(ref _profileCts);
         Cancel(ref _doctorCts);
@@ -156,6 +164,8 @@ public sealed partial class ThisPcPage : AppPageBase
         }
 
         ApplyState(ThisPcViewStateBuilder.Loading());
+        var gen = ++_loadGen;
+        var doctorGen = _doctorGen;
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         var client = Client();
@@ -163,7 +173,7 @@ public sealed partial class ThisPcPage : AppPageBase
         try
         {
             var sysState = await ThisPcLoader.LoadSystemAsync(client, ct: cts.Token);
-            if (!_loaded || cts.IsCancellationRequested) return;
+            if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
 
             if (!sysState.HasSystem)
             {
@@ -183,16 +193,33 @@ public sealed partial class ThisPcPage : AppPageBase
             var doctorTask = ThisPcLoader.LoadDoctorAsync(client, ct: cts.Token);
 
             var profiles = await profilesTask;
-            if (!_loaded || cts.IsCancellationRequested) return;
-            ApplyState(_state with { Profiles = profiles });
+            if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
+            // Keep any profile selection or validation started while the profile list was loading.
+            var currentProfiles = _state.Profiles;
+            var mergedProfiles = profiles with
+            {
+                SelectedProfileName = currentProfiles.SelectedProfileName ?? profiles.SelectedProfileName,
+                SelectedProfileState = currentProfiles.SelectedProfileName is not null
+                    ? currentProfiles.SelectedProfileState
+                    : profiles.SelectedProfileState,
+                SelectedProfile = currentProfiles.SelectedProfileName is not null
+                    ? currentProfiles.SelectedProfile
+                    : profiles.SelectedProfile,
+                SelectedProfileError = currentProfiles.SelectedProfileName is not null
+                    ? currentProfiles.SelectedProfileError
+                    : profiles.SelectedProfileError,
+                Validation = currentProfiles.Validation ?? profiles.Validation,
+            };
+            ApplyState(_state with { Profiles = mergedProfiles });
 
             var doctor = await doctorTask;
-            if (!_loaded || cts.IsCancellationRequested) return;
+            if (!_loaded || gen != _loadGen || doctorGen != _doctorGen || cts.IsCancellationRequested) return;
             ApplyState(_state with { Doctor = doctor });
         }
         catch (OperationCanceledException)
         {
-            if (!_loaded) return;
+            // Esc and a newer load both advance _loadGen; Esc owns the cancellation UI.
+            if (!_loaded || gen != _loadGen) return;
             if (!_state.HasSystem)
             {
                 ApplyState(new ThisPcViewState
@@ -210,6 +237,7 @@ public sealed partial class ThisPcPage : AppPageBase
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (!_loaded || gen != _loadGen) return;
             ErrorReporter.Report(ex, "This PC: load");
             IsReady = true;
         }
@@ -255,38 +283,32 @@ public sealed partial class ThisPcPage : AppPageBase
     private async Task RefreshDoctorAsync()
     {
         Cancel(ref _doctorCts);
+        var gen = ++_doctorGen;
         var cts = new CancellationTokenSource();
         _doctorCts = cts;
         ApplyState(_state with { Doctor = new DoctorView { State = ThisPcSectionState.Loading } });
         try
         {
             var doctor = await ThisPcLoader.LoadDoctorAsync(Client(), ct: cts.Token);
-            if (!_loaded) return;
-            if (cts.IsCancellationRequested)
-            {
-                ApplyState(_state with { Doctor = DoctorView.Cancelled });
-                return;
-            }
+            if (!_loaded || gen != _doctorGen || cts.IsCancellationRequested) return;
             ApplyState(_state with { Doctor = doctor });
         }
         catch (OperationCanceledException)
         {
-            if (_loaded) ApplyState(_state with { Doctor = DoctorView.Cancelled });
+            if (_loaded && gen == _doctorGen) ApplyState(_state with { Doctor = DoctorView.Cancelled });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (!_loaded || gen != _doctorGen) return;
             ErrorReporter.Report(ex, "This PC: doctor");
-            if (_loaded)
+            ApplyState(_state with
             {
-                ApplyState(_state with
+                Doctor = new DoctorView
                 {
-                    Doctor = new DoctorView
-                    {
-                        State = ThisPcSectionState.Error,
-                        ErrorMessage = "Could not run llmfit doctor.",
-                    },
-                });
-            }
+                    State = ThisPcSectionState.Error,
+                    ErrorMessage = "Could not run llmfit doctor.",
+                },
+            });
         }
         finally
         {
@@ -302,6 +324,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (IsToolRun) return;
         Cancel(ref _profileCts);
+        var gen = ++_profileGen;
         var cts = new CancellationTokenSource();
         _profileCts = cts;
 
@@ -319,12 +342,7 @@ public sealed partial class ThisPcPage : AppPageBase
         try
         {
             var (status, detail, error) = await ThisPcLoader.LoadProfileDetailAsync(Client(), profileName, ct: cts.Token);
-            if (!_loaded) return;
-            if (cts.IsCancellationRequested)
-            {
-                ShowSelectedProfileCancelled(profileName);
-                return;
-            }
+            if (!_loaded || gen != _profileGen || cts.IsCancellationRequested) return;
             ApplyState(_state with
             {
                 Profiles = _state.Profiles with
@@ -338,24 +356,22 @@ public sealed partial class ThisPcPage : AppPageBase
         }
         catch (OperationCanceledException)
         {
-            if (_loaded) ShowSelectedProfileCancelled(profileName);
+            if (_loaded && gen == _profileGen) ShowSelectedProfileCancelled(profileName);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (!_loaded || gen != _profileGen) return;
             ErrorReporter.Report(ex, "This PC: hardware show");
-            if (_loaded)
+            ApplyState(_state with
             {
-                ApplyState(_state with
+                Profiles = _state.Profiles with
                 {
-                    Profiles = _state.Profiles with
-                    {
-                        SelectedProfileName = profileName,
-                        SelectedProfileState = ThisPcSectionState.Error,
-                        SelectedProfile = null,
-                        SelectedProfileError = "Could not load the hardware profile.",
-                    },
-                });
-            }
+                    SelectedProfileName = profileName,
+                    SelectedProfileState = ThisPcSectionState.Error,
+                    SelectedProfile = null,
+                    SelectedProfileError = "Could not load the hardware profile.",
+                },
+            });
         }
         finally
         {
@@ -383,6 +399,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (IsToolRun) return;
         Cancel(ref _validateCts);
+        var gen = ++_validateGen;
         var cts = new CancellationTokenSource();
         _validateCts = cts;
         var path = ValidatePathBox.Text;
@@ -404,24 +421,7 @@ public sealed partial class ThisPcPage : AppPageBase
         try
         {
             var validation = await ThisPcLoader.ValidateProfileAsync(Client(), path, ct: cts.Token);
-            if (!_loaded) return;
-            if (cts.IsCancellationRequested)
-            {
-                ApplyState(_state with
-                {
-                    Profiles = _state.Profiles with
-                    {
-                        Validation = new HardwareValidationView
-                        {
-                            Ok = false,
-                            Summary = "Stopped before llmfit finished validating this file.",
-                            Results = [],
-                            State = ThisPcSectionState.Cancelled,
-                        },
-                    },
-                });
-                return;
-            }
+            if (!_loaded || gen != _validateGen || cts.IsCancellationRequested) return;
             ApplyState(_state with
             {
                 Profiles = _state.Profiles with { Validation = validation },
@@ -429,7 +429,7 @@ public sealed partial class ThisPcPage : AppPageBase
         }
         catch (OperationCanceledException)
         {
-            if (_loaded)
+            if (_loaded && gen == _validateGen)
             {
                 ApplyState(_state with
                 {
@@ -448,23 +448,21 @@ public sealed partial class ThisPcPage : AppPageBase
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            if (!_loaded || gen != _validateGen) return;
             ErrorReporter.Report(ex, "This PC: hardware validate");
-            if (_loaded)
+            ApplyState(_state with
             {
-                ApplyState(_state with
+                Profiles = _state.Profiles with
                 {
-                    Profiles = _state.Profiles with
+                    Validation = new HardwareValidationView
                     {
-                        Validation = new HardwareValidationView
-                        {
-                            Ok = false,
-                            Summary = "Could not run llmfit hardware validate.",
-                            Results = [],
-                            State = ThisPcSectionState.Error,
-                        },
+                        Ok = false,
+                        Summary = "Could not run llmfit hardware validate.",
+                        Results = [],
+                        State = ThisPcSectionState.Error,
                     },
-                });
-            }
+                },
+            });
         }
         finally
         {
@@ -833,7 +831,7 @@ public sealed partial class ThisPcPage : AppPageBase
                 {
                     var source = c.Source == LlmNumber.Missing ? "" : $" ({c.Source})";
                     ProfileDetailContent.Children.Add(Caption(
-                        $"- {c.Model} {c.Quant} {c.RunMode} \u2014 {c.MeasuredTpsText} tok/s{source}"));
+                        $"- {c.Model} {c.Quant} {c.RunMode} - {c.MeasuredTpsText} tok/s{source}"));
                 }
             }
 

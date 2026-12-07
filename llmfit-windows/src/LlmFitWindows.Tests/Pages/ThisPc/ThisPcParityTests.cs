@@ -171,6 +171,12 @@ public sealed class ThisPcParityTests
             Assert.Equal("Hardware profile: " + row.Name, Lines(showText).Select(l => l.Trim()).First(l => l.StartsWith("===", StringComparison.Ordinal))[3..^3].Trim());
 
             var hardware = Section(showText, "Hardware");
+            var expectedHardwareLabels = new[]
+            {
+                "Total RAM", "Unified memory", "GPU bandwidth", "DDR bandwidth", "GPU fp16 throughput",
+            };
+            foreach (var label in expectedHardwareLabels)
+                Assert.Contains(detail.HardwareEntries, e => e.Label == label);
             foreach (var entry in detail.HardwareEntries)
             {
                 var textValue = entry.Label switch
@@ -191,6 +197,19 @@ public sealed class ThisPcParityTests
             }
 
             var estimation = SectionOrEmpty(showText, "Estimation");
+            if (rawProfile.TryGetProperty("estimation", out var rawEst) && rawEst.ValueKind == JsonValueKind.Object)
+            {
+                if (rawEst.TryGetProperty("efficiency", out _))
+                    Assert.Contains(detail.EstimationEntries, e => e.Label == "Bandwidth efficiency");
+                if (rawEst.TryGetProperty("run_mode_factors", out var rawFactors) && rawFactors.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var prop in rawFactors.EnumerateObject())
+                    {
+                        if (prop.Value.ValueKind == JsonValueKind.Number)
+                            Assert.Contains(detail.EstimationEntries, e => e.Label == "Run mode " + prop.Name);
+                    }
+                }
+            }
             foreach (var entry in detail.EstimationEntries)
             {
                 if (entry.Label == "Bandwidth efficiency")
@@ -200,7 +219,8 @@ public sealed class ThisPcParityTests
                     var key = entry.Label["Run mode ".Length..];
                     var line = estimation.Select(l => l.Trim())
                         .First(l => l.StartsWith("Run mode " + key + " ", StringComparison.Ordinal));
-                    Assert.Contains("x" + entry.Value, line);
+                    Assert.StartsWith("x", entry.Value);
+                    Assert.Contains(entry.Value, line);
                 }
             }
 
