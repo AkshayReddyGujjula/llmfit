@@ -248,7 +248,7 @@ public sealed partial class SettingsPage : AppPageBase
         LlamaCppPathBox.Text = check.NormalizedValue ?? "";
         var msg = check.NormalizedValue is null
             ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
-            : "Saved llama.cpp folder. Applied to every llmfit call via --llama-cpp-path and LLAMA_CPP_PATH.";
+            : "Saved llama.cpp folder. llmfit uses it from now on.";
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
     }
 
@@ -338,7 +338,7 @@ public sealed partial class SettingsPage : AppPageBase
         CustomModelsPathBox.Text = check.NormalizedValue ?? "";
         var msg = check.NormalizedValue is null
             ? "Cleared custom models file override."
-            : "Saved custom models file (LLMFIT_CUSTOM_MODELS).";
+            : "Saved custom models file.";
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
     }
 

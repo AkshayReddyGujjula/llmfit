@@ -45,10 +45,10 @@
                     </detail:DetailWrapPanel>
 
                     <detail:DetailWrapPanel x:Name="AutoPanel" HorizontalSpacing="8" VerticalSpacing="8" Visibility="Collapsed">
-                        <TextBox x:Name="LimitBox" Header="How many (-n, 2 to 20)" Width="200" Text="2"
+                        <TextBox x:Name="LimitBox" Header="How many (2 to 20)" ToolTipService.ToolTip="How many of the top models to compare. llmfit option: -n" Width="200" Text="2"
                                  AutomationProperties.AutomationId="Compare_Limit" />
-                        <ComboBox x:Name="FitBox" Header="Fit (--fit)" Width="180" AutomationProperties.AutomationId="Compare_Fit" />
-                        <ComboBox x:Name="SortBox" Header="Sort (--sort)" Width="180" AutomationProperties.AutomationId="Compare_Sort" />
+                        <ComboBox x:Name="FitBox" Header="Fit" ToolTipService.ToolTip="Which fit levels to pick from. llmfit option: --fit" Width="180" AutomationProperties.AutomationId="Compare_Fit" />
+                        <ComboBox x:Name="SortBox" Header="Sort by" ToolTipService.ToolTip="What the top models are picked by. llmfit option: --sort" Width="180" AutomationProperties.AutomationId="Compare_Sort" />
                     </detail:DetailWrapPanel>
 
                     <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="8">

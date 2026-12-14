@@ -71,6 +71,7 @@ shell, the routes or the tokens; ask the shell owner instead.
 | Text | `TextPrimary`, `TextSecondary`, `OnAccent` |
 | Action and focus | `Accent`, `AccentFill`, `Focus`, `Marker` (menu selection bar) |
 | Meters | `Memory`, `Speed`, `MeterTrack`, `MeterTrackStroke` (give any track `BorderBrush=MeterTrackStroke BorderThickness=1 BackgroundSizing=OuterBorderEdge`, so 0% and 100% differ in High contrast) |
+| Fit bar | `FitPerfectBar`, `FitGoodBar`, `FitMarginalBar`, `FitTooTightBar` (the parts of the fit bar on Models; always beside llmfit's word and count) |
 | llmfit fit levels | Perfect: `PositiveSolid` + `OnPositiveSolid`. Good: `PositiveFill` + `PositiveText`. Marginal: `CautionFill` + `CautionText`. Too tight: `CriticalFill` + `CriticalText`. Always with the word and an icon, never colour alone |
 
 **Type ramp** (Segoe UI Variable; semibold, never bold): `AppDisplayTextStyle` 40/48, `AppTitleTextStyle` and

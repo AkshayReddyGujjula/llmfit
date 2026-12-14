@@ -190,7 +190,7 @@
                         <FontIcon Glyph="&#xE8B7;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="llama.cpp binaries folder (--llama-cpp-path / LLAMA_CPP_PATH)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="llama.cpp folder" ToolTipService.ToolTip="llmfit option: --llama-cpp-path. Variable: LLAMA_CPP_PATH" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LlamaCppHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="LlamaCppInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -227,7 +227,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="llama-server host (LLAMA_SERVER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="llama-server host" ToolTipService.ToolTip="llmfit reads this from the variable LLAMA_SERVER_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LlamaServerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="LlamaServerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -255,7 +255,7 @@
                         <FontIcon Glyph="&#xE968;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="llama-server port (LLAMA_SERVER_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="llama-server port" ToolTipService.ToolTip="llmfit reads this from the variable LLAMA_SERVER_PORT" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LlamaServerPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="LlamaServerPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -294,7 +294,7 @@
                     <FontIcon Glyph="&#xE8A5;" Style="{StaticResource SettingsIconStyle}"
                               AutomationProperties.AccessibilityView="Raw" />
                     <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Custom models file (LLMFIT_CUSTOM_MODELS)" Style="{StaticResource SettingsHeaderStyle}" />
+                        <TextBlock Text="Custom models file" ToolTipService.ToolTip="llmfit reads this from the variable LLMFIT_CUSTOM_MODELS" Style="{StaticResource SettingsHeaderStyle}" />
                         <TextBlock x:Name="CustomModelsHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                         <TextBlock x:Name="CustomModelsInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                     </StackPanel>
@@ -335,7 +335,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Ollama host (OLLAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="Ollama host" ToolTipService.ToolTip="llmfit reads this from the variable OLLAMA_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="OllamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="OllamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -363,7 +363,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="LM Studio host (LMSTUDIO_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="LM Studio host" ToolTipService.ToolTip="llmfit reads this from the variable LMSTUDIO_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LmStudioHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="LmStudioHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -391,7 +391,7 @@
                         <FontIcon Glyph="&#xE8D7;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="LM Studio API key (LMSTUDIO_API_KEY)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="LM Studio API key" ToolTipService.ToolTip="llmfit reads this from the variable LMSTUDIO_API_KEY" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="LmStudioApiKeyHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="LmStudioApiKeyInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -420,7 +420,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Docker Model Runner host (DOCKER_MODEL_RUNNER_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="Docker Model Runner host" ToolTipService.ToolTip="llmfit reads this from the variable DOCKER_MODEL_RUNNER_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="DockerHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="DockerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -448,7 +448,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="vLLM host (VLLM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="vLLM host" ToolTipService.ToolTip="llmfit reads this from the variable VLLM_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="VllmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="VllmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -476,7 +476,7 @@
                         <FontIcon Glyph="&#xE968;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="vLLM port (VLLM_PORT)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="vLLM port" ToolTipService.ToolTip="llmfit reads this from the variable VLLM_PORT" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="VllmPortHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="VllmPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -504,7 +504,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="MLX server host (MLX_LM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="MLX server host" ToolTipService.ToolTip="llmfit reads this from the variable MLX_LM_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="MlxLmHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="MlxLmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -532,7 +532,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="RamaLama host (RAMALAMA_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="RamaLama host" ToolTipService.ToolTip="llmfit reads this from the variable RAMALAMA_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="RamaLamaHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="RamaLamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
@@ -560,7 +560,7 @@
                         <FontIcon Glyph="&#xE774;" Style="{StaticResource SettingsIconStyle}"
                                   AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Ferrum host (FERRUM_HOST)" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="Ferrum host" ToolTipService.ToolTip="llmfit reads this from the variable FERRUM_HOST" Style="{StaticResource SettingsHeaderStyle}" />
                             <TextBlock x:Name="FerrumHostHelpText" Style="{StaticResource SettingsDescriptionStyle}" />
                             <TextBlock x:Name="FerrumHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
