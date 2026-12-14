@@ -26,6 +26,8 @@ internal static class LayoutProbe
         ["clip-menu"] = "clipped text (a long menu label, menu open)",
         ["clip-wrap"] = "clipped text (wrapping text that needs two lines in a box one line tall)",
         ["clip-wrap-button"] = "clipped text (a wrapping button caption that needs two lines in a button one line tall)",
+        ["clip-caption-vertical"] = "clipped text (a naturally sized button caption cut vertically by an ancestor clip)",
+        ["clip-natural"] = "clipped text (Height-capped wrapping text that fits its slot but needs more height at natural size)",
         ["overlap"] = "overlap (text over text)",
         ["overlap-visual"] = "overlap (a filled border drawn over text)",
         ["offcentre"] = "off-centre",
@@ -120,6 +122,28 @@ internal static class LayoutProbe
             {
                 Width = 160, Height = 32, HorizontalAlignment = HorizontalAlignment.Left,
                 Content = new TextBlock { Text = "A wrapping caption that needs at least two lines", TextWrapping = TextWrapping.Wrap },
+            },
+            "clip-caption-vertical" => new Button
+            {
+                Width = 260, Height = 56, HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new Grid
+                {
+                    Height = 14,
+                    Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, 240, 10) },
+                    Children =
+                    {
+                        new StackPanel
+                        {
+                            Children = { new TextBlock { Text = "Clipped caption" } },
+                        },
+                    },
+                },
+            },
+            "clip-natural" => new TextBlock
+            {
+                Text = "Wrapping text capped by Height so its slot fits one line while natural measure needs two",
+                Width = 160, Height = 20, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None,
+                HorizontalAlignment = HorizontalAlignment.Left,
             },
             "overlap" => new Grid { Children = { new TextBlock { Text = "First line of text" }, new TextBlock { Text = "Second line of text" } } },
             "overlap-visual" => new Grid

@@ -209,6 +209,23 @@ internal static class LayoutCheck
         {
             if (p is ScrollViewer or ScrollContentPresenter or ScrollPresenter or Popup) return null;
             if (p is not FrameworkElement pe || pe is Canvas || pe.ActualWidth <= 0 || pe.ActualHeight <= 0) continue;
+            if (pe.Clip is RectangleGeometry clipGeo)
+            {
+                var cr = pe.TransformToVisual(reference).TransformBounds(clipGeo.Rect);
+                var cLeft = cr.X - r0.X;
+                var cRight = r0.X + r0.Width - (cr.X + cr.Width);
+                var cTop = cr.Y - r0.Y;
+                var cBottom = r0.Y + r0.Height - (cr.Y + cr.Height);
+                if (cLeft > Tolerance || cRight > Tolerance || cTop > Tolerance || cBottom > Tolerance)
+                {
+                    var sides = new List<string>();
+                    if (cTop > Tolerance) sides.Add($"{cTop:0} px above");
+                    if (cBottom > Tolerance) sides.Add($"{cBottom:0} px below");
+                    if (cLeft > Tolerance) sides.Add($"{cLeft:0} px left of");
+                    if (cRight > Tolerance) sides.Add($"{cRight:0} px right of");
+                    return $"is clipped {string.Join(", ", sides)} {pe.GetType().Name}{(string.IsNullOrEmpty(pe.Name) ? "" : " " + pe.Name)}'s clip";
+                }
+            }
             var r = Bounds(pe, reference);
             var outLeft = r.X - r0.X;
             var outRight = r0.X + r0.Width - (r.X + r.Width);
