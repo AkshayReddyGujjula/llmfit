@@ -142,23 +142,28 @@ public sealed partial class PickCard : UserControl
         var width = cardWidth - 2 * (1 + 4 + 12) - 2;
         if (cards.Count == 0 || width <= 0) return;
         var probe = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        // Every height is measured, never taken from the line heights above: Windows' text size setting makes them larger.
+        double Height(TextBlock t, string text)
+        {
+            t.Text = text;
+            t.Measure(new Size(width, double.PositiveInfinity));
+            return t.DesiredSize.Height;
+        }
+        var owner = new TextBlock { Style = Res("AppBodySmallSecondaryTextStyle") };
+        var owners = cards.Select(c => Height(owner, c.SubText.Text)).ToList();
         foreach (var (size, line) in TitleSizes)
         {
             probe.FontSize = size;
             probe.LineHeight = line;
-            double tallest = 0;
-            foreach (var c in cards)
-            {
-                probe.Text = c.TitleText.Text;
-                probe.Measure(new Size(width, double.PositiveInfinity));
-                tallest = Math.Max(tallest, probe.DesiredSize.Height);
-            }
-            if (tallest > 2 * line + 1 && size > TitleSizes[^1].Size) continue;
+            var oneLine = Height(probe, "A");
+            var titles = cards.Select(c => Height(probe, c.TitleText.Text)).ToList();
+            if (titles.Max() > 2 * oneLine + 1 && size > TitleSizes[^1].Size) continue;
+            var tallest = titles.Zip(owners, (title, below) => title + below).Max();
             foreach (var c in cards)
             {
                 c.TitleText.FontSize = size;
                 c.TitleText.LineHeight = line;
-                c.TitleBox.MinHeight = tallest + 2 + 20; // the owner line and its gap
+                c.TitleBox.MinHeight = tallest + c.TitleBox.Spacing;
             }
             return;
         }

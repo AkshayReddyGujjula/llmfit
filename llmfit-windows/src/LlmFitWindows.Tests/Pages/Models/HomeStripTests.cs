@@ -32,22 +32,40 @@ public sealed class HomeStripTests
     [Fact]
     public void The_caption_says_what_the_bar_counts()
     {
-        var s = new FitSummary(9659, 1732, 2345, 1551);
-        Assert.Equal("15,287 models checked for this PC", s.Caption(everyModel: true));
-        Assert.Contains("filtered", s.Caption(everyModel: false), StringComparison.Ordinal);
-        Assert.Contains("15,287", s.Caption(everyModel: false), StringComparison.Ordinal);
+        var every = new FitSummary(9659, 1732, 2345, 1551);
+        var rows = ModelsLoad.FitRows(Doc("""
+            {"models":[{"name":"a/one","fit_level":"Perfect"},{"name":"a/two","fit_level":"Good"},{"name":"b/three","fit_level":"Good"}]}
+            """));
+        // Every model was counted: that count stays, whatever the table shows.
+        Assert.Equal(new FitBarView(every, "15,287 models checked for this PC", false), FitBarView.From(every, [], fitRunning: true));
+        // Only a narrowed table: exactly the rows on screen, after the filters in the app too.
+        var good = ModelsView.Build(ModelsQuery.Default with { Providers = ["x"], Filters = ModelsFilters.None with { Fit = FitFilter.Good } }, rows, null).Rows;
+        Assert.Equal(new FitBarView(new FitSummary(0, 2, 0, 0), "2 models counted: only the ones in the table below, which is filtered", false),
+            FitBarView.From(null, good, fitRunning: false));
+        Assert.StartsWith("1 model counted", FitBarView.From(null, rows.Take(1).ToList(), false).Caption, StringComparison.Ordinal);
+        Assert.StartsWith("0 models counted", FitBarView.From(null, [], false).Caption, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nothing_runnable_is_a_count_of_zero_and_not_a_wait()
+    {
+        var none = FitSummary.From(ModelsLoad.FitRows(Doc("""{"models":[]}""")));
+        Assert.Equal(new FitBarView(new FitSummary(0, 0, 0, 0), "0 models checked for this PC", false), FitBarView.From(none, [], fitRunning: false));
+        Assert.Equal(new FitBarView(null, "Checking every model for this PC...", true), FitBarView.From(null, null, fitRunning: true));
+        Assert.Equal(new FitBarView(null, "The models have not been counted yet.", false), FitBarView.From(null, null, fitRunning: false));
     }
 
     [Fact]
     public void Only_a_fit_call_over_every_model_that_runs_here_fills_the_full_count()
     {
-        Assert.True(ModelsQuery.Default.IsEveryModel);
-        Assert.True((ModelsQuery.Default with { Sort = "tps", Search = "qwen" }).IsEveryModel);
-        Assert.False((ModelsQuery.Default with { ShowIncompatible = true }).IsEveryModel);
-        Assert.False((ModelsQuery.Default with { Providers = ["Meta"] }).IsEveryModel);
-        Assert.False((ModelsQuery.Default with { ToolUse = true }).IsEveryModel);
-        Assert.False((ModelsQuery.Default with { Limit = 10 }).IsEveryModel);
-        Assert.False((ModelsQuery.Default with { Source = ModelsSource.Catalogue }).IsEveryModel);
+        Assert.True(ModelsQuery.Default.IsUnrestrictedFit);
+        Assert.True((ModelsQuery.Default with { Sort = "tps", Search = "qwen" }).IsUnrestrictedFit);
+        // It only adds rows this PC cannot run, and the count leaves those out.
+        Assert.True((ModelsQuery.Default with { ShowIncompatible = true }).IsUnrestrictedFit);
+        Assert.False((ModelsQuery.Default with { Providers = ["Meta"] }).IsUnrestrictedFit);
+        Assert.False((ModelsQuery.Default with { ToolUse = true }).IsUnrestrictedFit);
+        Assert.False((ModelsQuery.Default with { Limit = 10 }).IsUnrestrictedFit);
+        Assert.False((ModelsQuery.Default with { Source = ModelsSource.Catalogue }).IsUnrestrictedFit);
     }
 
     [Fact]

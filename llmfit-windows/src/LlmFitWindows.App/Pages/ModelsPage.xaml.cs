@@ -46,7 +46,7 @@ public sealed partial class ModelsPage : AppPageBase
         /// <summary>True when the picker options came from an unrestricted fit; false while they come from a fit
         /// narrowed by a flag (the only rows the page has after a settings or catalogue change).</summary>
         public static bool OptionsComplete;
-        /// <summary>The fit counts of the last <c>fit</c> over every model (no flag that narrows or adds rows).</summary>
+        /// <summary>The fit counts of the last <c>fit</c> over every model (no flag that narrows its rows).</summary>
         public static FitSummary? FullSummary;
         public static string? FitSortBeforeCatalogue;
         public static string? EngineStamp;
@@ -71,10 +71,11 @@ public sealed partial class ModelsPage : AppPageBase
     private PicksLoad? _picks = PicksLoad.Loading;
     private PicksQuery? _picksFor;
     private PicksLoad? _picksShown, _picksLevelled;
+    private bool _placeholdersShown;
     private double _pickWidth = -1;
     private RawParams? _raw;
     private int _tableGen, _searchGen, _picksGen, _rawGen, _systemGen;
-    private bool _tableRunning, _searchRunning, _picksRunning, _rawRunning;
+    private bool _tableRunning, _searchRunning, _picksRunning, _rawRunning, _systemRunning;
     /// <summary>The table call waits for the top picks (<see cref="StartTableAfterPicks"/>).</summary>
     private bool _tableWaiting;
     /// <summary>The picks wait for the table call that is running: its rows hold them (<see cref="PicksFromFit"/>).</summary>
@@ -82,7 +83,8 @@ public sealed partial class ModelsPage : AppPageBase
     /// <summary>Completed when the latest picks call has ended, in any way.</summary>
     private TaskCompletionSource _picksEnded = new();
     private SystemSpecs? _system;
-    private SystemSpecs? _systemShown;
+    /// <summary>What the line about this PC shows: the specs, and whether llmfit was still looking.</summary>
+    private (SystemSpecs? Specs, bool Looking) _systemShown = (null, true);
     private (ModelsQuery Query, IReadOnlyList<ModelRowView> Rows, IReadOnlyList<ModelRowView>? Hits, RawParams? Raw)? _viewFor;
     private bool _virtualisationChecked;
     private bool _syncing;
@@ -185,7 +187,7 @@ public sealed partial class ModelsPage : AppPageBase
         Session.CancelAll();
         if (_visit is { } visit) Session.Cache.End(visit);
         _tableGen++; _searchGen++; _picksGen++; _rawGen++; _systemGen++;
-        _picksFromTable = _tableWaiting = _tableRunning = _searchRunning = _picksRunning = _rawRunning = false;
+        _picksFromTable = _tableWaiting = _tableRunning = _searchRunning = _picksRunning = _rawRunning = _systemRunning = false;
     }
 
     /// <summary>A UI walk state: the page drawn from the state file's llmfit JSON, without running llmfit.</summary>
@@ -212,7 +214,7 @@ public sealed partial class ModelsPage : AppPageBase
         Session.ProviderOptions = data.View.ProviderOptions;
         Session.QuantOptions = data.View.QuantOptions;
         Session.OptionsComplete = true;
-        Session.FullSummary = data.Query.IsEveryModel ? data.Load.Facts?.Summary : null;
+        Session.FullSummary = data.Query.IsUnrestrictedFit ? data.Load.Facts?.Summary : null;
         _system = data.System ?? data.Picks?.Load.System;
         SyncControls();
         FiltersToggle.IsChecked = data.ShowFilters;
@@ -278,6 +280,8 @@ public sealed partial class ModelsPage : AppPageBase
         var gen = ++_tableGen;
         _tableRequested = _query;
         _tableWaiting = _tableRunning = true;
+        // At once: after a failed or stopped call the page must not keep its old message while this one waits.
+        Render();
         await Task.WhenAny(_picksEnded.Task, Task.Delay(PicksHeadStart));
         if (gen != _tableGen) return;
         StartTable();
@@ -291,8 +295,10 @@ public sealed partial class ModelsPage : AppPageBase
         Swap(ref Session.SystemCts, out var ct);
         var gen = ++_systemGen;
         var stamp = Session.EngineStamp ?? "";
+        _systemRunning = true;
         var specs = await ModelsLoader.SystemAsync(Client, Globals, ct);
-        if (gen != _systemGen || specs is null) return;
+        if (gen != _systemGen) return;
+        _systemRunning = false;
         TakeSystem(specs, stamp);
         RenderStrip();
     }
@@ -356,7 +362,7 @@ public sealed partial class ModelsPage : AppPageBase
                     if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
                     if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
                     if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
-                    if (query.IsEveryModel) Session.FullSummary = facts.Summary;
+                    if (query.IsUnrestrictedFit) Session.FullSummary = facts.Summary;
                     FillQuantBoxes();
                 }
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
@@ -624,26 +630,28 @@ public sealed partial class ModelsPage : AppPageBase
     private void Render()
     {
         RenderRunning();
-        RenderStrip();
         RenderPicks();
         RenderTable();
+        RenderStrip(); // after the table: it may count the rows the table shows
     }
 
     /// <summary>This PC and the fit bar. The bar counts every model llmfit scored for this PC once such a call has
-    /// finished, whatever the table's filters are; until then, the rows of a narrowed call, and the caption says so.</summary>
+    /// finished, whatever the table's filters are; until then, the rows the table shows, and the caption says so.</summary>
     private void RenderStrip()
     {
         // With an engine problem llmfit cannot say anything about this PC; the table says why.
         var broken = ModelsLoad.IsEngineProblem(_table.Outcome) || (_picks is { } pl && ModelsLoad.IsEngineProblem(pl.Load.Outcome));
         Strip.Visibility = broken || (IsToolRun && _system is null && _table.Outcome != ModelsOutcome.Loading) ? Visibility.Collapsed : Visibility.Visible;
-        if (!ReferenceEquals(_system, _systemShown))
+        var fitRunning = _tableRunning && _query.Source == ModelsSource.Fit;
+        // fit and recommend print the same object as system, so any of the three can still bring it.
+        var looking = _system is null && (_systemRunning || fitRunning || _picksRunning);
+        if (!ReferenceEquals(_system, _systemShown.Specs) || looking != _systemShown.Looking)
         {
-            _systemShown = _system;
-            Strip.SetPc(_system is null ? null : ThisPcLine.From(_system));
+            _systemShown = (_system, looking);
+            Strip.SetPc(_system is null ? null : ThisPcLine.From(_system), looking);
         }
-        if (Session.FullSummary is { Total: > 0 } full) Strip.SetFit(full, full.Caption(everyModel: true));
-        else if (_table is { IsReady: true, Facts.Summary: { Total: > 0 } some }) Strip.SetFit(some, some.Caption(everyModel: false));
-        else Strip.SetFit(null, _tableRunning ? "Checking every model for this PC..." : "The models have not been counted yet.");
+        var fitRows = _table.IsReady && _tableFor?.Source == ModelsSource.Fit ? _view?.Rows : null;
+        Strip.SetFit(FitBarView.From(Session.FullSummary, fitRows, fitRunning));
     }
 
     private void RenderRunning()
@@ -692,8 +700,9 @@ public sealed partial class ModelsPage : AppPageBase
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         PicksPanel.Opacity = stale ? 0.5 : 1.0;
 
-        if (ReferenceEquals(_picksShown, picks)) return;
+        if (ReferenceEquals(_picksShown, picks) && loading == _placeholdersShown) return;
         _picksShown = picks;
+        _placeholdersShown = loading;
         PicksPanel.Children.Clear();
         if (loading)
         {
@@ -716,7 +725,8 @@ public sealed partial class ModelsPage : AppPageBase
     private void LevelPickTitles()
     {
         var cards = PicksPanel.Children.OfType<PickCard>().ToList();
-        var width = PicksPanel.ItemWidth;
+        // Worked out for the cards there are now: the panel's own layout may still be for the cards before them.
+        var width = PicksPanel.ActualWidth > 0 ? PicksPanel.ItemWidthFor(PicksPanel.ActualWidth) : 0;
         if (cards.Count == 0 || width <= 0 || (Math.Abs(width - _pickWidth) < 0.5 && ReferenceEquals(_picksLevelled, _picksShown))) return;
         _pickWidth = width;
         _picksLevelled = _picksShown;

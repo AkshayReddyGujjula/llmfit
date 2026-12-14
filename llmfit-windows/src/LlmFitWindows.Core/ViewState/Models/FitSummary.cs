@@ -34,10 +34,27 @@ public sealed record FitSummary(int Perfect, int Good, int Marginal, int TooTigh
     /// <summary>A count for the page: "9,659".</summary>
     public static string Show(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
-    /// <summary>What the bar counts: every model llmfit scored for this PC, or only the narrowed rows in the table.</summary>
-    public string Caption(bool everyModel) => everyModel
-        ? $"{Show(Total)} models checked for this PC"
-        : $"{Show(Total)} models counted: only the ones in the table below, which is filtered";
+}
+
+/// <summary>What the fit bar shows: the counts (null = none yet), the sentence beside them, and whether llmfit is working
+/// on the counts now.</summary>
+public sealed record FitBarView(FitSummary? Counts, string Caption, bool Checking)
+{
+    /// <param name="every">The counts of the last <c>fit</c> over every model, or null when there is none.</param>
+    /// <param name="shown">The rows the table below shows now, after every filter and the search; null when it shows no
+    /// rows of a <c>fit</c> call. They are counted only while <paramref name="every"/> is missing.</param>
+    /// <param name="fitRunning">True while a <c>fit</c> call runs.</param>
+    public static FitBarView From(FitSummary? every, IReadOnlyList<ModelRowView>? shown, bool fitRunning)
+    {
+        static string Models(int n) => FitSummary.Show(n) + (n == 1 ? " model" : " models");
+        if (every is not null) return new(every, Models(every.Total) + " checked for this PC", false);
+        if (shown is not null)
+        {
+            var some = FitSummary.From(shown);
+            return new(some, Models(some.Total) + " counted: only the ones in the table below, which is filtered", false);
+        }
+        return new(null, fitRunning ? "Checking every model for this PC..." : "The models have not been counted yet.", fitRunning);
+    }
 }
 
 /// <summary>What the page reads once from all of a table call's rows. Worked out on the worker thread that parsed them,

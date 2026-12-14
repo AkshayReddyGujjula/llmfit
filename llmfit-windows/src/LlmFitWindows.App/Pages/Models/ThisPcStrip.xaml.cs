@@ -18,52 +18,59 @@ public sealed partial class ThisPcStrip : UserControl
         InitializeComponent();
         FitInfo.Title = PlainWords.Fit.Term;
         FitInfo.Text = PlainWords.Fit.Text;
-        SetPc(null);
-        SetFit(null, null);
+        SetPc(null, looking: true);
+        SetFit(new FitBarView(null, "", Checking: true));
     }
 
-    /// <summary>Shows what llmfit found in this PC; null while it is still looking.</summary>
-    internal void SetPc(ThisPcLine? pc)
+    /// <summary>Shows what llmfit found in this PC. Nothing yet: grey shapes while llmfit is <paramref name="looking"/>,
+    /// "-" when it is not (stopped, or it failed).</summary>
+    internal void SetPc(ThisPcLine? pc, bool looking)
     {
-        Show(CpuText, CpuSkeleton, pc?.Processor);
-        Show(RamText, RamSkeleton, pc?.Memory);
-        Show(GpuText, GpuSkeleton, pc?.Graphics);
+        Show(CpuText, CpuSkeleton, pc?.Processor, looking);
+        Show(RamText, RamSkeleton, pc?.Memory, looking);
+        Show(GpuText, GpuSkeleton, pc?.Graphics, looking);
         AutomationProperties.SetName(PcButton, pc is null ? "This PC"
             : $"This PC: {pc.Processor}, {pc.Memory} memory, graphics {pc.Graphics}");
     }
 
-    private static void Show(TextBlock text, Border skeleton, string? value)
+    private static void Show(TextBlock text, Border skeleton, string? value, bool looking)
     {
-        text.Text = value ?? Blank;
-        skeleton.Visibility = value is null ? Visibility.Visible : Visibility.Collapsed;
+        text.Text = value ?? (looking ? Blank : ModelRowView.Missing);
+        skeleton.Visibility = value is null && looking ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Shows the fit counts with <paramref name="caption"/>. Null counts: an empty bar, with the caption saying
-    /// why (llmfit is still running, or it was stopped).</summary>
-    internal void SetFit(FitSummary? s, string? caption)
+    private FitBarView? _fit;
+
+    /// <summary>Shows the fit counts with their sentence. No counts, or none above 0: an empty bar. The page calls this on
+    /// every redraw, so the same view again changes nothing.</summary>
+    internal void SetFit(FitBarView view)
     {
+        if (view == _fit) return;
+        _fit = view;
+        var (s, caption, checking) = view;
         var known = s is { Total: > 0 };
+        var none = s is not null ? "0" : checking ? Blank : ModelRowView.Missing;
         BarSkeleton.Visibility = known ? Visibility.Collapsed : Visibility.Visible;
-        Part(PerfectPart, PerfectFill, PerfectCount, known, s?.Perfect ?? 0);
-        Part(GoodPart, GoodFill, GoodCount, known, s?.Good ?? 0);
-        Part(MarginalPart, MarginalFill, MarginalCount, known, s?.Marginal ?? 0);
-        Part(TightPart, TightFill, TightCount, known, s?.TooTight ?? 0);
+        Part(PerfectPart, PerfectFill, PerfectCount, known, s?.Perfect ?? 0, none);
+        Part(GoodPart, GoodFill, GoodCount, known, s?.Good ?? 0, none);
+        Part(MarginalPart, MarginalFill, MarginalCount, known, s?.Marginal ?? 0, none);
+        Part(TightPart, TightFill, TightCount, known, s?.TooTight ?? 0, none);
         // With nothing counted the track needs a column to sit in.
         if (!known) PerfectPart.Width = new GridLength(1, GridUnitType.Star);
-        CaptionText.Text = string.IsNullOrEmpty(caption) ? Blank : caption;
+        CaptionText.Text = caption.Length == 0 ? Blank : caption;
         AutomationProperties.SetName(Bar, known
             ? $"Perfect {s!.Perfect}, Good {s.Good}, Marginal {s.Marginal}, Too Tight {s.TooTight}. {caption}"
-            : caption ?? "");
+            : caption);
     }
 
-    private static void Part(ColumnDefinition column, Border fill, TextBlock count, bool known, int n)
+    private static void Part(ColumnDefinition column, Border fill, TextBlock count, bool known, int n, string none)
     {
         var shown = known && n > 0;
         column.Width = shown ? new GridLength(n, GridUnitType.Star) : new GridLength(0);
         // A part with very few models still shows as a thin line.
         column.MinWidth = shown ? 4 : 0;
         fill.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        count.Text = known ? FitSummary.Show(n) : Blank;
+        count.Text = known ? FitSummary.Show(n) : none;
     }
 
     private void PcButton_Click(object sender, RoutedEventArgs e) => App.MainWindow?.Navigate(AppPage.ThisPc);

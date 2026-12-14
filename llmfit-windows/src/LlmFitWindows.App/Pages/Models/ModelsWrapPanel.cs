@@ -19,8 +19,8 @@ public sealed partial class ModelsWrapPanel : Panel
     /// beside it.</summary>
     public bool FillWhenFew { get; set; }
 
-    /// <summary>Grid mode: the width each item got in the last layout.</summary>
-    public double ItemWidth { get; private set; }
+    /// <summary>Grid mode: the width each of the current items gets in a panel <paramref name="panelWidth"/> wide.</summary>
+    public double ItemWidthFor(double panelWidth) => Grid(panelWidth).Width;
 
     private double _wrapWidth = -1;
 
@@ -71,7 +71,6 @@ public sealed partial class ModelsWrapPanel : Panel
         if (MinItemWidth > 0)
         {
             var (cols, w) = Grid(finalSize.Width);
-            ItemWidth = w;
             var list = Children.ToList();
             double y = 0;
             for (var start = 0; start < list.Count; start += cols)

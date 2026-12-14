@@ -162,7 +162,7 @@
                                 Content="What do the words mean?">
                             <Button.Flyout>
                                 <Flyout Placement="BottomEdgeAlignedLeft">
-                                    <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto" IsTabStop="True" UseSystemFocusVisuals="True" AutomationProperties.Name="What the words mean">
                                         <StackPanel x:Name="WordsPanel" MaxWidth="340" Spacing="12" Margin="0,0,16,0" />
                                     </ScrollViewer>
                                 </Flyout>
