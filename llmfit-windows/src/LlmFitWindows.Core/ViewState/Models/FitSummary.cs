@@ -64,5 +64,5 @@ public sealed record TableFacts(IReadOnlyList<string> ProviderOptions, IReadOnly
     IReadOnlySet<string> Names)
 {
     public static TableFacts From(IReadOnlyList<ModelRowView> rows) =>
-        new(ModelsView.ProvidersIn(rows), ModelsView.QuantsIn(rows), FitSummary.From(rows), rows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal));
+        new(ModelsView.ProvidersIn(rows), ModelsView.QuantsIn(rows), FitSummary.From(rows), rows.Where(r => !r.NonRunnable).Select(r => r.Name).ToHashSet(StringComparer.Ordinal));
 }

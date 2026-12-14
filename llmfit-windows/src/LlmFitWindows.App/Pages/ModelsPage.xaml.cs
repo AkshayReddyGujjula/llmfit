@@ -51,9 +51,9 @@ public sealed partial class ModelsPage : AppPageBase
         public static IReadOnlySet<string>? ScoredNames;
         public static string? FitSortBeforeCatalogue;
         public static string? EngineStamp;
-        /// <summary>Where the page was scrolled to, and whether More filters was open, when the user left it: Back returns to it.</summary>
+        /// <summary>Where the page was scrolled to, and whether More filters and Pick options were open, when the user left it: Back returns to it.</summary>
         public static double ScrollPlace;
-        public static bool FiltersOpen;
+        public static bool FiltersOpen, PickOptionsOpen;
         public static CancellationTokenSource? TableCts, SearchCts, PicksCts, RawCts, SystemCts;
 
         public static void CancelAll()
@@ -181,9 +181,15 @@ public sealed partial class ModelsPage : AppPageBase
             else StartSearch();
         }
         EnsureRawParams();
-        if (_cameBack) FiltersToggle.IsChecked = Session.FiltersOpen;
+        if (_cameBack)
+        {
+            FiltersToggle.IsChecked = Session.FiltersOpen;
+            PickOptionsToggle.IsChecked = Session.PickOptionsOpen;
+            PickOptionsPanel.Visibility = Session.PickOptionsOpen ? Visibility.Visible : Visibility.Collapsed;
+        }
         Render();
-        if (_cameBack && Session.ScrollPlace > 0) ReturnTo(Session.ScrollPlace);
+        // Without rows (they are being read again) there is no place to return to.
+        if (_cameBack && Session.ScrollPlace > 0 && _table.IsReady) ReturnTo(Session.ScrollPlace);
         IsReady = true;
     }
 
@@ -200,6 +206,7 @@ public sealed partial class ModelsPage : AppPageBase
         base.OnNavigatingFrom(e);
         Session.ScrollPlace = Scroller.VerticalOffset;
         Session.FiltersOpen = FiltersToggle.IsChecked == true;
+        Session.PickOptionsOpen = PickOptionsToggle.IsChecked == true;
     }
 
     /// <summary>Scrolls to the place the user left. The page is as long as that only after its rows are laid out, so it is
