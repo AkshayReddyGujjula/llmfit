@@ -91,8 +91,8 @@ public sealed class PickCardTests
         {
             Assert.False(string.IsNullOrWhiteSpace(w.Term));
             Assert.False(string.IsNullOrWhiteSpace(w.Text));
-            Assert.DoesNotContain('—', w.Term + w.Text);
-            Assert.DoesNotContain('–', w.Term + w.Text);
+            Assert.DoesNotContain('\u2014', w.Term + w.Text);
+            Assert.DoesNotContain('\u2013', w.Term + w.Text);
             Assert.True(w.Text.Length <= 420, $"{w.Term}: {w.Text.Length} characters");
         }
         Assert.Equal(PlainWords.All.Count, PlainWords.All.Select(w => w.Term).Distinct().Count());
