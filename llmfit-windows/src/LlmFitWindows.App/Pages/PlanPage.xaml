@@ -24,15 +24,14 @@
                     <TextBlock x:Name="FlagsText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                                IsTextSelectionEnabled="True" AutomationProperties.AutomationId="Plan_Flags" />
                     <TextBlock x:Name="ProfileLabel" Text="Another machine from llmfit's list" Style="{StaticResource AppBodySmallTextStyle}" Margin="0,0,0,-4" />
-                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                        <ComboBox x:Name="ProfileBox" AutomationProperties.LabeledBy="{x:Bind ProfileLabel}" Width="360" IsEditable="True"
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="360" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="ProfileBox" AutomationProperties.LabeledBy="{x:Bind ProfileLabel}" HorizontalAlignment="Stretch" IsEditable="True"
                                   PlaceholderText="None: this PC" AutomationProperties.AutomationId="Plan_Profile"
                                   ToolTipService.ToolTip="A hardware profile from llmfit hardware list, or the path to a profile file. llmfit option: --profile" />
-                        <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource AccentButtonStyle}"
-                                AutomationProperties.AutomationId="Plan_Apply" Click="ApplyButton_Click" />
-                        <Button x:Name="ResetButton" Content="Reset to this PC"
-                                AutomationProperties.AutomationId="Plan_Reset" Click="ResetButton_Click" />
-                    </detail:DetailWrapPanel>
+                    </Grid>
                     <Expander x:Name="OtherHardwarePanel" Header="Try other hardware" HorizontalAlignment="Stretch"
                               HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="Plan_OtherHardware">
                         <StackPanel Spacing="12">
@@ -72,14 +71,25 @@
                                        AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Plan_Conflict" />
                         </StackPanel>
                     </Expander>
+                    <!-- After every box, so Tab reaches them last. -->
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                        <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource AccentButtonStyle}"
+                                AutomationProperties.AutomationId="Plan_Apply" Click="ApplyButton_Click" />
+                        <Button x:Name="ResetButton" Content="Reset to this PC"
+                                AutomationProperties.AutomationId="Plan_Reset" Click="ResetButton_Click" />
+                    </detail:DetailWrapPanel>
                 </StackPanel>
             </Border>
 
-            <AutoSuggestBox x:Name="ModelBox" Header="Model" Width="560"
-                            HorizontalAlignment="Left" PlaceholderText="Search llmfit's models" QueryIcon="Find"
-                            AutomationProperties.AutomationId="Plan_Model" AutomationProperties.Name="Model"
-                            TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
-                            QuerySubmitted="ModelBox_QuerySubmitted" />
+            <Grid x:Name="ModelRow">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="560" />
+                </Grid.ColumnDefinitions>
+                <AutoSuggestBox x:Name="ModelBox" Header="Model" HorizontalAlignment="Stretch" PlaceholderText="Search llmfit's models" QueryIcon="Find"
+                                AutomationProperties.AutomationId="Plan_Model" AutomationProperties.Name="Model"
+                                TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
+                                QuerySubmitted="ModelBox_QuerySubmitted" />
+            </Grid>
 
             <SelectorBar x:Name="Tabs" AutomationProperties.AutomationId="Plan_Tabs" AutomationProperties.Name="Plan sections"
                          SelectionChanged="Tabs_SelectionChanged">
@@ -140,31 +150,27 @@
 
             <!-- llmfit storage -->
             <StackPanel x:Name="StorageSection" Spacing="16" Visibility="Collapsed">
-                <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit storage options">
-                    <StackPanel Spacing="12">
-                        <Expander x:Name="StorageOptionsPanel" Header="Storage options" HorizontalAlignment="Stretch"
-                                  HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="Plan_StorageOptions">
-                            <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                                <TextBox x:Name="KeepBox" Header="Models to keep" Width="200" ToolTipService.ToolTip="How many different models to have on the drive. llmfit option: --keep" PlaceholderText="3"
-                                           AutomationProperties.AutomationId="Plan_Keep" />
-                                <ComboBox x:Name="SelectionBox" Header="Pick by" Width="180" ToolTipService.ToolTip="score: the highest scores. largest: the biggest models that run. llmfit option: --selection"
-                                          AutomationProperties.AutomationId="Plan_Selection" />
-                                <TextBox x:Name="OsReserveBox" Header="Space for Windows and apps" Width="220" ToolTipService.ToolTip="Space to leave for the system, apps and other files. llmfit option: --os-reserve" PlaceholderText="100G"
-                                         AutomationProperties.AutomationId="Plan_OsReserve" />
-                                <TextBox x:Name="ScratchBox" Header="Extra download space" Width="200" ToolTipService.ToolTip="Spare space needed while a model downloads. auto is the size of the largest chosen model, 0 is none. llmfit option: --scratch" PlaceholderText="auto"
-                                         AutomationProperties.AutomationId="Plan_Scratch" />
-                                <TextBox x:Name="HeadroomBox" Header="Keep free (%)" Width="180" ToolTipService.ToolTip="The part of the drive to leave empty. llmfit option: --headroom" PlaceholderText="15"
-                                           AutomationProperties.AutomationId="Plan_Headroom" />
-                                <TextBox x:Name="StorageSearchBox" Header="Only models matching" Width="220" ToolTipService.ToolTip="A model name, an owner or a size. llmfit option: --search"
-                                         AutomationProperties.AutomationId="Plan_StorageSearch" />
-                                <CheckBox x:Name="PerfectBox" Content="Perfect fits only" ToolTipService.ToolTip="Leaves out Good and Marginal fits. llmfit option: --perfect" Margin="0,26,0,0"
-                                          AutomationProperties.AutomationId="Plan_Perfect" />
-                            </detail:DetailWrapPanel>
-                        </Expander>
-                        <Button x:Name="StorageRunButton" Content="Run llmfit storage" Style="{StaticResource AccentButtonStyle}"
-                                AutomationProperties.AutomationId="Plan_RunStorage" Click="StorageRunButton_Click" />
-                    </StackPanel>
-                </Border>
+                <Expander x:Name="StorageOptionsPanel" Header="Storage options" HorizontalAlignment="Stretch"
+                          HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="Plan_StorageOptions">
+                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                        <TextBox x:Name="KeepBox" Header="Models to keep" Width="200" ToolTipService.ToolTip="How many different models to have on the drive. llmfit option: --keep" PlaceholderText="3"
+                                   AutomationProperties.AutomationId="Plan_Keep" />
+                        <ComboBox x:Name="SelectionBox" Header="Pick by" Width="180" ToolTipService.ToolTip="score: the highest scores. largest: the biggest models that run. llmfit option: --selection"
+                                  AutomationProperties.AutomationId="Plan_Selection" />
+                        <TextBox x:Name="OsReserveBox" Header="Space for Windows and apps" Width="220" ToolTipService.ToolTip="Space to leave for the system, apps and other files. llmfit option: --os-reserve" PlaceholderText="100G"
+                                 AutomationProperties.AutomationId="Plan_OsReserve" />
+                        <TextBox x:Name="ScratchBox" Header="Extra download space" Width="200" ToolTipService.ToolTip="Spare space needed while a model downloads. auto is the size of the largest chosen model, 0 is none. llmfit option: --scratch" PlaceholderText="auto"
+                                 AutomationProperties.AutomationId="Plan_Scratch" />
+                        <TextBox x:Name="HeadroomBox" Header="Keep free (%)" Width="180" ToolTipService.ToolTip="The part of the drive to leave empty. llmfit option: --headroom" PlaceholderText="15"
+                                   AutomationProperties.AutomationId="Plan_Headroom" />
+                        <TextBox x:Name="StorageSearchBox" Header="Only models matching" Width="220" ToolTipService.ToolTip="A model name, an owner or a size. llmfit option: --search"
+                                 AutomationProperties.AutomationId="Plan_StorageSearch" />
+                        <CheckBox x:Name="PerfectBox" Content="Perfect fits only" ToolTipService.ToolTip="Leaves out Good and Marginal fits. llmfit option: --perfect" Margin="0,26,0,0"
+                                  AutomationProperties.AutomationId="Plan_Perfect" />
+                    </detail:DetailWrapPanel>
+                </Expander>
+                <Button x:Name="StorageRunButton" Content="Run llmfit storage" Style="{StaticResource AccentButtonStyle}"
+                        AutomationProperties.AutomationId="Plan_RunStorage" Click="StorageRunButton_Click" />
                 <controls:LoadingBlock x:Name="StorageLoading" Text="Sizing storage with llmfit storage..." Visibility="Collapsed"
                                        AutomationProperties.AutomationId="Plan_StorageLoading" />
                 <controls:EmptyState x:Name="StorageStatus" Visibility="Collapsed" ActionClicked="SectionRetry_Clicked" />

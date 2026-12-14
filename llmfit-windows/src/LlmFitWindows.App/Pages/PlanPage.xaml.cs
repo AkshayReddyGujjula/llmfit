@@ -398,7 +398,7 @@ public sealed partial class PlanPage : AppPageBase
         SessionsSection.Visibility = tab == PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
         StorageSection.Visibility = tab == PlanTab.Storage ? Visibility.Visible : Visibility.Collapsed;
         WhatIfSection.Visibility = tab == PlanTab.WhatIf ? Visibility.Visible : Visibility.Collapsed;
-        ModelBox.Visibility = tab is PlanTab.Plan or PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
+        ModelRow.Visibility = tab is PlanTab.Plan or PlanTab.Sessions ? Visibility.Visible : Visibility.Collapsed;
         UpdateFlags();
     }
 
