@@ -41,6 +41,9 @@ public sealed record WhatIfInput
     public bool HasSizing => !string.IsNullOrWhiteSpace(Memory) || MemoryPercent is not null ||
                              !string.IsNullOrWhiteSpace(Ram) || RamPercent is not null || CpuCores is not null;
 
+    /// <summary>True when one of the single values is set, beside or instead of a profile.</summary>
+    public bool HasSingleValues => !(this with { Profile = null }).IsEmpty;
+
     /// <summary>True when nothing is set: llmfit uses this PC as detected.</summary>
     public bool IsEmpty => !HasProfile && !HasSizing && MaxContext is null &&
                            string.IsNullOrWhiteSpace(OllamaContextLength) && string.IsNullOrWhiteSpace(DdrBandwidth);
@@ -61,7 +64,7 @@ public sealed record WhatIfInput
 
     /// <summary>Why the sizing fields are off while a profile is chosen (<c>main.rs:270</c>).</summary>
     public const string ProfileConflict =
-        "A hardware profile sets the hardware itself. llmfit does not allow --profile with --memory, --memory-percent, --ram, --ram-percent or --cpu-cores.";
+        "The machine chosen above already sets the memory, RAM and CPU cores, so llmfit does not take those as well.";
 
     /// <summary>Hardware plan uses its own required context (main.rs, Commands::Plan).</summary>
     public WhatIfInput ForTab(PlanTab tab) =>
@@ -113,6 +116,28 @@ public sealed record WhatIfInput
         if (MaxContext is { ExactInt32: null } cap) parts.Add("--max-context=" + cap.Text);
         foreach (var (k, v) in ToEnvironment()) parts.Add($"{k}={v}");
         return string.Join(" ", parts);
+    }
+
+    /// <summary>The same as <see cref="Describe"/> in plain words, the values as typed: "16G of graphics memory and 8 CPU cores".</summary>
+    public string DescribePlainly()
+    {
+        static string Number(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var parts = new List<string>();
+        if (Blank(Memory) is { } memory) parts.Add(memory + " of graphics memory");
+        if (MemoryPercent is { } mp) parts.Add(Number(mp) + "% of the graphics memory");
+        if (Blank(Ram) is { } ram) parts.Add(ram + " of RAM");
+        if (RamPercent is { } rp) parts.Add(Number(rp) + "% of the RAM");
+        if (CpuCores is { } cores) parts.Add(cores.Text + " CPU cores");
+        if (Blank(DdrBandwidth) is { } ddr) parts.Add($"a RAM speed of {ddr} GB/s");
+        if (MaxContext is { } cap) parts.Add($"a longest context of {cap.Text}");
+        if (Blank(OllamaContextLength) is { } ollama) parts.Add($"an Ollama context of {ollama}");
+        var machine = Blank(Profile) ?? "this PC";
+        return parts.Count switch
+        {
+            0 => machine,
+            1 => $"{machine} with {parts[0]}",
+            _ => $"{machine} with {string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}",
+        };
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

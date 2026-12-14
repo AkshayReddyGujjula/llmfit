@@ -13,55 +13,70 @@
             <TextBlock x:Name="PageTitle" Text="Plan" Style="{StaticResource PageTitleStyle}"
                        AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Plan_Title" />
             <TextBlock Style="{StaticResource AppSecondaryTextStyle}" TextWrapping="Wrap"
-                       Text="llmfit's estimates of the hardware a model needs, how many sessions fit, and the SSD a model library needs. Try other hardware with llmfit's own overrides and profiles." />
+                       Text="llmfit's estimates of the hardware a model needs, how many sessions fit, and the SSD a model library needs." />
 
-            <!-- What-if: llmfit's hardware flags, for this page's calls only. -->
-            <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="Hardware llmfit assumes">
+            <!-- What-if: llmfit's hardware flags, for this page's calls only. The profile first, the single values folded
+                 away; the flag and variable names are in the tooltips. -->
+            <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="Which hardware to plan for">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="Hardware llmfit assumes" Style="{StaticResource AppSubtitleTextStyle}"
+                    <TextBlock Text="Which hardware?" Style="{StaticResource AppSubtitleTextStyle}"
                                AutomationProperties.HeadingLevel="Level2" />
-                    <TextBlock Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
-                               Text="Leave a field empty to use this PC as llmfit detects it. These are llmfit's own flags. Hardware overrides apply only on this page. The context cap and OLLAMA_CONTEXT_LENGTH affect Sessions, Storage, and Models on this hardware." />
+                    <TextBlock x:Name="FlagsText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                               IsTextSelectionEnabled="True" AutomationProperties.AutomationId="Plan_Flags" />
+                    <TextBlock x:Name="ProfileLabel" Text="Another machine from llmfit's list" Style="{StaticResource AppBodySmallTextStyle}" Margin="0,0,0,-4" />
                     <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                        <ComboBox x:Name="ProfileBox" Header="Hardware profile (--profile)" Width="280" IsEditable="True"
+                        <ComboBox x:Name="ProfileBox" AutomationProperties.LabeledBy="{x:Bind ProfileLabel}" Width="360" IsEditable="True"
                                   PlaceholderText="None: this PC" AutomationProperties.AutomationId="Plan_Profile"
-                                  ToolTipService.ToolTip="A profile name from llmfit hardware list, or a path to a profile file." />
-                        <TextBox x:Name="MemoryBox" Header="VRAM (--memory)" Width="180" PlaceholderText="for example 16G"
-                                 AutomationProperties.AutomationId="Plan_Memory" />
-                        <NumberBox x:Name="MemoryPercentBox" Header="VRAM % (--memory-percent)" Width="220"
-                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
-                                   AutomationProperties.AutomationId="Plan_MemoryPercent" />
-                        <TextBox x:Name="RamBox" Header="RAM (--ram)" Width="180" PlaceholderText="for example 32G"
-                                 AutomationProperties.AutomationId="Plan_Ram" />
-                        <NumberBox x:Name="RamPercentBox" Header="RAM % (--ram-percent)" Width="220"
-                                   SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
-                                   AutomationProperties.AutomationId="Plan_RamPercent" />
-                        <TextBox x:Name="CoresBox" Header="CPU cores (--cpu-cores)" Width="200"
-                                   AutomationProperties.AutomationId="Plan_CpuCores" />
-                        <TextBox x:Name="MaxContextBox" Header="Context cap (--max-context)" Width="220"
-                                   AutomationProperties.AutomationId="Plan_MaxContext" />
-                        <TextBox x:Name="OllamaContextBox" Header="OLLAMA_CONTEXT_LENGTH" Width="240"
-                                 PlaceholderText="Used when no context cap is set"
-                                 AutomationProperties.AutomationId="Plan_OllamaContextLength" />
-                        <TextBox x:Name="DdrBox" Header="LLMFIT_DDR_BANDWIDTH (GB/s)" Width="260"
-                                 AutomationProperties.AutomationId="Plan_DdrBandwidth" />
-                    </detail:DetailWrapPanel>
-                    <TextBlock x:Name="ConflictText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
-                               Foreground="{ThemeResource CautionTextBrush}" Visibility="Collapsed"
-                               AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Plan_Conflict" />
-                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="8">
+                                  ToolTipService.ToolTip="A hardware profile from llmfit hardware list, or the path to a profile file. llmfit option: --profile" />
                         <Button x:Name="ApplyButton" Content="Apply" Style="{StaticResource AccentButtonStyle}"
                                 AutomationProperties.AutomationId="Plan_Apply" Click="ApplyButton_Click" />
                         <Button x:Name="ResetButton" Content="Reset to this PC"
                                 AutomationProperties.AutomationId="Plan_Reset" Click="ResetButton_Click" />
                     </detail:DetailWrapPanel>
-                    <TextBlock x:Name="FlagsText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
-                               IsTextSelectionEnabled="True" AutomationProperties.AutomationId="Plan_Flags" />
+                    <Expander x:Name="OtherHardwarePanel" Header="Try other hardware" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="Plan_OtherHardware">
+                        <StackPanel Spacing="12">
+                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                                       Text="Change one or more values, then choose Apply. An empty box means what llmfit detects. These apply only on this page. The two context boxes affect Sessions, Storage, and Models on this hardware." />
+                            <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                                <TextBox x:Name="MemoryBox" Header="Graphics memory" Width="200" PlaceholderText="for example 16G"
+                                         ToolTipService.ToolTip="The graphics card's own memory (VRAM). llmfit option: --memory"
+                                         AutomationProperties.AutomationId="Plan_Memory" />
+                                <NumberBox x:Name="MemoryPercentBox" Header="or % of graphics memory" Width="200"
+                                           SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                           ToolTipService.ToolTip="Use only this part of the graphics memory llmfit detects. llmfit option: --memory-percent"
+                                           AutomationProperties.AutomationId="Plan_MemoryPercent" />
+                                <TextBox x:Name="RamBox" Header="RAM" Width="200" PlaceholderText="for example 32G"
+                                         ToolTipService.ToolTip="The PC's main memory. llmfit option: --ram"
+                                         AutomationProperties.AutomationId="Plan_Ram" />
+                                <NumberBox x:Name="RamPercentBox" Header="or % of RAM" Width="200"
+                                           SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                           ToolTipService.ToolTip="Use only this part of the RAM llmfit detects. llmfit option: --ram-percent"
+                                           AutomationProperties.AutomationId="Plan_RamPercent" />
+                                <TextBox x:Name="CoresBox" Header="CPU cores" Width="200"
+                                         ToolTipService.ToolTip="How many cores the processor has. llmfit option: --cpu-cores"
+                                         AutomationProperties.AutomationId="Plan_CpuCores" />
+                                <TextBox x:Name="DdrBox" Header="RAM speed (GB/s)" Width="200"
+                                         ToolTipService.ToolTip="How fast the RAM moves data. llmfit variable: LLMFIT_DDR_BANDWIDTH"
+                                         AutomationProperties.AutomationId="Plan_DdrBandwidth" />
+                                <TextBox x:Name="MaxContextBox" Header="Longest context (tokens)" Width="200"
+                                         ToolTipService.ToolTip="The most text a model is planned to keep in mind at once. llmfit option: --max-context"
+                                         AutomationProperties.AutomationId="Plan_MaxContext" />
+                                <TextBox x:Name="OllamaContextBox" Header="Ollama's context (tokens)" Width="200"
+                                         PlaceholderText="if no longest context"
+                                         ToolTipService.ToolTip="Used when Longest context is empty. llmfit variable: OLLAMA_CONTEXT_LENGTH"
+                                         AutomationProperties.AutomationId="Plan_OllamaContextLength" />
+                            </detail:DetailWrapPanel>
+                            <TextBlock x:Name="ConflictText" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
+                                       Foreground="{ThemeResource CautionTextBrush}" Visibility="Collapsed"
+                                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Plan_Conflict" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </Border>
 
-            <AutoSuggestBox x:Name="ModelBox" Header="Model (for the hardware plan and sessions)" MaxWidth="560"
-                            HorizontalAlignment="Stretch" PlaceholderText="Search llmfit's models" QueryIcon="Find"
+            <AutoSuggestBox x:Name="ModelBox" Header="Model" Width="560"
+                            HorizontalAlignment="Left" PlaceholderText="Search llmfit's models" QueryIcon="Find"
                             AutomationProperties.AutomationId="Plan_Model" AutomationProperties.Name="Model"
                             TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
                             QuerySubmitted="ModelBox_QuerySubmitted" />
@@ -79,13 +94,13 @@
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit plan options">
                     <StackPanel Spacing="12">
                         <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <TextBox x:Name="PlanContextBox" Header="Context (--context, required)" Width="240"
+                            <TextBox x:Name="PlanContextBox" Header="Context in tokens (required)" Width="240" ToolTipService.ToolTip="How much text the model should keep in mind at once, for example 8192. llmfit option: --context"
                                        AutomationProperties.AutomationId="Plan_Context" />
-                            <TextBox x:Name="PlanQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's default"
+                            <TextBox x:Name="PlanQuantBox" Header="Quant" Width="180" PlaceholderText="llmfit's default" ToolTipService.ToolTip="How much the model is compressed, for example Q4_K_M. llmfit option: --quant"
                                      AutomationProperties.AutomationId="Plan_Quant" />
-                            <ComboBox x:Name="PlanKvBox" Header="KV cache (--kv-quant)" Width="180"
+                            <ComboBox x:Name="PlanKvBox" Header="KV cache" Width="180" ToolTipService.ToolTip="How the model's memory of the conversation is stored. Smaller kinds need less memory. llmfit option: --kv-quant"
                                       AutomationProperties.AutomationId="Plan_KvQuant" />
-                            <NumberBox x:Name="PlanTpsBox" Header="Target tok/s (--target-tps)" Width="220"
+                            <NumberBox x:Name="PlanTpsBox" Header="Target speed (tok/s)" Width="220" ToolTipService.ToolTip="The writing speed to plan for. llmfit option: --target-tps"
                                        SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
                                        AutomationProperties.AutomationId="Plan_TargetTps" />
                         </detail:DetailWrapPanel>
@@ -104,13 +119,13 @@
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit concurrency options">
                     <StackPanel Spacing="12">
                         <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <TextBox x:Name="SessionsContextBox" Header="Context (--context)" Width="200" PlaceholderText="Default ladder"
+                            <TextBox x:Name="SessionsContextBox" Header="Context in tokens" Width="200" PlaceholderText="llmfit's usual sizes" ToolTipService.ToolTip="How much text each session keeps in mind. Empty shows llmfit's usual sizes. llmfit option: --context"
                                        AutomationProperties.AutomationId="Plan_SessionsContext" />
-                            <TextBox x:Name="UsersBox" Header="Users (--users)" Width="180"
+                            <TextBox x:Name="UsersBox" Header="People at the same time" Width="200" ToolTipService.ToolTip="Also shows the largest context that fits this many sessions at once. llmfit option: --users"
                                        AutomationProperties.AutomationId="Plan_Users" />
-                            <TextBox x:Name="SessionsQuantBox" Header="Quant (--quant)" Width="180" PlaceholderText="llmfit's best"
+                            <TextBox x:Name="SessionsQuantBox" Header="Quant" Width="180" PlaceholderText="llmfit's best" ToolTipService.ToolTip="How much the model is compressed, for example Q4_K_M. llmfit option: --quant"
                                      AutomationProperties.AutomationId="Plan_SessionsQuant" />
-                            <ComboBox x:Name="SessionsKvBox" Header="KV cache (--kv-quant)" Width="180"
+                            <ComboBox x:Name="SessionsKvBox" Header="KV cache" Width="180" ToolTipService.ToolTip="How the model's memory of the conversation is stored. Smaller kinds need less memory. llmfit option: --kv-quant"
                                       AutomationProperties.AutomationId="Plan_SessionsKvQuant" />
                         </detail:DetailWrapPanel>
                         <Button x:Name="SessionsRunButton" Content="Run llmfit concurrency" Style="{StaticResource AccentButtonStyle}"
@@ -127,22 +142,25 @@
             <StackPanel x:Name="StorageSection" Spacing="16" Visibility="Collapsed">
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit storage options">
                     <StackPanel Spacing="12">
-                        <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                            <TextBox x:Name="KeepBox" Header="Models to keep (--keep)" Width="200" PlaceholderText="3"
-                                       AutomationProperties.AutomationId="Plan_Keep" />
-                            <ComboBox x:Name="SelectionBox" Header="Pick by (--selection)" Width="180"
-                                      AutomationProperties.AutomationId="Plan_Selection" />
-                            <TextBox x:Name="OsReserveBox" Header="OS reserve (--os-reserve)" Width="200" PlaceholderText="100G"
-                                     AutomationProperties.AutomationId="Plan_OsReserve" />
-                            <TextBox x:Name="ScratchBox" Header="Scratch (--scratch)" Width="180" PlaceholderText="auto"
-                                     AutomationProperties.AutomationId="Plan_Scratch" />
-                            <TextBox x:Name="HeadroomBox" Header="Free % (--headroom)" Width="180" PlaceholderText="15"
-                                       AutomationProperties.AutomationId="Plan_Headroom" />
-                            <TextBox x:Name="StorageSearchBox" Header="Search (--search)" Width="220"
-                                     AutomationProperties.AutomationId="Plan_StorageSearch" />
-                            <CheckBox x:Name="PerfectBox" Content="Perfect fits only (--perfect)" VerticalAlignment="Bottom"
-                                      AutomationProperties.AutomationId="Plan_Perfect" />
-                        </detail:DetailWrapPanel>
+                        <Expander x:Name="StorageOptionsPanel" Header="Storage options" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Stretch" AutomationProperties.AutomationId="Plan_StorageOptions">
+                            <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
+                                <TextBox x:Name="KeepBox" Header="Models to keep" Width="200" ToolTipService.ToolTip="How many different models to have on the drive. llmfit option: --keep" PlaceholderText="3"
+                                           AutomationProperties.AutomationId="Plan_Keep" />
+                                <ComboBox x:Name="SelectionBox" Header="Pick by" Width="180" ToolTipService.ToolTip="score: the highest scores. largest: the biggest models that run. llmfit option: --selection"
+                                          AutomationProperties.AutomationId="Plan_Selection" />
+                                <TextBox x:Name="OsReserveBox" Header="Space for Windows and apps" Width="220" ToolTipService.ToolTip="Space to leave for the system, apps and other files. llmfit option: --os-reserve" PlaceholderText="100G"
+                                         AutomationProperties.AutomationId="Plan_OsReserve" />
+                                <TextBox x:Name="ScratchBox" Header="Extra download space" Width="200" ToolTipService.ToolTip="Spare space needed while a model downloads. auto is the size of the largest chosen model, 0 is none. llmfit option: --scratch" PlaceholderText="auto"
+                                         AutomationProperties.AutomationId="Plan_Scratch" />
+                                <TextBox x:Name="HeadroomBox" Header="Keep free (%)" Width="180" ToolTipService.ToolTip="The part of the drive to leave empty. llmfit option: --headroom" PlaceholderText="15"
+                                           AutomationProperties.AutomationId="Plan_Headroom" />
+                                <TextBox x:Name="StorageSearchBox" Header="Only models matching" Width="220" ToolTipService.ToolTip="A model name, an owner or a size. llmfit option: --search"
+                                         AutomationProperties.AutomationId="Plan_StorageSearch" />
+                                <CheckBox x:Name="PerfectBox" Content="Perfect fits only" ToolTipService.ToolTip="Leaves out Good and Marginal fits. llmfit option: --perfect" Margin="0,26,0,0"
+                                          AutomationProperties.AutomationId="Plan_Perfect" />
+                            </detail:DetailWrapPanel>
+                        </Expander>
                         <Button x:Name="StorageRunButton" Content="Run llmfit storage" Style="{StaticResource AccentButtonStyle}"
                                 AutomationProperties.AutomationId="Plan_RunStorage" Click="StorageRunButton_Click" />
                     </StackPanel>
@@ -156,12 +174,12 @@
             <!-- llmfit fit with the what-if flags -->
             <StackPanel x:Name="WhatIfSection" Spacing="16" Visibility="Collapsed">
                 <Border Style="{StaticResource CardBorderStyle}" AutomationProperties.Name="llmfit fit options">
-                    <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
-                        <TextBox x:Name="LimitBox" Header="Models (-n, 1 to 200)" Width="160" Text="10"
+                    <StackPanel Spacing="12">
+                        <TextBox x:Name="LimitBox" HorizontalAlignment="Left" Header="How many (1 to 200)" Width="180" ToolTipService.ToolTip="How many models to list. llmfit option: -n" Text="10"
                                    AutomationProperties.AutomationId="Plan_Limit" />
                         <Button x:Name="WhatIfRunButton" Content="Run llmfit fit" Style="{StaticResource AccentButtonStyle}"
-                                VerticalAlignment="Bottom" AutomationProperties.AutomationId="Plan_RunWhatIf" Click="WhatIfRunButton_Click" />
-                    </detail:DetailWrapPanel>
+                                AutomationProperties.AutomationId="Plan_RunWhatIf" Click="WhatIfRunButton_Click" />
+                    </StackPanel>
                 </Border>
                 <controls:LoadingBlock x:Name="WhatIfLoading" Text="Scoring models with llmfit fit..." Visibility="Collapsed"
                                        AutomationProperties.AutomationId="Plan_WhatIfLoading" />

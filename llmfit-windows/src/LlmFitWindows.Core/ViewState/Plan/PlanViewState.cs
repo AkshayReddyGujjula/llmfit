@@ -391,6 +391,8 @@ public sealed record StorageView
     public required IReadOnlyList<PlanLine> Totals { get; init; }
     public required string MinimumSsd { get; init; }
     public required string SuggestedSsd { get; init; }
+    /// <summary>False when llmfit gave no size (nothing matched, or no drive is large enough).</summary>
+    public required bool HasSuggestedSsd { get; init; }
     public required string Notice { get; init; }
     /// <summary>"Warning: ..." lines, llmfit's text.</summary>
     public required IReadOnlyList<string> Warnings { get; init; }
@@ -442,6 +444,7 @@ public static class StorageViewBuilder
             ],
             MinimumSsd = Tier(s.MinimumSsdGb),
             SuggestedSsd = Tier(s.SuggestedSsdGb),
+            HasSuggestedSsd = s.SuggestedSsdGb is not null,
             Notice = PlanViewBuilder.Show(s.EstimateNotice),
             Warnings = (s.Warnings ?? []).Select(w => $"Warning: {w}").ToList(), // display.rs:1140-1142
         });

@@ -124,6 +124,7 @@ public class PlanViewStateTests
         Assert.Equal("165.30 GB", T("Capacity target (15% free)"));
         Assert.Equal("auto", T("Scratch policy"));
         Assert.Equal(("256 GB", "256 GB"), (v.MinimumSsd, v.SuggestedSsd));
+        Assert.True(v.HasSuggestedSsd);
         Assert.Empty(v.Warnings);
     }
 
@@ -159,6 +160,23 @@ public class PlanViewStateTests
         Assert.Single(new WhatIfInput { Ram = "8G", RamPercent = 50 }.Conflicts());
         Assert.Single(new WhatIfInput { Profile = "nvidia-rtx-4090", CpuCores = 4 }.Conflicts());
         Assert.Empty(new WhatIfInput { Profile = "nvidia-rtx-4090", MaxContext = 8192 }.Conflicts());
+    }
+
+    [Fact]
+    public void The_applied_hardware_reads_in_plain_words_and_the_folded_boxes_know_when_they_are_set()
+    {
+        Assert.Equal("this PC", WhatIfInput.None.DescribePlainly());
+        Assert.False(WhatIfInput.None.HasSingleValues);
+        var profile = new WhatIfInput { Profile = "nvidia-rtx-4090" };
+        Assert.Equal("nvidia-rtx-4090", profile.DescribePlainly());
+        Assert.False(profile.HasSingleValues);
+        Assert.Equal("nvidia-rtx-4090 with a longest context of 8192", (profile with { MaxContext = 8192 }).DescribePlainly());
+        Assert.True((profile with { MaxContext = 8192 }).HasSingleValues);
+        var all = new WhatIfInput { Memory = "16G", RamPercent = 87.5, CpuCores = 8, DdrBandwidth = "90", OllamaContextLength = "4096" };
+        Assert.Equal("this PC with 16G of graphics memory, 87.5% of the RAM, 8 CPU cores, a RAM speed of 90 GB/s and an Ollama context of 4096",
+            all.DescribePlainly());
+        Assert.True((WhatIfInput.None with { DdrBandwidth = "90" }).HasSingleValues);
+        Assert.DoesNotContain("--", all.DescribePlainly() + WhatIfInput.ProfileConflict);
     }
 
     [Fact]

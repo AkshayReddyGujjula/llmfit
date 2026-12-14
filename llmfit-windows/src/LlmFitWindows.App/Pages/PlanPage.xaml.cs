@@ -177,9 +177,11 @@ public sealed partial class PlanPage : AppPageBase
         HeadroomBox.Text = st.Headroom?.Text ?? "";
         PerfectBox.IsChecked = st.Perfect;
         StorageSearchBox.Text = st.Search ?? "";
+        if (st != new StorageRequest()) StorageOptionsPanel.IsExpanded = true;
         LimitBox.Text = s.WhatIfLimit.Text;
         _filling = false;
         OnWhatIfEdited();
+        if (w.HasSingleValues) OtherHardwarePanel.IsExpanded = true;
     }
 
     private static double? Num(NumberBox b) => double.IsNaN(b.Value) ? null : b.Value;
@@ -239,8 +241,8 @@ public sealed partial class PlanPage : AppPageBase
         if (hasProfile) reasons.Add(WhatIfInput.ProfileConflict);
         else
         {
-            if (memorySet || memoryPctSet) reasons.Add("llmfit does not allow --memory with --memory-percent, so filling one turns the other off.");
-            if (ramSet || ramPctSet) reasons.Add("llmfit does not allow --ram with --ram-percent, so filling one turns the other off.");
+            if (memorySet || memoryPctSet) reasons.Add("llmfit takes graphics memory as a size or as a percent, so filling one turns the other off.");
+            if (ramSet || ramPctSet) reasons.Add("llmfit takes RAM as a size or as a percent, so filling one turns the other off.");
         }
         ConflictText.Text = string.Join(" ", reasons);
         ConflictText.Visibility = reasons.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -274,6 +276,7 @@ public sealed partial class PlanPage : AppPageBase
         {
             ConflictText.Text = ex.Message;
             ConflictText.Visibility = Visibility.Visible;
+            OtherHardwarePanel.IsExpanded = true; // only the folded boxes can hold a value this refuses
             return;
         }
 
@@ -580,7 +583,9 @@ public sealed partial class PlanPage : AppPageBase
     private void UpdateFlags()
     {
         if (FlagsText is null) return;
-        FlagsText.Text = "Applied in this section: " + _state.WhatIf.ForTab(CurrentTab).Describe();
+        var applied = _state.WhatIf.ForTab(CurrentTab);
+        FlagsText.Text = "Now planning for " + applied.DescribePlainly() + ".";
+        ToolTipService.SetToolTip(FlagsText, applied.IsEmpty ? null : "llmfit runs with: " + applied.Describe());
     }
 
     private void DrawSection(PlanTab tab)
@@ -682,6 +687,16 @@ public sealed partial class PlanPage : AppPageBase
 
     private void DrawStorage(StorageView v, StackPanel p)
     {
+        // The answer first and large; how llmfit got there follows.
+        if (v.HasSuggestedSsd)
+        {
+            var answer = Stack(4, Text("Suggested SSD", "AppBodySmallSecondaryTextStyle"), Text(v.SuggestedSsd, "AppDisplayTextStyle"),
+                Text("Minimum SSD: " + v.MinimumSsd, "AppBodySmallSecondaryTextStyle"));
+            var tile = Card(answer, $"Suggested SSD: {v.SuggestedSsd}. Minimum SSD: {v.MinimumSsd}");
+            AutomationProperties.SetAutomationId(tile, "Plan_SuggestedSsd");
+            p.Children.Add(tile);
+        }
+
         var head = Stack(12, Text(v.LibraryLine, "AppBodyTextStyle", semibold: true));
         if (v.Models.Count > 0)
             head.Children.Add(Table(["Model", "Quant", "Fit", "Runtime", "Score", "Disk (GB)", "Context"],
@@ -690,12 +705,15 @@ public sealed partial class PlanPage : AppPageBase
         p.Children.Add(Card(head, "Library"));
 
         p.Children.Add(Card(Stack(8, Heading("Space", 3), KeyValues(v.Totals.Select(l => (l.Label, l.Value)), 220)), "Space"));
-        var tiles = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
-        Columns(tiles, [
-            new MetricTile { Label = "Minimum SSD", Value = v.MinimumSsd },
-            new MetricTile { Label = "Suggested SSD", Value = v.SuggestedSsd },
-        ]);
-        p.Children.Add(tiles);
+        if (!v.HasSuggestedSsd)
+        {
+            var tiles = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+            Columns(tiles, [
+                new MetricTile { Label = "Minimum SSD", Value = v.MinimumSsd },
+                new MetricTile { Label = "Suggested SSD", Value = v.SuggestedSsd },
+            ]);
+            p.Children.Add(tiles);
+        }
         if (v.Models.Count > 0)
             p.Children.Add(Card(Bars("Disk (GB) per model", v.Models.Select(m => (m.Model, m.DiskValue, m.DiskGb + " GB")).ToList()), "Disk per model"));
         foreach (var w in v.Warnings)
@@ -710,8 +728,9 @@ public sealed partial class PlanPage : AppPageBase
 
     private void DrawWhatIf(WhatIfView v, StackPanel p)
     {
-        p.Children.Add(Text("llmfit ran with: " + v.Flags, "AppBodySmallSecondaryTextStyle"));
-        p.Children.Add(Card(Stack(8, Heading("Machine llmfit assumed", 3), KeyValues(v.System.Select(l => (l.Label, l.Value)), 160)), "Machine llmfit assumed"));
+        var machine = Card(Stack(8, Heading("Machine llmfit assumed", 3), KeyValues(v.System.Select(l => (l.Label, l.Value)), 160)), "Machine llmfit assumed");
+        ToolTipService.SetToolTip(machine, "llmfit ran with: " + v.Flags);
+        p.Children.Add(machine);
         if (v.Models.Count == 0)
         {
             p.Children.Add(Text("llmfit fit returned no models for this hardware.", "AppBodySmallTextStyle"));
