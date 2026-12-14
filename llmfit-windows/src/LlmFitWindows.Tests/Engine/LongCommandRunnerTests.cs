@@ -404,4 +404,20 @@ public sealed class TerminalTextTests
         Assert.Equal(@"C:\m\x.gguf", LongCommandText.ParseSavedTo(@"  Saved to: C:\m\x.gguf"));
         Assert.Equal(@"C:\m", LongCommandText.ParseSavedTo(@"  Saved 3 shards to: C:\m"));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Run_IsListening_WhicheverPipeIsReadFirst(bool listeningFirst)
+    {
+        const string start = @"Starting llama-server on port 8085 with C:\models\a.gguf...";
+        const string listening = "main: server is listening on http://127.0.0.1:8085 - starting the main loop";
+        var cmd = new LongCommand(LlmFitCommands.Run(new RunOptions { Model = "a.gguf", Server = true, Port = 8085 }), []);
+        if (listeningFirst) cmd.OnLine(listening, fromStderr: true);
+        Assert.Null(cmd.RunInfo);
+        cmd.OnLine(start, fromStderr: false);
+        if (!listeningFirst) cmd.OnLine(listening, fromStderr: true);
+        cmd.OnLine("llama-server: request done", fromStderr: true);
+        Assert.Equal((true, "8085", listening), (cmd.RunInfo!.Server, cmd.RunInfo.Port, cmd.RunInfo.ListeningLine));
+    }
 }

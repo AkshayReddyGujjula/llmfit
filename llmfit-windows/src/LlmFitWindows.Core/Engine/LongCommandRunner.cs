@@ -90,6 +90,7 @@ public sealed class LongCommand
     private LongCommandState _state = LongCommandState.Running;
     private DownloadProgress? _progress;
     private RunInfo? _run;
+    private string? _listening;
     private string? _savedTo;
 
     internal LongCommand(LlmFitInvocation invocation, IReadOnlyList<string> arguments)
@@ -199,9 +200,12 @@ public sealed class LongCommand
             }
             if (Kind == LlmFitCommandKind.Run)
             {
-                if (_run is null && !fromStderr) started = _run = LongCommandText.ParseRunStart(line);
-                else if (_run is { ListeningLine: null } r && LongCommandText.IsListeningLine(line))
-                    started = _run = r with { ListeningLine = line.Trim() };
+                // The start line comes on stdout and the listening line on stderr, and the two are read separately, so
+                // the listening line may be seen first. It is kept until the start line is there.
+                if (_listening is null && LongCommandText.IsListeningLine(line)) _listening = line.Trim();
+                var run = _run ?? (fromStderr ? null : LongCommandText.ParseRunStart(line));
+                if (run is { ListeningLine: null } && _listening is not null) run = run with { ListeningLine = _listening };
+                if (run is not null && !Equals(run, _run)) started = _run = run;
             }
             // Queued under the lock, so no line can be queued after the end event.
             Raise(new OutputLineEvent(line, fromStderr));
