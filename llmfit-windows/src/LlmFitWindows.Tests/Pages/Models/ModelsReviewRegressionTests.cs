@@ -143,7 +143,7 @@ public sealed partial class ModelsReviewRegressionTests
         Assert.False((ModelsQuery.Default with { Limit = 1 }).IsUnrestrictedFit);
         Assert.False((ModelsQuery.Default with { ToolUse = true }).IsUnrestrictedFit);
         Assert.False((ModelsQuery.Default with { Providers = ["Qwen"] }).IsUnrestrictedFit);
-        Assert.False((ModelsQuery.Default with { Filters = new ModelsFilters { Fit = FitFilter.Perfect } }).IsUnrestrictedFit);
+        Assert.True((ModelsQuery.Default with { Filters = new ModelsFilters { Fit = FitFilter.Perfect } }).IsUnrestrictedFit);
         Assert.False((ModelsQuery.Default with { Source = ModelsSource.Catalogue }).IsUnrestrictedFit);
     }
 

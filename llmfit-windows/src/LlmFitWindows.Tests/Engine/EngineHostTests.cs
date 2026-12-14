@@ -270,4 +270,15 @@ public sealed class EngineHostTests
         Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var why));
         Assert.Equal("The app is closing.", why);
     }
+    [Fact]
+    public void QuickOllamaCheck_FillsOnlyAnAddressNobodySet()
+    {
+        const string name = "OLLAMA_HOST";
+        var other = new EngineDefaults { LlamaCppPath = @"C:\llama", Environment = new Dictionary<string, string?> { ["VLLM_PORT"] = "9000" } };
+        var quick = other.WithQuickOllamaCheck(" ");
+        Assert.Equal((EngineDefaults.OllamaDefaultAddress, "9000", @"C:\llama"), (quick.Environment[name], quick.Environment["VLLM_PORT"], quick.LlamaCppPath));
+        Assert.Same(other, other.WithQuickOllamaCheck("http://10.0.0.5:11434"));
+        var chosen = new EngineDefaults { Environment = new Dictionary<string, string?> { [name] = "http://pc:1" } };
+        Assert.Same(chosen, chosen.WithQuickOllamaCheck(null));
+    }
 }

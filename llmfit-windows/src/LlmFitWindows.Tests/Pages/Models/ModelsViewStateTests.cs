@@ -523,7 +523,9 @@ public sealed class ModelsViewStateTests
     {
         var a = ModelsQuery.Default;
         Assert.True(a.SameCall(a with { Reversed = true, InstalledFirst = true, Search = "x", Filters = new ModelsFilters { Fit = FitFilter.Good, Tp = TpFilter.Tp2 } }));
-        Assert.False(a.SameCall(a with { Filters = new ModelsFilters { Fit = FitFilter.Perfect } }));
+        // Perfect needs a new call only with a limit, where llmfit must pick other rows.
+        Assert.True(a.SameCall(a with { Filters = new ModelsFilters { Fit = FitFilter.Perfect } }));
+        Assert.False((a with { Limit = 5 }).SameCall(a with { Limit = 5, Filters = new ModelsFilters { Fit = FitFilter.Perfect } }));
         Assert.False(a.SameCall(a with { Sort = "mem" }));
         Assert.False(a.SameCall(a with { Source = ModelsSource.Catalogue }));
         Assert.False(a.SameCall(a with { Providers = ["x"] }));

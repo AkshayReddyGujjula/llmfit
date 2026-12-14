@@ -252,11 +252,11 @@ public sealed partial class ModelsPage : AppPageBase
     /// two heavy parts apart without making the table wait for the whole picks call.</summary>
     private static readonly TimeSpan PicksHeadStart = TimeSpan.FromSeconds(2.5);
 
-    /// <summary>Runs llmfit for the picks and the table: both from the one table call when its rows hold the picks and it
-    /// is a small one, else the picks first.</summary>
+    /// <summary>Runs llmfit for the picks and the table: both from the one table call when its rows hold the picks (one
+    /// heavy run of llmfit instead of two), else the picks first.</summary>
     private void StartPicksAndTable()
     {
-        if (_picksQuery.Providers is not null && PicksFromFit.CanAnswer(_picksQuery, _query))
+        if (PicksFromFit.CanAnswer(_picksQuery, _query))
         {
             StartTable();
             RunPicks();
@@ -458,6 +458,8 @@ public sealed partial class ModelsPage : AppPageBase
         _picksEnded.TrySetResult();
         _picksRunning = _picksFromTable = true;
         if (ready) TakePicksFromTable();
+        // After Refresh the rows on screen are the old ones: the picks show at once and are read again from the new table.
+        if (ready && _tableRunning && PicksFromFit.CanAnswer(_picksQuery, _tableRequested)) _picksFromTable = true;
         PicksChanged();
     }
 
@@ -532,7 +534,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void RefreshAll()
     {
         if (IsToolRun) return;
-        Session.Cache.ForgetKeptTables();
+        Session.Cache.ForgetTables();
         StartSystem();
         if (ModelsCallRules.SkipsCall(_query)) { StartTable(); StartPicks(); }
         else StartPicksAndTable();
@@ -1175,7 +1177,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void FitBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
-        // Perfect is llmfit's own flag (fit --perfect): ToFitOptions passes it, so SetQuery runs fit again.
+        // With a limit, Perfect is llmfit's own flag (ToFitOptions) and SetQuery runs fit again.
         SetQuery(_query with { Filters = FiltersFromControls() });
     }
 
@@ -1333,7 +1335,7 @@ public sealed partial class ModelsPage : AppPageBase
     }
 
     private const string PartialOptionsNote =
-        "These choices come from a fit narrowed by Perfect, Tool use, Providers or Limit. The full list loads with the next fit without them.";
+        "These choices come from a fit narrowed by Tool use, Providers or Limit. The full list loads with the next fit without them.";
 
     private void ProviderFilterBox_TextChanged(object sender, TextChangedEventArgs e) => FillProviderList();
 

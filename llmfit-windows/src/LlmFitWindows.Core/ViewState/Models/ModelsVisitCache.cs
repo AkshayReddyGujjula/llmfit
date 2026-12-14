@@ -29,7 +29,7 @@ public sealed class ModelsVisitCache
     private ModelsLoad? _knownMakers;
 
     private static bool IsPlain(ModelsQuery q) => q is { Source: ModelsSource.Fit, ToolUse: false, ShowIncompatible: false, Limit: null }
-        && q.Filters.Fit != FitFilter.Perfect && string.Equals(q.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(q.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Starts a visit. A different engine stamp (another engine or llama.cpp folder) forgets every result.</summary>
     public Visit Begin(string engineStamp)
@@ -50,8 +50,8 @@ public sealed class ModelsVisitCache
     /// <summary>Forgets every llmfit result.</summary>
     public void Forget()
     {
-        ForgetKeptTables();
-        Table = null; TableFor = null; Hits = null; HitsFor = null; Picks = null; PicksFor = null; RawParams = null;
+        ForgetTables();
+        Hits = null; HitsFor = null; Picks = null; PicksFor = null; RawParams = null;
     }
 
     /// <summary>The kept table for <paramref name="query"/>'s llmfit call, or null.</summary>
@@ -62,8 +62,16 @@ public sealed class ModelsVisitCache
         : !KnownMakers.IsChoice(query.Providers) ? null
         : _knownMakers ??= _everyModel is { } every ? KnownMakers.From(every) : null;
 
-    /// <summary>Forgets the two tables kept for the makers switch (Refresh: both would be old).</summary>
-    public void ForgetKeptTables() => _everyModel = _knownMakers = null;
+    /// <summary>Forgets the two tables kept for the makers switch.</summary>
+    private void ForgetKeptTables() => _everyModel = _knownMakers = null;
+
+    /// <summary>Forgets every table (Refresh: all of them are old).</summary>
+    public void ForgetTables()
+    {
+        ForgetKeptTables();
+        Table = null;
+        TableFor = null;
+    }
 
     /// <summary>The kept search hits for <paramref name="text"/>, or null.</summary>
     public ModelsLoad? HitsMatching(string text) =>

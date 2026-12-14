@@ -98,9 +98,10 @@ public sealed class BenchmarkServerTests
     }
 
     [Theory]
-    [InlineData("llamacpp", BenchPhase.Failed)] // llmfit picked the app's server by itself
-    [InlineData("ollama", BenchPhase.Done)]
-    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, BenchPhase expected)
+    [InlineData("llama.cpp", null, BenchPhase.Failed)] // llmfit picked the app's server by itself
+    [InlineData("Ollama", null, BenchPhase.Done)]
+    [InlineData("llama.cpp", "http://192.168.1.5:9000", BenchPhase.Done)] // another llama.cpp server
+    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, string? url, BenchPhase expected)
     {
         var doc = $$"""
             { "quality_results": [ { "model": "m", "provider": "{{picked}}", "overall_quality": 0, "roles": [],
@@ -110,7 +111,7 @@ public sealed class BenchmarkServerTests
         fake.ServerAndBench(new { steps = new object[] { new { sleep_ms = 2000 }, new { @out = doc + "\n" } }, exit = 0 }, 8085);
         using var host = fake.Host();
         var (models, bench) = await WithServer(host);
-        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality }));
+        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality, Provider = url is null ? null : "llamacpp", Url = url }));
         models.StopServer();
         await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
         Assert.Equal(expected, bench.State.Phase);

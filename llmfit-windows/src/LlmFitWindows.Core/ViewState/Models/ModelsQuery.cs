@@ -83,8 +83,8 @@ public sealed record ModelsQuery
 
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
 
-    /// <summary>True when a llmfit flag narrows <c>fit</c>'s rows (perfect, tool use, providers, limit).</summary>
-    public bool HasFitFlags => Filters.Fit == FitFilter.Perfect || ToolUse || Providers is { Count: > 0 } || Limit is not null;
+    /// <summary>True when a llmfit flag narrows <c>fit</c>'s rows (tool use, providers, limit; <c>--perfect</c> goes only with a limit).</summary>
+    public bool HasFitFlags => ToolUse || Providers is { Count: > 0 } || Limit is not null;
 
     /// <summary>True for a <c>fit</c> call with no flag that narrows its rows. The terminal UI builds its provider and
     /// quantisation lists from all of fit's rows (tui_app.rs:1437-1450), so the pickers take their options only from
@@ -95,7 +95,7 @@ public sealed record ModelsQuery
     /// mean every provider); the page shows no rows instead.</summary>
     public FitOptions ToFitOptions() => new()
     {
-        Perfect = Filters.Fit == FitFilter.Perfect,
+        Perfect = Filters.Fit == FitFilter.Perfect && Limit is not null, // without a limit the app's own filter keeps the same rows
         ToolUse = ToolUse,
         ShowIncompatible = ShowIncompatible,
         Providers = Providers ?? [],

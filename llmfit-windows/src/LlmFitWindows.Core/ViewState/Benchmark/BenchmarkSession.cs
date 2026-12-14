@@ -335,13 +335,14 @@ public sealed class BenchmarkSession
     private bool LostServer(object op, LongCommandOutcome o)
     {
         LongCommand? server;
-        bool uses;
+        bool uses, picked;
         lock (_gate)
         {
             if (!ReferenceEquals(_benchOp, op)) return false;
             if (ReferenceEquals(_lostServerOp, op) && o.State != LongCommandState.Done) return true;
             server = BenchServer.MayBeUsedBy(_state.Request) ? _server : null;
             uses = _usesServer;
+            picked = !_state.Request.All && string.IsNullOrWhiteSpace(_state.Request.Url); // llmfit chose the server itself
         }
         if (server is null) return false;
         // A quality run goes on after a failed request and reports the error per test.
@@ -349,7 +350,8 @@ public sealed class BenchmarkSession
         {
             LongCommandState.Failed => Classify(o.ExitCode, GetModelsSession.ErrorLinesOf(o)) is BenchProblem.ProviderNotRunning or BenchProblem.Other,
             LongCommandState.Done => o.Bench?.QualityResults?.Any(q =>
-                (uses || string.Equals(q.Provider, BenchServer.Provider, StringComparison.OrdinalIgnoreCase)) // llmfit picked it itself
+                // A quality run prints "llama.cpp", a speed run "llamacpp" (llmfit-tui/src/main.rs, target_info).
+                (uses || (picked && q.Provider?.Trim().ToLowerInvariant() is "llama.cpp" or BenchServer.Provider))
                 && q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true) == true,
             _ => false,
         };

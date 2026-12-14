@@ -19,7 +19,7 @@ public static class PicksFromFit
     /// the table is in score order with no flag that takes rows away (other than the same providers), and the picks use
     /// only options whose value llmfit prints on each row.</summary>
     public static bool CanAnswer(PicksQuery picks, ModelsQuery? table) =>
-        table is { Source: ModelsSource.Fit, ToolUse: false, Limit: null } && table.Filters.Fit != FitFilter.Perfect
+        table is { Source: ModelsSource.Fit, ToolUse: false, Limit: null }
         && string.Equals(table.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase)
         && SameProviders(picks.Providers, table.Providers)
         && picks.Runtime is null && picks.ForceRuntime is null && picks.Capabilities.Count == 0 && picks.Licenses.Count == 0

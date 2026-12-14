@@ -46,6 +46,22 @@ public sealed record EngineDefaults
         "HF_TOKEN",
     };
 
+    private const string OllamaHost = "OLLAMA_HOST";
+
+    /// <summary>The address Ollama listens on when nothing else is set, written as a number.</summary>
+    public const string OllamaDefaultAddress = "http://127.0.0.1:11434";
+
+    /// <summary>These defaults with Ollama's own default address as a number instead of llmfit's "localhost". When Ollama
+    /// does not run, Windows needs about 2 seconds to refuse each address and "localhost" stands for two, so llmfit's
+    /// first look for installed models was about 2 seconds longer. An address from Settings or from the PC's own
+    /// OLLAMA_HOST (<paramref name="inherited"/>) is never touched.</summary>
+    public EngineDefaults WithQuickOllamaCheck(string? inherited)
+    {
+        if (!string.IsNullOrWhiteSpace(inherited) || Environment.Any(e => string.Equals(e.Key, OllamaHost, StringComparison.OrdinalIgnoreCase)))
+            return this;
+        return this with { Environment = new Dictionary<string, string?>(Environment, StringComparer.OrdinalIgnoreCase) { [OllamaHost] = OllamaDefaultAddress } };
+    }
+
     /// <summary>True when the app may set <paramref name="name"/> for llmfit.</summary>
     public static bool IsAllowedVariable(string? name) => !string.IsNullOrWhiteSpace(name) && Variables.Contains(name.Trim());
 

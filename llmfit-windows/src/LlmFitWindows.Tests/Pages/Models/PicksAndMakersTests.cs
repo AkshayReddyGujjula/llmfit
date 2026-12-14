@@ -121,7 +121,7 @@ public sealed class PicksAndMakersTests
         Assert.False(PicksFromFit.CanAnswer(q, t with { Sort = "tps" }));
         Assert.False(PicksFromFit.CanAnswer(q, t with { Limit = 50 }));
         Assert.False(PicksFromFit.CanAnswer(q, t with { ToolUse = true }));
-        Assert.False(PicksFromFit.CanAnswer(q, t with { Filters = ModelsFilters.None with { Fit = FitFilter.Perfect } }));
+        Assert.True(PicksFromFit.CanAnswer(q, t with { Filters = ModelsFilters.None with { Fit = FitFilter.Perfect } }));
         Assert.False(PicksFromFit.CanAnswer(q with { Runtime = "llamacpp" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { ForceRuntime = "vllm" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { Capabilities = ["vision"] }, t));
@@ -145,9 +145,10 @@ public sealed class PicksAndMakersTests
         Assert.Null(cache.TableMatching(ModelsQuery.Default with { Sort = "tps" }));
         Assert.Null(cache.TableMatching(ModelsQuery.Default with { Providers = ["Meta"] }));
 
-        cache.ForgetKeptTables();
+        cache.ForgetTables();
         Assert.Null(cache.TableMatching(ModelsQuery.Default));
-        Assert.Same(makers, cache.TableMatching(Makers)); // still the table on screen
+        Assert.Null(cache.TableMatching(Makers));
+        Assert.Null(cache.Table);
 
         // Any other table replaces both, so two big ones are never held at once.
         cache.StoreTable(visit, ModelsQuery.Default, every);
@@ -196,13 +197,14 @@ public sealed class PicksAndMakersTests
         Assert.NotEmpty(asked.Rows);
         Assert.Equal(asked.Rows.Select(Line), read.Rows.Select(Line));
         Assert.Equal(asked.Facts!.Summary, read.Facts!.Summary);
-        // Every plain value of the row as the table shows it. A row llmfit plans in this PC's RAM holds the RAM that was free
-        // at that moment, which differs between any two calls: its name and level are compared.
-        static string Line(ModelRowView r) => r.Mode != "GPU" ? r.Name + " | " + r.FitText
-            : string.Join(" | ", typeof(ModelRowView).GetProperties()
+    }
+
+    /// <summary>Every plain value of the row as the table shows it. A row llmfit plans in this PC's RAM holds the RAM that was
+    /// free at that moment, which differs between any two calls: its name and level are compared.</summary>
+    private static string Line(ModelRowView r) => r.Mode != "GPU" ? r.Name + " | " + r.FitText
+        : string.Join(" | ", typeof(ModelRowView).GetProperties()
             .Where(p => p.PropertyType.IsValueType || p.PropertyType == typeof(string))
             .Where(p => p.GetMethod is { IsStatic: false }).Select(p => p.Name + "=" + p.GetValue(r)));
-    }
 
     /// <summary>For every button, the picks read from <c>fit</c> are exactly what <c>recommend --use-case</c> prints.</summary>
     [LiveEngineFact]
@@ -219,7 +221,7 @@ public sealed class PicksAndMakersTests
             var asked = await ModelsLoader.PicksAsync(client, q, null, default);
             Assert.True(asked.Load.IsReady, asked.Load.Message);
             Assert.NotEmpty(asked.Load.Rows);
-            Assert.True(Names(asked).SequenceEqual(Names(PicksFromFit.Read(q, table))), label);
+            Assert.True(asked.Load.Rows.Select(Line).SequenceEqual(PicksFromFit.Read(q, table).Load.Rows.Select(Line)), label);
         }
     }
 

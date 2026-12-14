@@ -94,7 +94,7 @@ public partial class App : Application
             if (settings.Problem is { } p) _log.LogWarning("{Problem}", p);
             // llmfit's parser details (why its output could not be read) go to the log; pages show a plain message.
             EngineDiagnostics.Detail += line => _log.LogWarning("llmfit detail: {Detail}", line);
-            EngineHost.Shared.UseDefaults(() => Settings.Current.ToEngineDefaults());
+            EngineHost.Shared.UseDefaults(() => Settings.Current.ToEngineDefaults().WithQuickOllamaCheck(Environment.GetEnvironmentVariable("OLLAMA_HOST")));
             Hooks.WireEngine(EngineHost.Shared);
             // Warm llmfit's version gate once, in the background, so the first long command does not wait for it. A
             // failure is logged; the pages show the engine's state themselves. Never in tool runs (no real llmfit work).

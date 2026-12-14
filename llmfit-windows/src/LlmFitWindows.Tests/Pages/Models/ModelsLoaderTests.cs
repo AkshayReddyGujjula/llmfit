@@ -190,7 +190,7 @@ public sealed class ModelsLoaderTests
         var log = Path.Combine(fake.Dir, "args.txt");
         fake.Scenario(new { log, steps = new object[] { new { out_file = Real("fit-n5.json") } }, exit = 0 });
         using var runner = fake.Runner();
-        var q = ModelsQuery.Default with { Filters = new ModelsFilters { Fit = FitFilter.Perfect }, Sort = "tps", Providers = ["Qwen"] };
+        var q = ModelsQuery.Default with { Filters = new ModelsFilters { Fit = FitFilter.Perfect }, Sort = "tps", Providers = ["Qwen"], Limit = 50 };
         await ModelsLoader.FitAsync(new LlmFitClient(runner), q, GlobalOptions.None, default);
         var args = File.ReadAllLines(log).First(l => l.StartsWith("ARGS ", StringComparison.Ordinal));
         Assert.Contains("--perfect", args, StringComparison.Ordinal);

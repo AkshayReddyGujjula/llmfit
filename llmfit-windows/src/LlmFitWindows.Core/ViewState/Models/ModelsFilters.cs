@@ -4,7 +4,8 @@ using LlmFitWindows.Core.Wire;
 namespace LlmFitWindows.Core.ViewState.Models;
 
 /// <summary>The terminal UI's fit filter (tui_app.rs:759-803, key f). Perfect is passed to llmfit as
-/// <c>fit --perfect</c>; the others are the terminal UI's own rule on the returned <c>fit_level</c>
+/// <c>fit --perfect</c> only together with a limit, where it changes which rows llmfit returns; else it is, like the others,
+/// a filter on the rows already loaded (the same rows in the same order, without a new llmfit run). The others are the terminal UI's own rule on the returned <c>fit_level</c>
 /// (tui_app.rs:2006-2014). "TQ+ Fit" is left out: it reads <c>fits_with_turboquant</c>, which llmfit's JSON does not
 /// carry.</summary>
 public enum FitFilter { All, Runnable, Perfect, Good, Marginal, TooTight }
@@ -104,7 +105,7 @@ public sealed record ModelsFilters
                && MatchesBucket(m, raw) && MatchesRanges(m);
     }
 
-    /// <summary>tui_app.rs:2006-2014. Perfect is also passed to llmfit as <c>--perfect</c>, so this only confirms it.</summary>
+    /// <summary>tui_app.rs:2006-2014. With a limit, Perfect is also passed to llmfit as <c>--perfect</c>.</summary>
     internal bool MatchesFit(FitModel m) => Fit switch
     {
         FitFilter.All => true,
