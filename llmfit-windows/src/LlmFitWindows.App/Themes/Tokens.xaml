@@ -342,8 +342,8 @@
     <!-- Page scroll area: margin 32 all round (24 when the window is under 1000 px wide). Only the sides are padding:
          a ScrollViewer's top and bottom padding are not part of its scroll extent, so the last 64 px of a page could
          never be scrolled into view. AppPageBase puts the top and bottom margin on the scroll content instead. -->
-    <!-- Page header: one 36 px row at the top of a page, the small grey location title on the left
-         (20/28, centred) and the header buttons (36 high) on the right; the page's answer follows 8 below. Pages that
+    <!-- Page header: one 36 px row at the top of a page, the page title on the left
+         (the same size as on every other page) and the header buttons (36 high) on the right; the page's answer follows 8 below. Pages that
          use these three styles put the title, the answer and the buttons at the same pixels. -->
     <Style x:Key="PageHeaderRowStyle" TargetType="Grid">
         <Setter Property="Height" Value="36" />
@@ -351,12 +351,9 @@
     </Style>
     <Style x:Key="PageHeaderTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource PageTitleStyle}">
         <Setter Property="Margin" Value="0" />
-        <Setter Property="FontSize" Value="20" />
-        <Setter Property="LineHeight" Value="28" />
         <Setter Property="TextWrapping" Value="NoWrap" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
     </Style>
     <Style x:Key="PageHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Height" Value="36" />

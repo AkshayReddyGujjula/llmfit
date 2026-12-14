@@ -367,7 +367,7 @@ public sealed partial class BenchmarkPage : AppPageBase
     private Border ThroughputCard(BenchResult r)
     {
         var p = new StackPanel { Spacing = 12 };
-        p.Children.Add(CardHeading($"{r.Model ?? "-"} via {r.Provider ?? "-"}"));
+        p.Children.Add(CardHeading($"{ModelLabel.Short(r.Model) ?? "-"} via {r.Provider ?? "-"}"));
         var sum = r.Summary;
         p.Children.Add(Tiles(
             Tile("Speed", N(sum?.AvgTps), "tok/s avg", $"{N(sum?.MinTps)} min / {N(sum?.MaxTps)} max"),
@@ -422,7 +422,7 @@ public sealed partial class BenchmarkPage : AppPageBase
     private Border QualityCard(QualityResult q)
     {
         var p = new StackPanel { Spacing = 12 };
-        p.Children.Add(CardHeading($"{q.Model ?? "-"} via {q.Provider ?? "-"}"));
+        p.Children.Add(CardHeading($"{ModelLabel.Short(q.Model) ?? "-"} via {q.Provider ?? "-"}"));
         p.Children.Add(Tiles(
             Tile("Quality", N(q.OverallQuality), "of 10"),
             Tile("Speed", N(q.OverallSpeed), "t/s"),
@@ -478,7 +478,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         foreach (var r in routing)
         {
             p.Children.Add(Divider());
-            p.Children.Add(Row([r.Role ?? "-", r.Model ?? "-", N(r.Quality), N(r.Speed), N(r.Composite)]));
+            p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite)]));
         }
         if (runnerUps.Count > 0)
         {
@@ -487,7 +487,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             foreach (var r in runnerUps)
             {
                 p.Children.Add(Divider());
-                p.Children.Add(Row([r.Role ?? "-", r.Model ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), r.Note ?? "-"]));
+                p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), r.Note ?? "-"]));
             }
         }
         return Card(p);
@@ -497,7 +497,7 @@ public sealed partial class BenchmarkPage : AppPageBase
     {
         var attempts = d.Attempts ?? [];
         var p = new StackPanel { Spacing = 8 };
-        p.Children.Add(CardHeading($"{d.Model ?? "-"} ({d.Provider ?? "-"}): tool calls {d.Verdict}"));
+        p.Children.Add(CardHeading($"{ModelLabel.Short(d.Model) ?? "-"} ({d.Provider ?? "-"}): tool calls {d.Verdict}"));
         p.Children.Add(Text($"{N(d.Passed)}/{attempts.Count} attempts returned a usable call", "AppBodyTextStyle", select: true));
         for (var i = 0; i < attempts.Count; i++)
             p.Children.Add(Text($"Attempt {i + 1}: {attempts[i]}", "AppBodySmallSecondaryTextStyle", select: true));
