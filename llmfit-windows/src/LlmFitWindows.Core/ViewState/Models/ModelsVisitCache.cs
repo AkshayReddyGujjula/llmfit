@@ -50,8 +50,8 @@ public sealed class ModelsVisitCache
     /// <summary>Forgets every llmfit result.</summary>
     public void Forget()
     {
-        ForgetTables();
-        Hits = null; HitsFor = null; Picks = null; PicksFor = null; RawParams = null;
+        ForgetTablesAndPicks();
+        Hits = null; HitsFor = null; RawParams = null;
     }
 
     /// <summary>The kept table for <paramref name="query"/>'s llmfit call, or null.</summary>
@@ -65,12 +65,14 @@ public sealed class ModelsVisitCache
     /// <summary>Forgets the two tables kept for the makers switch.</summary>
     private void ForgetKeptTables() => _everyModel = _knownMakers = null;
 
-    /// <summary>Forgets every table (Refresh: all of them are old).</summary>
-    public void ForgetTables()
+    /// <summary>Forgets every table and the picks (Refresh: all of them are old).</summary>
+    public void ForgetTablesAndPicks()
     {
         ForgetKeptTables();
         Table = null;
         TableFor = null;
+        Picks = null;
+        PicksFor = null;
     }
 
     /// <summary>The kept search hits for <paramref name="text"/>, or null.</summary>

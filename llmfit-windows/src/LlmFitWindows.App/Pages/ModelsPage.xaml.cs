@@ -458,8 +458,8 @@ public sealed partial class ModelsPage : AppPageBase
         _picksEnded.TrySetResult();
         _picksRunning = _picksFromTable = true;
         if (ready) TakePicksFromTable();
-        // After Refresh the rows on screen are the old ones: the picks show at once and are read again from the new table.
-        if (ready && _tableRunning && PicksFromFit.CanAnswer(_picksQuery, _tableRequested)) _picksFromTable = true;
+        // After Refresh the rows on screen are the old ones: the picks stay and are read again from the new table.
+        if (ready && _tableRunning && PicksFromFit.CanAnswer(_picksQuery, _tableRequested)) _picksFromTable = _picksRunning = true;
         PicksChanged();
     }
 
@@ -475,7 +475,8 @@ public sealed partial class ModelsPage : AppPageBase
         _picksFromTable = _picksRunning = false;
         _picks = PicksFromFit.Read(_picksQuery, _table);
         _picksFor = _picksQuery;
-        if (_visit is { } visit) Session.Cache.StorePicks(visit, _picksQuery, _picks);
+        // Picks from rows that are being replaced are not kept for the next visit.
+        if (!_tableRunning && _visit is { } visit) Session.Cache.StorePicks(visit, _picksQuery, _picks);
     }
 
     /// <summary>The table call the picks waited for gave no rows. Picks already on screen stay when it was stopped.</summary>
@@ -534,7 +535,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void RefreshAll()
     {
         if (IsToolRun) return;
-        Session.Cache.ForgetTables();
+        Session.Cache.ForgetTablesAndPicks();
         StartSystem();
         if (ModelsCallRules.SkipsCall(_query)) { StartTable(); StartPicks(); }
         else StartPicksAndTable();
@@ -653,7 +654,7 @@ public sealed partial class ModelsPage : AppPageBase
             Strip.SetPc(_system is null ? null : ThisPcLine.From(_system), looking);
         }
         var fitRows = _table.IsReady && _tableFor?.Source == ModelsSource.Fit ? _view?.Rows : null;
-        Strip.SetFit(FitBarView.From(Session.FullSummary, fitRows, fitRunning));
+        Strip.SetFit(FitBarView.From(Session.FullSummary, fitRows, fitRunning, someMakers: _query.Providers is not null));
     }
 
     private void RenderRunning()

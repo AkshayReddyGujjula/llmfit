@@ -145,7 +145,10 @@ public sealed class PicksAndMakersTests
         Assert.Null(cache.TableMatching(ModelsQuery.Default with { Sort = "tps" }));
         Assert.Null(cache.TableMatching(ModelsQuery.Default with { Providers = ["Meta"] }));
 
-        cache.ForgetTables();
+        cache.StorePicks(visit, new PicksQuery(), new PicksLoad { Load = every });
+        Assert.NotNull(cache.PicksMatching(new PicksQuery()));
+        cache.ForgetTablesAndPicks(); // Refresh
+        Assert.Null(cache.PicksMatching(new PicksQuery()));
         Assert.Null(cache.TableMatching(ModelsQuery.Default));
         Assert.Null(cache.TableMatching(Makers));
         Assert.Null(cache.Table);

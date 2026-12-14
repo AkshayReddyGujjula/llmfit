@@ -35,7 +35,7 @@
                                         AutomationProperties.Name="Second model"
                                         TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
                                         QuerySubmitted="ModelBox_QuerySubmitted" />
-                        <Button x:Name="SwapButton" VerticalAlignment="Bottom" AutomationProperties.AutomationId="Compare_Swap"
+                        <Button x:Name="SwapButton" Height="32" VerticalAlignment="Bottom" AutomationProperties.AutomationId="Compare_Swap"
                                 AutomationProperties.Name="Swap the two models" ToolTipService.ToolTip="Swap the two models"
                                 Click="SwapButton_Click">
                             <FontIcon Glyph="&#xE8AB;" FontSize="14" />

@@ -38,6 +38,7 @@ public sealed class HomeStripTests
             """));
         // Every model was counted: that count stays, whatever the table shows.
         Assert.Equal(new FitBarView(every, "15,287 models checked for this PC", false), FitBarView.From(every, [], fitRunning: true));
+        Assert.Equal("15,287 models checked for this PC, from all makers", FitBarView.From(every, [], fitRunning: false, someMakers: true).Caption);
         // Only a narrowed table: exactly the rows on screen, after the filters in the app too.
         var good = ModelsView.Build(ModelsQuery.Default with { Providers = ["x"], Filters = ModelsFilters.None with { Fit = FitFilter.Good } }, rows, null).Rows;
         Assert.Equal(new FitBarView(new FitSummary(0, 2, 0, 0), "2 models counted: only the ones in the table below, which is filtered", false),

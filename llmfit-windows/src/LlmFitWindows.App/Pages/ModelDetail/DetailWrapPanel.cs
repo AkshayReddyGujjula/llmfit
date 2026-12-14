@@ -60,7 +60,9 @@ public sealed partial class DetailWrapPanel : Panel
             }
 
             if (x > 0) x += HorizontalSpacing;
-            child.Arrange(new Rect(x, y, w, sz.Height));
+            // "Bottom" puts a button level with the text boxes before it on the line, under their headings.
+            var drop = child is FrameworkElement { VerticalAlignment: VerticalAlignment.Bottom } ? Math.Max(0, lineH - sz.Height) : 0;
+            child.Arrange(new Rect(x, y + drop, w, sz.Height));
             x += w;
             lineH = Math.Max(lineH, sz.Height);
         }

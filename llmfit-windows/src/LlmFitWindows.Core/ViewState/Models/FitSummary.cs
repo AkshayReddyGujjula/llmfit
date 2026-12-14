@@ -44,10 +44,11 @@ public sealed record FitBarView(FitSummary? Counts, string Caption, bool Checkin
     /// <param name="shown">The rows the table below shows now, after every filter and the search; null when it shows no
     /// rows of a <c>fit</c> call. They are counted only while <paramref name="every"/> is missing.</param>
     /// <param name="fitRunning">True while a <c>fit</c> call runs.</param>
-    public static FitBarView From(FitSummary? every, IReadOnlyList<ModelRowView>? shown, bool fitRunning)
+    /// <param name="someMakers">True when the table and the picks hold only some makers: the counts are still of all.</param>
+    public static FitBarView From(FitSummary? every, IReadOnlyList<ModelRowView>? shown, bool fitRunning, bool someMakers = false)
     {
         static string Models(int n) => FitSummary.Show(n) + (n == 1 ? " model" : " models");
-        if (every is not null) return new(every, Models(every.Total) + " checked for this PC", false);
+        if (every is not null) return new(every, Models(every.Total) + " checked for this PC" + (someMakers ? ", from all makers" : ""), false);
         if (shown is not null)
         {
             var some = FitSummary.From(shown);

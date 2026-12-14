@@ -204,6 +204,22 @@ public sealed class SettingsViewStateTests : IDisposable
         Assert.Equal(DataFolderKind.Given, given.Kind);
     }
 
+    [Theory]
+    [InlineData(@"C:\Temp\Temp1_LLMFit.zip", true)]
+    [InlineData(@"c:\temp\0f1c_LLMFit.zip.d41\inner", true)]
+    [InlineData(@"C:\Users\John Smith\AppData\Local\Temp\Temp1_LLMFit.zip", true)]
+    [InlineData(@"C:\Temp\7zO4A1B2C3D", true)]
+    [InlineData(@"C:\Temp\Rar$EXa123.456", true)]
+    [InlineData(@"C:\Temp\LLMFit", false)]
+    [InlineData(@"C:\Temporary\LLMFit.zip", false)]
+    [InlineData(@"D:\LLMFit.zip files", false)]
+    public void An_exe_opened_inside_a_zip_keeps_its_settings_in_the_per_user_folder(string exeFolder, bool inZip)
+    {
+        Assert.Equal(inZip, DataFolder.OpenedInsideZip(exeFolder, @"C:\Temp\"));
+        var real = Path.Combine(Path.GetTempPath(), "Temp1_LLMFit.zip");
+        Assert.Equal(DataFolderKind.PerUser, DataFolder.Resolve(null, real, _tempDir, canWrite: _ => true).Kind);
+    }
+
     [Fact]
     public void DirtyMerge_preserves_unsaved_edits_when_theme_or_another_group_saves()
     {

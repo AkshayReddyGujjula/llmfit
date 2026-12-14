@@ -35,10 +35,25 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
             return new DataFolder(System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(given.Trim())), DataFolderKind.Given);
         canWrite ??= CanWriteTo;
         var exe = System.IO.Path.GetFullPath(exeFolder);
-        if (canWrite(exe)) return new DataFolder(exe, DataFolderKind.Portable);
+        if (!OpenedInsideZip(exe, System.IO.Path.GetTempPath()) && canWrite(exe)) return new DataFolder(exe, DataFolderKind.Portable);
         if (string.IsNullOrWhiteSpace(localAppData) || !System.IO.Path.IsPathFullyQualified(localAppData))
             throw new InvalidOperationException("The app's folder is read-only and Windows gave no local app data folder. Start the app with --data-dir.");
         return new DataFolder(System.IO.Path.Combine(localAppData, PerUserFolderName), DataFolderKind.PerUser);
+    }
+
+    /// <summary>True for the folder Windows makes under the temp folder when someone double-clicks the exe inside a zip
+    /// ("Temp1_LLMFit.zip"), and those of 7-Zip and WinRAR. It may be deleted later, so settings are not kept there.</summary>
+    public static bool OpenedInsideZip(string exeFolder, string tempFolder)
+    {
+        var start = -1;
+        // Windows may give the temp folder with a short user name (C:\Users\JOHNSM~1\...), so its usual place counts too.
+        foreach (var temp in new[] { System.IO.Path.GetFullPath(tempFolder).TrimEnd('\\') + "\\", @"\AppData\Local\Temp\" })
+        {
+            var at = exeFolder.IndexOf(temp, StringComparison.OrdinalIgnoreCase);
+            if (at >= 0) { start = at + temp.Length; break; }
+        }
+        return start >= 0 && exeFolder[start..].Split('\\').Any(part => part.Contains(".zip", StringComparison.OrdinalIgnoreCase)
+            || part.StartsWith("7zO", StringComparison.Ordinal) || part.StartsWith("Rar$", StringComparison.Ordinal)); // 7-Zip, WinRAR
     }
 
     /// <summary>True when the user's files may be kept in <paramref name="folder"/>: a file can be created there, and it is

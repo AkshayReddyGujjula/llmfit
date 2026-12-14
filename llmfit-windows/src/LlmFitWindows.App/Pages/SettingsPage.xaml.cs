@@ -195,7 +195,10 @@ public sealed partial class SettingsPage : AppPageBase
     {
         if (_filling || IsToolRun || AppearanceChoice.SelectedIndex < 0) return;
         var choice = ThemeOrder[AppearanceChoice.SelectedIndex];
+        // The radio buttons also report the choice the page itself filled in, some time after it did so: nothing to save.
+        if (choice == Appearance.Current) return;
         Appearance.Set(choice);
+        SetBanner(NoticeBanner, NoticeBannerMessage, null); // an earlier "Saved" must not stand beside "could not be saved"
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Theme updated." : null);
     }
 

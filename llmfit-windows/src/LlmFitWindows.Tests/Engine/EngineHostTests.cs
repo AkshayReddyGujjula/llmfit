@@ -246,6 +246,7 @@ public sealed class EngineHostTests
             Environment = new Dictionary<string, string?> { ["LLMFIT_MODELS_DIR"] = @"D:\models" },
         });
 
+        await host.CheckEngineAsync(); // TryStart does not wait for the version check (the app's pages use TryStartAsync, which does)
         Assert.True(host.Long.TryStart(LlmFitCommands.Update(), out var cmd, out var why), why);
         Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var refused));
         Assert.Contains("Another long task is running", refused);
