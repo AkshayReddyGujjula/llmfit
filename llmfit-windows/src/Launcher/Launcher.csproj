@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The one exe the user double-clicks. .NET Framework 4.8 is part of Windows 10 (2019 and later) and Windows 11, so
+       it opens at once with nothing to install. Build it with tools\pack-launcher.ps1, which reads the product's names
+       from the config file and passes them in here. This file holds no product names. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>AppLauncher</RootNamespace>
+    <AssemblyName>Launcher</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- No settings file is made beside the exe: the program is one file. -->
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <!-- The same source gives the same exe, with no paths of the PC that built it. -->
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildProjectDirectory)=/launcher</PathMap>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LauncherConfig Condition="'$(LauncherConfig)' == ''">$(MSBuildProjectDirectory)\launcher.ini</LauncherConfig>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LauncherIcon)' != ''">
+    <ApplicationIcon>$(LauncherIcon)</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="$(LauncherConfig)" LogicalName="launcher.ini" />
+    <EmbeddedResource Include="$(LauncherLogo)" LogicalName="logo.png" Condition="'$(LauncherLogo)' != ''" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
