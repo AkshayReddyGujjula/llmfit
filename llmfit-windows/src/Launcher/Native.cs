@@ -39,7 +39,17 @@ namespace AppLauncher
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SetPropW(IntPtr hwnd, string name, IntPtr value);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetPropW(IntPtr hwnd, string name);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr RemovePropW(IntPtr hwnd, string name);
-        [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+        [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        /// <summary>1 for 100%, 1.5 for 150%. Never 0, also when Windows gives no answer.</summary>
+        public static double Scale(IntPtr hwnd)
+        {
+            try { return Scale(GetDpiForWindow(hwnd)); }
+            catch (EntryPointNotFoundException) { return 1; }
+        }
+        public static double Scale(long dpi) => dpi < 48 ? 1 : dpi / 96.0;
+
         [DllImport("user32.dll")]
         public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
         [DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint action, uint p, ref int value, uint f);
@@ -65,18 +75,21 @@ namespace AppLauncher
 
         public static string ArgumentsAsTyped(string line)
         {
+            // As Windows reads it: the name ends at the first space outside quotes, and the quotes may be anywhere in it.
+            line = line.TrimStart(' ', '\t');
             var i = 0;
-            if (line.Length > 0 && line[0] == '"')
-            {
-                i = line.IndexOf('"', 1);
-                i = i < 0 ? line.Length : i + 1;
-            }
-            else while (i < line.Length && line[i] > ' ') i++;
+            for (var quoted = false; i < line.Length && (quoted || line[i] > ' '); i++)
+                if (line[i] == '"') quoted = !quoted;
             return line.Substring(i).TrimStart(' ', '\t');
         }
 
         /// <summary>Adds the prefix Windows needs for very long paths.</summary>
-        public static string Long(string path) =>
-            path.Length < 240 || path.StartsWith(@"\\", StringComparison.Ordinal) ? path : @"\\?\" + path;
+        public static string Long(string path) => path.Length < 240 ? path : AlwaysLong(path);
+
+        /// <summary>The same for a folder whose own path may be short while the files in it are not.</summary>
+        public static string AlwaysLong(string path) =>
+            path.StartsWith(@"\\?\", StringComparison.Ordinal) ? path
+            : path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + path.Substring(2)
+            : @"\\?\" + path;
     }
 }

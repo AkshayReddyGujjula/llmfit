@@ -48,7 +48,7 @@ $b = @{}; Get-ChildItem -LiteralPath $unpacked -Recurse -File | ForEach-Object {
 $wrong = @($a.Keys | Where-Object { $b[$_] -ne $a[$_] })
 $more = @($b.Keys | Where-Object { -not $a.ContainsKey($_) })
 if ($wrong.Count) { Fail "these unpacked files differ from the checked folder: $(($wrong | Select-Object -First 5) -join ', ')" }
-if ($more.Count -gt 1) { Fail "the exe unpacked files that were never checked: $(($more | Select-Object -First 5) -join ', ')" }   # one: the launcher's own marker
+if ($more.Count -ne 1 -or $more[0] -ne '.launcher-ready') { Fail "the exe unpacked files that were never checked: $(($more | Select-Object -First 5) -join ', ')" }
 Write-Host "publish-exe: the $($a.Count) unpacked files are the ones that passed gate 7 (launcher's own: $($more -join ', '))."
 
 $final = Join-Path $root "publish\$product.exe"

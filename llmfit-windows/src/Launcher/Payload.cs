@@ -25,7 +25,7 @@ namespace AppLauncher
         {
             try
             {
-                using (var s = new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096))
+                using (var s = new FileStream(Native.Long(exe), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096))
                 {
                     var at = PayloadFormat.EndOfExe(s);
                     if (at + PayloadFormat.HeaderSize > s.Length) throw new DamagedFileException("The file holds no packed app.");
@@ -65,7 +65,7 @@ namespace AppLauncher
             {
                 try
                 {
-                    _s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
+                    _s = new FileStream(Native.Long(file), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, FileOptions.SequentialScan);
                     _s.Position = at;
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)

@@ -66,7 +66,7 @@ namespace AppLauncher
 
         private List<PackedFile> WrongSizes()
         {
-            var root = Native.Long(Folder);
+            var root = Native.AlwaysLong(Folder);
             var sizes = new Dictionary<string, long>(_payload.Files.Count + 8, StringComparer.OrdinalIgnoreCase);
             foreach (var f in new DirectoryInfo(root).EnumerateFiles("*", SearchOption.AllDirectories))
                 sizes[f.FullName.Substring(root.Length + 1)] = f.Length;
@@ -97,7 +97,7 @@ namespace AppLauncher
         {
             var text = "key=" + Config.Key + "\r\nversion=" + Config.Version + "\r\nfiles=" + _payload.ListHash
                 + "\r\nboot=" + BootTime().ToString(CultureInfo.InvariantCulture) + "\r\nsettled=" + (settled ? "yes" : "no") + "\r\n";
-            var temp = Native.Long(Marker + ".new");
+            var temp = Native.Long(Marker + NewName());
             using (var s = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 var b = Encoding.UTF8.GetBytes(text);
@@ -197,6 +197,9 @@ namespace AppLauncher
 
         private const int Buffer = 1 << 17;
 
+        /// <summary>The end of a temporary file's name. Different each time: another Windows session may do the same work.</summary>
+        private static string NewName() => ".new-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+
         private void UnpackFiles(List<PackedFile> files, string to, bool replace)
         {
             long total = 0;
@@ -212,32 +215,40 @@ namespace AppLauncher
             Parallel(files, () => new byte[Buffer], (f, buffer) =>
             {
                 var final = Native.Long(Path.Combine(to, f.Path));
-                var path = replace ? final + ".new" : final;
-                using (var sha = PayloadFormat.NewSha256())
-                using (var packed = _payload.OpenPacked(f))
-                using (var plain = f.Deflated ? new DeflateStream(packed, CompressionMode.Decompress) : packed)
-                using (var o = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 1))
+                var path = replace ? final + NewName() : final;
+                try
                 {
-                    if (f.Size > 0) o.SetLength(f.Size); // room for the whole file at once: less scattered, and a full disk shows early
-                    long done = 0;
-                    while (true)
+                    using (var sha = PayloadFormat.NewSha256())
+                    using (var packed = _payload.OpenPacked(f))
+                    using (var plain = f.Deflated ? new DeflateStream(packed, CompressionMode.Decompress) : packed)
+                    using (var o = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 1))
                     {
-                        _flow.ThrowIfCancelled();
-                        int n;
-                        try { n = plain.Read(buffer, 0, buffer.Length); }
-                        catch (InvalidDataException e) { throw new DamagedFileException("A packed file was changed: " + f.Path, e); }
-                        if (n <= 0) break;
-                        done += n;
-                        if (done > f.Size) break;
-                        sha.TransformBlock(buffer, 0, n, null, 0);
-                        o.Write(buffer, 0, n);
-                        _flow.Advance(n);
+                        if (f.Size > 0) o.SetLength(f.Size); // room for the whole file at once: less scattered, and a full disk shows early
+                        long done = 0;
+                        while (true)
+                        {
+                            _flow.ThrowIfCancelled();
+                            int n;
+                            try { n = plain.Read(buffer, 0, buffer.Length); }
+                            catch (InvalidDataException e) { throw new DamagedFileException("A packed file was changed: " + f.Path, e); }
+                            if (n <= 0) break;
+                            done += n;
+                            if (done > f.Size) break;
+                            sha.TransformBlock(buffer, 0, n, null, 0);
+                            o.Write(buffer, 0, n);
+                            _flow.Advance(n);
+                        }
+                        sha.TransformFinalBlock(buffer, 0, 0);
+                        if (done != f.Size || PayloadFormat.Hex(sha.Hash) != f.Sha256)
+                            throw new DamagedFileException("A packed file was changed: " + f.Path);
                     }
-                    sha.TransformFinalBlock(buffer, 0, 0);
-                    if (done != f.Size || PayloadFormat.Hex(sha.Hash) != f.Sha256)
-                        throw new DamagedFileException("A packed file was changed: " + f.Path);
+                    if (replace) MoveOver(path, final);
                 }
-                if (replace) MoveOver(path, final);
+                catch when (replace)
+                {
+                    TryDelete(path); // a half-written file must not stay in the app's folder
+                    throw;
+                }
                 if (delay > 0) Thread.Sleep(delay);
             });
         }

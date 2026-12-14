@@ -176,8 +176,9 @@ public static class AboutViewStateBuilder
             };
         }
 
-        // engine.json describes another exe when the versions differ, so its signer and hashes are not shown then.
-        if (disagree) manifest = null;
+        // engine.json describes another exe when the versions differ, and nothing at all when the exe is missing or does
+        // not answer, so its signer and hashes are not shown then.
+        if (disagree || probeStatus.State != EngineState.Ready) manifest = null;
         var details = new List<string>();
         void Detail(string label, string? value) { if (value is not null) details.Add($"{label}: {value}"); }
         Detail("Signed by", manifest?.Signer);

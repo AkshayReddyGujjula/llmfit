@@ -19,6 +19,8 @@ namespace AppLauncher
             var exe = Native.ExePath();
             var home = TestHooks.Get("HOME") ?? Path.GetDirectoryName(exe) ?? Path.GetPathRoot(exe);
             var local = TestHooks.Get("LOCALAPPDATA") ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            // No such folder in a broken Windows profile: the user's temp folder then, never a folder beside the exe.
+            if (string.IsNullOrWhiteSpace(local) || !Path.IsPathRooted(local)) local = Path.GetTempPath();
             var productFolder = Path.Combine(local, Config.LocalFolder);
             var silent = Config.HasArg(args, "args.quiet") || Config.HasArg(args, "args.tool");
 

@@ -46,7 +46,8 @@ namespace AppLauncher
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                Directory.CreateDirectory(Native.Long(Path.GetDirectoryName(file)));
+                file = Native.Long(file);
                 var info = new FileInfo(file);
                 if (info.Exists && info.Length > MaxBytes) info.Delete();
                 using (var s = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))

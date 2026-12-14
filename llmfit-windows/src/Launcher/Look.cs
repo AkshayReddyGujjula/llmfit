@@ -161,10 +161,11 @@ namespace AppLauncher
             var font = fonts.Regular(14);
             const TextFormatFlags wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             var height = TextRenderer.MeasureText(g, problem.Text, font, new Size((int)(380 * scale), 10000), wrap).Height / scale;
-            write(problem.Text, font, t.Text2, 108, 64, 380, height + 2, TextFormatFlags.WordBreak);
+            height = Math.Min(height, 130); // a very long folder name must not reach the buttons
+            write(problem.Text, font, t.Text2, 108, 64, 380, height + 2, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
             var y = 64 + height + 10;
             write(Config.Text("text.details", "details", problem.Details), fonts.Regular(12), t.Text2, 108, y, 380,
-                Math.Max(16, Math.Min(48, 218 - y)), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+                Math.Max(14, Math.Min(48, 218 - y)), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
         }
 
         /// <summary>The progress bar. A value below 0 means "working, no amount known".</summary>

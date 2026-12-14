@@ -44,16 +44,19 @@ namespace AppLauncher
         public static void Unmark(IntPtr window) => Native.RemovePropW(window, WindowMark);
 
         /// <summary>Brings the other launcher's window to the front. We may do that: the user has just started us. False
-        /// when it has no window (yet) within the time given.</summary>
+        /// when it has no window (yet) within the time given. Our own small window may be open by now: that is not it.</summary>
         public static bool ShowOther(TimeSpan limit)
         {
             var mark = WindowMark;
+            var me = Process.GetCurrentProcess().Id;
             for (var sw = Stopwatch.StartNew(); sw.Elapsed < limit; Thread.Sleep(50))
             {
                 var found = IntPtr.Zero;
                 Native.EnumWindows((h, _) =>
                 {
                     if (Native.GetPropW(h, mark) == IntPtr.Zero || !Native.IsWindowVisible(h)) return true;
+                    Native.GetWindowThreadProcessId(h, out var owner);
+                    if (owner == me) return true;
                     found = h;
                     return false;
                 }, IntPtr.Zero);

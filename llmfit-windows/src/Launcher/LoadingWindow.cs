@@ -109,7 +109,8 @@ namespace AppLauncher
         public static void Run(Flow flow)
         {
             Application.SetCompatibleTextRenderingDefault(false);
-            using (var w = new LoadingWindow(flow)) Application.Run(w);
+            using (var w = new LoadingWindow(flow))
+                if (!flow.Finished.WaitOne(0)) Application.Run(w); // the app may have opened while the window was made: no flash
         }
 
         private LoadingWindow(Flow flow)
@@ -144,7 +145,7 @@ namespace AppLauncher
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            _scale = Native.GetDpiForWindow(Handle) / 96.0;
+            _scale = Native.Scale(Handle);
             SetIcons();
             Dress();
             _surface.Apply(Theme.Current(), _scale);
@@ -285,7 +286,7 @@ namespace AppLauncher
                 case 0xA3: // WM_NCLBUTTONDBLCLK: nothing to maximise
                     return;
                 case 0x2E0: // WM_DPICHANGED: moved to a screen with another scaling
-                    _scale = (m.WParam.ToInt64() & 0xFFFF) / 96.0;
+                    _scale = Native.Scale(m.WParam.ToInt64() & 0xFFFF);
                     var r = (Native.RECT)Marshal.PtrToStructure(m.LParam, typeof(Native.RECT));
                     _surface.Apply(Theme.Current(), _scale);
                     var size = _surface.LogicalSize;

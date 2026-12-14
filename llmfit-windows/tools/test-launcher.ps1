@@ -564,6 +564,18 @@ function StandIn-Cases {
         Check 'the app was started once' (([regex]::Matches((Log-Of $c), 'App started')).Count -eq 1)
         Close-App $c $w
     }
+    Case 'a double-click while a start without a window unpacks' {
+        param($c)
+        Set-Hook 'DELAY_MS' '600'
+        $p = Start-It $c '--quiet'
+        Start-Sleep -Milliseconds 300
+        Set-Hook 'DELAY_MS' $null
+        $q = Start-It $c # its own small window must not be taken for the other launcher's
+        $w = Expect-App $c $q
+        Check 'it did not stop before the app was open' ((Log-Of $c) -notmatch 'Already being made ready')
+        [void][LauncherTest]::Wait($p, 20000)
+        Close-App $c $w
+    }
     Case 'closed by the user while it unpacks' {
         param($c)
         Set-Hook 'DELAY_MS' '150'

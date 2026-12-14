@@ -69,10 +69,8 @@ public static class AboutLoader
         IReadOnlyList<AboutDocumentInfo> PackageDocuments)
         ReadFiles(string baseDir, string? engineDir, string bundledEngineDir)
     {
-        var manifestPath = PickExisting(
-            engineDir is not null ? Path.Combine(engineDir, EngineManifestFileName) : null,
-            Path.Combine(bundledEngineDir, EngineManifestFileName))
-            ?? Path.Combine(bundledEngineDir, EngineManifestFileName);
+        // Only the engine.json beside the engine in use: the bundled one says nothing about somebody's own llmfit.exe.
+        var manifestPath = Path.Combine(engineDir ?? bundledEngineDir, EngineManifestFileName);
         var manifest = EngineManifestReader.ReadFile(manifestPath);
 
         var licensePath = PickExisting(
