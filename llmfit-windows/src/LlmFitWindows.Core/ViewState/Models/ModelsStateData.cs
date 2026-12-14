@@ -50,7 +50,8 @@ public sealed class ModelsStateData
     public RawParams? RawParams { get; init; }
 
     /// <summary>The table's load for this state.</summary>
-    public ModelsLoad Load => new() { Outcome = Outcome, Message = Message, Rows = Returned, System = System };
+    public ModelsLoad Load => new() { Outcome = Outcome, Message = Message, Rows = Returned, System = System,
+        Facts = Outcome == ModelsOutcome.Ready && Query.Source == ModelsSource.Fit ? TableFacts.From(Returned) : null };
 
     /// <summary>The shown list for this state.</summary>
     public ModelsView View => ModelsView.Build(Query, Returned, SearchHits, RawParams);

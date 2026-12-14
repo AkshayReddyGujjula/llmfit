@@ -35,6 +35,10 @@
             <Color x:Key="MeterTrackStrokeColor">#00E6E6EA</Color>
             <Color x:Key="MemoryColor">#0068BA</Color>
             <Color x:Key="SpeedColor">#097282</Color>
+            <Color x:Key="FitPerfectBarColor">#157A3E</Color>
+            <Color x:Key="FitGoodBarColor">#86C9A1</Color>
+            <Color x:Key="FitMarginalBarColor">#E0A63A</Color>
+            <Color x:Key="FitTooTightBarColor">#C8404C</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
@@ -62,6 +66,10 @@
             <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{StaticResource MeterTrackStrokeColor}" />
             <SolidColorBrush x:Key="MemoryBrush" Color="{StaticResource MemoryColor}" />
             <SolidColorBrush x:Key="SpeedBrush" Color="{StaticResource SpeedColor}" />
+            <SolidColorBrush x:Key="FitPerfectBarBrush" Color="{StaticResource FitPerfectBarColor}" />
+            <SolidColorBrush x:Key="FitGoodBarBrush" Color="{StaticResource FitGoodBarColor}" />
+            <SolidColorBrush x:Key="FitMarginalBarBrush" Color="{StaticResource FitMarginalBarColor}" />
+            <SolidColorBrush x:Key="FitTooTightBarBrush" Color="{StaticResource FitTooTightBarColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <Color x:Key="ContentLayerColor">#000000</Color>
@@ -91,6 +99,10 @@
             <Color x:Key="MeterTrackStrokeColor">#00242428</Color>
             <Color x:Key="MemoryColor">#4CC2FF</Color>
             <Color x:Key="SpeedColor">#3DCBE0</Color>
+            <Color x:Key="FitPerfectBarColor">#2DB866</Color>
+            <Color x:Key="FitGoodBarColor">#1F6B43</Color>
+            <Color x:Key="FitMarginalBarColor">#D99A2B</Color>
+            <Color x:Key="FitTooTightBarColor">#E5606E</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
@@ -118,6 +130,10 @@
             <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{StaticResource MeterTrackStrokeColor}" />
             <SolidColorBrush x:Key="MemoryBrush" Color="{StaticResource MemoryColor}" />
             <SolidColorBrush x:Key="SpeedBrush" Color="{StaticResource SpeedColor}" />
+            <SolidColorBrush x:Key="FitPerfectBarBrush" Color="{StaticResource FitPerfectBarColor}" />
+            <SolidColorBrush x:Key="FitGoodBarBrush" Color="{StaticResource FitGoodBarColor}" />
+            <SolidColorBrush x:Key="FitMarginalBarBrush" Color="{StaticResource FitMarginalBarColor}" />
+            <SolidColorBrush x:Key="FitTooTightBarBrush" Color="{StaticResource FitTooTightBarColor}" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -147,6 +163,10 @@
             <SolidColorBrush x:Key="MeterTrackStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="MemoryBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="SpeedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FitPerfectBarBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="FitGoodBarBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="FitMarginalBarBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="FitTooTightBarBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -247,6 +267,12 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="16" />
+    </Style>
+
+    <!-- A grey shape that holds a value's place while llmfit runs. -->
+    <Style x:Key="SkeletonShapeStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource MeterTrackBrush}" />
+        <Setter Property="CornerRadius" Value="6" />
     </Style>
 
     <!-- Card with the roomier 20 px padding. -->

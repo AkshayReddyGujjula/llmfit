@@ -12,10 +12,13 @@ public static class ThisPcLoader
     public static async Task<ThisPcViewState> LoadSystemAsync(
         LlmFitClient client,
         GlobalOptions? globals = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<SystemSpecs>? read = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         var sysResult = await client.SystemAsync(globals, ct).ConfigureAwait(false);
+        // The page shares the reading with Models (SystemReading).
+        if (sysResult.IsOk && sysResult.Value?.System is { } specs) read?.Invoke(specs);
         return ThisPcViewStateBuilder.FromSystemResult(sysResult);
     }
 

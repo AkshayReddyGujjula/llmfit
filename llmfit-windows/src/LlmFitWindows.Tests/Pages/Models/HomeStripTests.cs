@@ -1,0 +1,128 @@
+using System.Text;
+using System.Text.Json;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Models;
+using LlmFitWindows.Core.ViewState.ThisPc;
+using LlmFitWindows.Core.Wire;
+using LlmFitWindows.Tests.TestSupport;
+
+namespace LlmFitWindows.Tests.Pages.Models;
+
+/// <summary>The line about this PC and the fit bar on top of Models.</summary>
+public sealed class HomeStripTests
+{
+    private static FitDocument Doc(string json) => LlmFitParsers.ParseBytes(LlmFitParsers.Fit, Encoding.UTF8.GetBytes(json));
+
+    private static SystemSpecs Specs(string json) => Doc("{\"system\":" + json + ",\"models\":[]}").System!;
+
+    [Fact]
+    public void The_bar_counts_llmfits_own_verdicts()
+    {
+        var rows = ModelsLoad.FitRows(Doc("""
+            {"models":[
+              {"name":"a","fit_level":"Perfect"},{"name":"b","fit_level":"Perfect"},{"name":"c","fit_level":"Good"},
+              {"name":"d","fit_level":"Marginal"},{"name":"e","fit_level":"Too Tight"},
+              {"name":"mlx","fit_level":"Too Tight","runtime":"unsupported"},{"name":"new","fit_level":"Something new"}]}
+            """));
+        var s = FitSummary.From(rows);
+        Assert.Equal(new FitSummary(2, 1, 1, 1), s);
+        Assert.Equal(5, s.Total);
+    }
+
+    [Fact]
+    public void The_caption_says_what_the_bar_counts()
+    {
+        var s = new FitSummary(9659, 1732, 2345, 1551);
+        Assert.Equal("15,287 models checked for this PC", s.Caption(everyModel: true));
+        Assert.Contains("filtered", s.Caption(everyModel: false), StringComparison.Ordinal);
+        Assert.Contains("15,287", s.Caption(everyModel: false), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Only_a_fit_call_over_every_model_that_runs_here_fills_the_full_count()
+    {
+        Assert.True(ModelsQuery.Default.IsEveryModel);
+        Assert.True((ModelsQuery.Default with { Sort = "tps", Search = "qwen" }).IsEveryModel);
+        Assert.False((ModelsQuery.Default with { ShowIncompatible = true }).IsEveryModel);
+        Assert.False((ModelsQuery.Default with { Providers = ["Meta"] }).IsEveryModel);
+        Assert.False((ModelsQuery.Default with { ToolUse = true }).IsEveryModel);
+        Assert.False((ModelsQuery.Default with { Limit = 10 }).IsEveryModel);
+        Assert.False((ModelsQuery.Default with { Source = ModelsSource.Catalogue }).IsEveryModel);
+    }
+
+    [Fact]
+    public void A_table_call_brings_its_picker_choices_and_counts_with_it()
+    {
+        var doc = Doc("""
+            {"models":[
+              {"name":"a","provider":"Meta","best_quant":"Q8_0","fit_level":"Good","gguf_sources":[{"repo":"x/a","provider":"unsloth"}]},
+              {"name":"b","provider":"Meta","best_quant":"Q4_K_M","fit_level":"Good"},
+              {"name":"c","provider":"Google","best_quant":"Q8_0","fit_level":"Perfect"}]}
+            """);
+        var rows = ModelsLoad.FitRows(doc);
+        var facts = TableFacts.From(rows);
+        var view = ModelsView.Build(ModelsQuery.Default, rows, null);
+        Assert.Equal(view.ProviderOptions, facts.ProviderOptions);
+        Assert.Equal(view.QuantOptions, facts.QuantOptions);
+        Assert.Equal(["Meta", "Google", "unsloth"], facts.ProviderOptions);
+        Assert.Equal(new FitSummary(1, 2, 0, 0), facts.Summary);
+    }
+
+    [Fact]
+    public void This_pc_shows_llmfits_numbers_as_printed()
+    {
+        var line = ThisPcLine.From(Specs("""
+            {"cpu_name":"Intel(R) Core(TM) Ultra 7 258V","total_ram_gb":31.55,"has_gpu":true,"gpu_name":"Intel(R) Arc(TM) 140V GPU (16GB)",
+             "gpu_vram_gb":17.98,"unified_memory":true,"gpus":[{"name":"Intel(R) Arc(TM) 140V GPU (16GB)","vram_gb":17.98,"count":1,"unified_memory":true}]}
+            """));
+        Assert.Equal("Intel(R) Core(TM) Ultra 7 258V", line.Processor);
+        Assert.Equal("31.55 GB", line.Memory);
+        Assert.Equal("Intel(R) Arc(TM) 140V GPU (16GB), 17.98 GB shared memory", line.Graphics);
+    }
+
+    [Theory]
+    [InlineData("""{"has_gpu":false}""", "None found")]
+    [InlineData("""{"has_gpu":true}""", "-")]
+    [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4090","gpu_vram_gb":23.99}""", "RTX 4090, 23.99 GB memory")]
+    [InlineData("""{"has_gpu":true,"gpus":[{"name":"RTX 4090","vram_gb":24.0,"count":2}]}""", "2 x RTX 4090, 24.0 GB each")]
+    [InlineData("""{"has_gpu":true,"gpus":[{"name":"RTX 4090","vram_gb":24.0,"count":1},{"name":"RTX 3060","vram_gb":12.0,"count":1}]}""", "RTX 4090, 24.0 GB memory, and 1 more")]
+    public void Graphics_says_what_llmfit_found(string system, string shown) =>
+        Assert.Equal(shown, ThisPcLine.From(Specs(system)).Graphics);
+
+    [Fact]
+    public void A_system_reading_is_shared_only_for_the_same_engine_and_settings()
+    {
+        var reading = new SystemReading();
+        var specs = Specs("""{"cpu_name":"x"}""");
+        Assert.Null(reading.For("a"));
+        reading.Store("a", specs);
+        Assert.Same(specs, reading.For("a"));
+        Assert.Null(reading.For("b"));
+        reading.Store("b", null);
+        Assert.Same(specs, reading.For("a"));
+    }
+
+    /// <summary>The bar's numbers against llmfit's own output: every row of a real <c>fit --json</c>, counted from the raw
+    /// JSON.</summary>
+    [LiveEngineFact]
+    public async Task The_bar_equals_a_count_of_llmfits_raw_output()
+    {
+        using var runner = new LlmFitRunner(LiveEngines.Require(), TimeSpan.FromMinutes(3));
+        var r = await runner.RunAsync(LlmFitCommands.Fit(ModelsQuery.Default.ToFitOptions()), async (s, ct) =>
+        {
+            var ms = new MemoryStream();
+            await s.CopyToAsync(ms, ct);
+            return ms.ToArray();
+        });
+        Assert.True(r.IsOk, r.Message);
+        using var raw = JsonDocument.Parse(r.Value!);
+        var levels = raw.RootElement.GetProperty("models").EnumerateArray()
+            .GroupBy(m => m.GetProperty("fit_level").GetString()!).ToDictionary(g => g.Key, g => g.Count());
+        var s = FitSummary.From(ModelsLoad.FitRows(LlmFitParsers.ParseBytes(LlmFitParsers.Fit, r.Value!)));
+        Assert.Equal(levels.GetValueOrDefault("Perfect"), s.Perfect);
+        Assert.Equal(levels.GetValueOrDefault("Good"), s.Good);
+        Assert.Equal(levels.GetValueOrDefault("Marginal"), s.Marginal);
+        Assert.Equal(levels.GetValueOrDefault("Too Tight"), s.TooTight);
+        Assert.Equal(raw.RootElement.GetProperty("models").GetArrayLength(), s.Total);
+    }
+}

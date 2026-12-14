@@ -91,6 +91,10 @@ public sealed record ModelsQuery
     /// such a call.</summary>
     public bool IsUnrestrictedFit => Source == ModelsSource.Fit && !HasFitFlags;
 
+    /// <summary>True for a <c>fit</c> call over every model that can run here: no flag that narrows its rows, and none
+    /// that adds models this PC cannot run. The fit bar counts such a call.</summary>
+    public bool IsEveryModel => IsUnrestrictedFit && !ShowIncompatible;
+
     /// <summary>The <c>fit</c> flags for this query. No provider selected passes no <c>--providers</c> (that would
     /// mean every provider); the page shows no rows instead.</summary>
     public FitOptions ToFitOptions() => new()

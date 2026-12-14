@@ -169,10 +169,12 @@ public sealed partial class ThisPcPage : AppPageBase
         var cts = new CancellationTokenSource();
         _loadCts = cts;
         var client = Client();
+        var stamp = ModelsPage.CurrentEngineStamp();
 
         try
         {
-            var sysState = await ThisPcLoader.LoadSystemAsync(client, ct: cts.Token);
+            var sysState = await ThisPcLoader.LoadSystemAsync(client, ct: cts.Token,
+                read: specs => SystemReading.Shared.Store(stamp, specs));
             if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
 
             if (!sysState.HasSystem)

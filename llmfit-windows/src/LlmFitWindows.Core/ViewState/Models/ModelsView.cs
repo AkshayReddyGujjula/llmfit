@@ -52,11 +52,15 @@ public sealed class ModelsView
 
     /// <summary>The distinct <c>best_quant</c> values in the returned rows, most common first (the terminal UI's
     /// quantisation popup lists the values present).</summary>
-    public IReadOnlyList<string> QuantOptions => Distinct(Returned.Select(r => r.Source?.BestQuant));
+    public IReadOnlyList<string> QuantOptions => QuantsIn(Returned);
+
+    internal static IReadOnlyList<string> QuantsIn(IReadOnlyList<ModelRowView> rows) => Distinct(rows.Select(r => r.Source?.BestQuant));
 
     /// <summary>The distinct providers in the returned rows, most common first: each model's provider and every
     /// <c>gguf_sources[].provider</c>, as the terminal UI's provider popup (tui_app.rs:1437-1450).</summary>
-    public IReadOnlyList<string> ProviderOptions => Distinct(Returned.SelectMany(ProvidersOf));
+    public IReadOnlyList<string> ProviderOptions => ProvidersIn(Returned);
+
+    internal static IReadOnlyList<string> ProvidersIn(IReadOnlyList<ModelRowView> rows) => Distinct(rows.SelectMany(ProvidersOf));
 
     private static IEnumerable<string?> ProvidersOf(ModelRowView r)
     {

@@ -19,13 +19,22 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="PageTitle" Text="Models" Style="{StaticResource PageHeaderTitleStyle}"
                                AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Models_Title" />
-                    <Button x:Name="StopButton" Grid.Column="1" Content="Stop" Style="{StaticResource PageHeaderButtonStyle}"
+                    <!-- In the title's own row, so the page below does not move when llmfit starts or ends. -->
+                    <StackPanel x:Name="RunningPanel" Grid.Column="1" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" VerticalAlignment="Center">
+                        <ProgressRing x:Name="RunningRing" Width="16" Height="16" IsActive="False" VerticalAlignment="Center" />
+                        <FontIcon x:Name="RunningStill" Glyph="&#xE823;" FontSize="14" Visibility="Collapsed" VerticalAlignment="Center"
+                                  Foreground="{ThemeResource TextSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock x:Name="RunningText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_Running" />
+                    </StackPanel>
+                    <Button x:Name="StopButton" Grid.Column="2" Content="Stop" Style="{StaticResource PageHeaderButtonStyle}"
                             Click="Stop_Click" Visibility="Collapsed"
                             AutomationProperties.AutomationId="Models_Stop" ToolTipService.ToolTip="Stop the running llmfit command (Esc)" />
-                    <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource PageHeaderButtonStyle}" Click="Refresh_Click"
+                    <Button x:Name="RefreshButton" Grid.Column="3" Style="{StaticResource PageHeaderButtonStyle}" Click="Refresh_Click"
                             AutomationProperties.AutomationId="Models_Refresh" AutomationProperties.Name="Run llmfit again"
                             ToolTipService.ToolTip="Run llmfit again, including its installed model detection (F5)">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -34,18 +43,10 @@
                         </StackPanel>
                     </Button>
                 </Grid>
-                <Grid x:Name="RunningPanel" ColumnSpacing="8" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressRing x:Name="RunningRing" Width="16" Height="16" IsActive="False" VerticalAlignment="Center" />
-                    <FontIcon x:Name="RunningStill" Glyph="&#xE823;" FontSize="14" Visibility="Collapsed" VerticalAlignment="Center"
-                              Foreground="{ThemeResource TextSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                    <TextBlock x:Name="RunningText" Grid.Column="1" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
-                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_Running" />
-                </Grid>
             </StackPanel>
+
+            <!-- This PC in one line, and how many models fit it. -->
+            <models:ThisPcStrip x:Name="Strip" />
 
             <!-- Top picks: llmfit recommend. -->
             <StackPanel x:Name="PicksSection" Spacing="12">
@@ -55,7 +56,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="2">
-                        <TextBlock Text="Top picks" Style="{StaticResource AppSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="Top picks" Style="{StaticResource AppSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <controls:LoadingBlock x:Name="PicksLoading" Text="Choosing..." Visibility="Collapsed" VerticalAlignment="Center"
+                                                   AutomationProperties.AutomationId="Models_PicksLoading" />
+                        </StackPanel>
                         <TextBlock x:Name="PicksCaption" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.AutomationId="Models_PicksCaption" />
                     </StackPanel>
@@ -125,8 +130,6 @@
                         </models:ModelsWrapPanel>
                     </StackPanel>
                 </Border>
-                <controls:LoadingBlock x:Name="PicksLoading" Text="Running llmfit recommend..." Visibility="Collapsed"
-                                       AutomationProperties.AutomationId="Models_PicksLoading" />
                 <TextBlock x:Name="PicksMessage" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_PicksMessage" />
                 <models:ModelsWrapPanel x:Name="PicksPanel" MinItemWidth="300" MaxColumns="3" FillWhenFew="True" HorizontalSpacing="12" VerticalSpacing="12"

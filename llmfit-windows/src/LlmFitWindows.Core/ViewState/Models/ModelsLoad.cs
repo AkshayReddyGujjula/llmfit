@@ -52,6 +52,9 @@ public sealed record ModelsLoad
     /// <summary>The <c>system</c> object llmfit printed with <c>fit</c> or <c>recommend</c>, if any.</summary>
     public SystemSpecs? System { get; init; }
 
+    /// <summary>The picker choices and the fit counts of <see cref="Rows"/> (<c>fit</c> calls that are Ready).</summary>
+    public TableFacts? Facts { get; init; }
+
     /// <summary>The runner's plain sentence (with llmfit's own error text) when not Ready.</summary>
     public string Message { get; init; } = "";
 
@@ -149,7 +152,17 @@ public static class ModelsLoader
         Task.Run(async () =>
         {
             var r = await client.FitAsync(q.ToFitOptions(), g, ct).ConfigureAwait(false);
-            return ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System);
+            var load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System);
+            return load.IsReady ? load with { Facts = TableFacts.From(load.Rows) } : load;
+        }, CancellationToken.None);
+
+    /// <summary><c>system</c>: what llmfit found in this PC, or null when the call did not give one (the table call says
+    /// why when llmfit cannot run).</summary>
+    public static Task<SystemSpecs?> SystemAsync(LlmFitClient client, GlobalOptions? g, CancellationToken ct) =>
+        Task.Run(async () =>
+        {
+            var r = await client.SystemAsync(g, ct).ConfigureAwait(false);
+            return r.IsOk ? r.Value?.System : null;
         }, CancellationToken.None);
 
     public static Task<ModelsLoad> CatalogueAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>

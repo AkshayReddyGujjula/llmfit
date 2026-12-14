@@ -36,8 +36,7 @@ public sealed partial class PickCard : UserControl
         SubText.Text = v.SubLine;
         Pill.Set(row);
         SpeedText.Text = v.Speed;
-        BasisText.Text = v.SpeedBasis;
-        BasisText.Visibility = v.SpeedBasis.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        BasisText.Text = v.SpeedBasis.Length == 0 ? "\u00A0" : v.SpeedBasis;
         MemoryText.Text = v.MemoryText;
         Bar.Visibility = v.HasBar ? Visibility.Visible : Visibility.Collapsed;
         if (v is { MemoryNeeded: { } need, MemoryAvailable: { } have })
@@ -108,6 +107,27 @@ public sealed partial class PickCard : UserControl
     }
 
     private static Style Res(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>An empty card with grey shapes, about as tall as a card with a two line name.</summary>
+    internal static Border Placeholder()
+    {
+        static Border Shape(double width, double height, double top)
+        {
+            var b = new Border { Style = Res("SkeletonShapeStyle"), Height = height, Margin = new Thickness(0, top, 0, 0) };
+            if (width > 0)
+            {
+                b.Width = width;
+                b.HorizontalAlignment = HorizontalAlignment.Left;
+            }
+            return b;
+        }
+        var card = new Border { Style = Res("CardBorderStyle"), MinHeight = PlaceholderHeight };
+        card.Child = new StackPanel { Children = { Shape(220, 16, 4), Shape(120, 12, 12), Shape(100, 16, 52), Shape(0, 8, 46) } };
+        AutomationProperties.SetAccessibilityView(card, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        return card;
+    }
+
+    private const double PlaceholderHeight = 235;
 
     // ----- titles of the same size -----
 

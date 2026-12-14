@@ -10,7 +10,7 @@
     xmlns:models="using:LlmFitWindows.App.Pages.Models"
     xmlns:controls="using:LlmFitWindows.App.Controls"
     IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
-    <Border x:Name="Card" Style="{StaticResource CardBorderStyle}" Padding="4" Tapped="Card_Tapped">
+    <Border x:Name="Card" VerticalAlignment="Top" Style="{StaticResource CardBorderStyle}" Padding="4" Tapped="Card_Tapped">
         <StackPanel>
             <Button x:Name="OpenButton" Click="OpenButton_Click"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
@@ -41,7 +41,7 @@
                                        Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource TextPrimaryBrush}" />
                             <controls:InfoButton x:Name="SpeedInfo" />
                         </StackPanel>
-                        <TextBlock x:Name="BasisText" Style="{StaticResource AppCaptionTextStyle}" />
+                        <TextBlock x:Name="BasisText" MinHeight="16" Style="{StaticResource AppCaptionTextStyle}" />
                     </StackPanel>
                     <models:FitPill x:Name="Pill" Grid.Column="1" VerticalAlignment="Top" Margin="0,2,0,0" />
                 </Grid>
