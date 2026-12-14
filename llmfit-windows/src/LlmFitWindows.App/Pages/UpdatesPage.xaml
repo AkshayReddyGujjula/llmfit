@@ -113,9 +113,12 @@
                                AutomationProperties.HeadingLevel="Level2" />
                     <TextBlock x:Name="AppVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
                     <TextBlock x:Name="EngineVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="ManifestVersionText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="CommitText" Style="{StaticResource AppBodySmallTextStyle}" IsTextSelectionEnabled="True"
-                               TextWrapping="Wrap" />
+                    <Expander x:Name="EngineDetailsPanel" Header="Engine details" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                              AutomationProperties.AutomationId="Updates_EngineDetails">
+                        <TextBlock x:Name="EngineDetailsText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
+                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    </Expander>
                 </StackPanel>
             </Border>
         </StackPanel>

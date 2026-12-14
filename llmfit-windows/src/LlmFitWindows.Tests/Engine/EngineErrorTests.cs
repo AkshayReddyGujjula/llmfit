@@ -10,11 +10,11 @@ namespace LlmFitWindows.Tests.Engine;
 [Collection(ProcessCollection.Name)]
 public sealed class EngineErrorTests
 {
-    // H1: an engine answering "llmfit 1.1.21" is refused on every call path.
+    // H1: an engine answering "llmfit 1.1.22" is refused on every call path.
     [Fact]
     public async Task H1_ATooOldEngine_IsRefusedForEveryPageLoad()
     {
-        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.21").Log();
+        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.22").Log();
         using var host = fake.Host();
         var c = host.Client;
         var results = new (string Page, LlmFitStatus Status, string? Kind, string Message)[]
@@ -33,10 +33,10 @@ public sealed class EngineErrorTests
         foreach (var r in results)
         {
             Assert.True(r.Status == LlmFitStatus.StartFailed && r.Kind == "engine-too-old", $"{r.Page}: {r.Status} {r.Kind} {r.Message}");
-            Assert.Contains("1.1.21", r.Message);
+            Assert.Contains("1.1.22", r.Message);
         }
         Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var why));
-        Assert.Contains("1.1.21", why);
+        Assert.Contains("1.1.22", why);
         Assert.False((await host.Long.TryStartAsync(LlmFitCommands.Update())).Started);
         Assert.DoesNotContain(fake.LogLines(), l => l.StartsWith("ARGS ", StringComparison.Ordinal)); // only --version ran
     }

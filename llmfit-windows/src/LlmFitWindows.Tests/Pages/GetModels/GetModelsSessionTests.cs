@@ -805,14 +805,14 @@ public sealed class GetModelsSessionTests
     public async Task Chat_UsesVersionGate_SharedSlot_AndStopsOnStopOrHostDispose()
     {
         // Obsolete engine is refused by the version gate before opening any terminal.
-        using (var oldFake = new FakeEngine().Version("llmfit 1.1.21"))
+        using (var oldFake = new FakeEngine().Version("llmfit 1.1.22"))
         {
             var (oldSession, oldHost, _, oldTerm) = Make(oldFake);
             using (oldHost)
             {
                 var refused = await oldSession.OpenChatAsync(new RunRequest { Model = ModelFile });
                 Assert.False(refused.Opened);
-                Assert.Contains("1.1.21", refused.Reason);
+                Assert.Contains("1.1.22", refused.Reason);
                 Assert.Empty(oldTerm.Opened);
             }
         }

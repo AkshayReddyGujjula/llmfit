@@ -6,17 +6,13 @@ using LlmFitWindows.Tests.TestSupport;
 namespace LlmFitWindows.Tests.Contract;
 
 /// <summary>
-/// Gates 2 and 5 against the real engines: the built engine (v1.1.22 plus the fix) and the official v1.1.22
-/// binary. Same JSON shape and same app behaviour are required; values may differ (on an Intel integrated-graphics
-/// laptop the graphics memory pool differs, and everything that follows). Each check is one fact per engine; a
-/// missing engine shows its facts as skipped with the reason, and a release run (LLMFIT_WINDOWS_RELEASE=1) fails
-/// instead and checks that the official engine is the published binary (see <see cref="LiveEngines"/>).
+/// Gates 2 and 5 against the real engine, the exe the app ships (see <see cref="LiveEngines"/>): every command the
+/// app uses must print what the parsers read, with every key kept and every number exact.
 /// Only commands that are safe to run on this laptop are used (see <see cref="Safe"/>).
 /// </summary>
 [Collection(ProcessCollection.Name)]
 public sealed class LiveEngineTests
 {
-
     private static readonly HashSet<LlmFitCommandKind> SafeKinds =
     [
         LlmFitCommandKind.System, LlmFitCommandKind.HardwareList, LlmFitCommandKind.HardwareShow, LlmFitCommandKind.HardwarePath,
@@ -42,19 +38,6 @@ public sealed class LiveEngineTests
         public void Dispose() => _inner.Dispose();
     }
 
-    [LiveEngineFact("built")] public Task Built_VersionGate_SaysReady() => VersionGate_SaysReady("built");
-    [LiveEngineFact("official")] public Task Official_VersionGate_SaysReady() => VersionGate_SaysReady("official");
-    [LiveEngineFact("built")] public Task Built_QuickCommands_KeepTheContract() => QuickCommands_KeepTheContract("built");
-    [LiveEngineFact("official")] public Task Official_QuickCommands_KeepTheContract() => QuickCommands_KeepTheContract("official");
-    [LiveEngineFact("built")] public Task Built_PlanningCommands_KeepTheContract() => PlanningCommands_KeepTheContract("built");
-    [LiveEngineFact("official")] public Task Official_PlanningCommands_KeepTheContract() => PlanningCommands_KeepTheContract("official");
-    [LiveEngineFact("built")] public Task Built_FullList_StreamsFromTheRealPipe() => FullList_StreamsFromTheRealPipe("built");
-    [LiveEngineFact("official")] public Task Official_FullList_StreamsFromTheRealPipe() => FullList_StreamsFromTheRealPipe("official");
-    [LiveEngineFact("built")] public Task Built_Failures_AreTheSame() => Failures_AreTheSameOnBothEngines("built");
-    [LiveEngineFact("official")] public Task Official_Failures_AreTheSame() => Failures_AreTheSameOnBothEngines("official");
-
-    private static string ExeFor(string engine) => LiveEngines.Require(engine);
-
     private static readonly OutputParser<byte[]> Bytes = async (s, ct) =>
     {
         var ms = new MemoryStream();
@@ -70,17 +53,19 @@ public sealed class LiveEngineTests
         return FixtureContractTests.Mirror(parser, r.Value!);
     }
 
-    private static async Task VersionGate_SaysReady(string engine)
+    [LiveEngineFact]
+    public async Task VersionGate_SaysReady()
     {
-        var exe = ExeFor(engine);
+        var exe = LiveEngines.Require();
         var s = await EngineProbe.CheckAsync(exe);
         Assert.Equal(EngineState.Ready, s.State);
-        Assert.True(s.Version! >= EngineVersion.TryParse("1.1.22")!);
+        Assert.Equal(LiveEngines.Manifest.Version, s.Version!.ToString());
     }
 
-    private static async Task QuickCommands_KeepTheContract(string engine)
+    [LiveEngineFact]
+    public async Task QuickCommands_KeepTheContract()
     {
-        var exe = ExeFor(engine);
+        var exe = LiveEngines.Require();
         using var runner = new Safe(exe);
         ContractChecks.System(await RunMirrored(runner, LlmFitCommands.System(), LlmFitParsers.System));
         ContractChecks.System(await RunMirrored(runner, LlmFitCommands.System(new GlobalOptions { Memory = "8G" }), LlmFitParsers.System));
@@ -104,9 +89,10 @@ public sealed class LiveEngineTests
         ContractChecks.Doctor(doctor.Value!);
     }
 
-    private static async Task PlanningCommands_KeepTheContract(string engine)
+    [LiveEngineFact]
+    public async Task PlanningCommands_KeepTheContract()
     {
-        var exe = ExeFor(engine);
+        var exe = LiveEngines.Require();
         using var runner = new Safe(exe);
         const string m1 = "Qwen/Qwen2.5-7B-Instruct";
         StageThreeContract.Diff(await RunMirrored(runner,
@@ -136,9 +122,10 @@ public sealed class LiveEngineTests
         StageThreeContract.HfSearch(hf.Value!);
     }
 
-    private static async Task FullList_StreamsFromTheRealPipe(string engine)
+    [LiveEngineFact]
+    public async Task FullList_StreamsFromTheRealPipe()
     {
-        var exe = ExeFor(engine);
+        var exe = LiveEngines.Require();
         using var runner = new Safe(exe);
         var r = await new LlmFitClient(runner).ListAsync();
         Assert.True(r.IsOk, r.Message);
@@ -146,9 +133,10 @@ public sealed class LiveEngineTests
         ContractChecks.Catalog(r.Value.Take(200).ToList());
     }
 
-    private static async Task Failures_AreTheSameOnBothEngines(string engine)
+    [LiveEngineFact]
+    public async Task Failures_GiveLlmfitsOwnMessages()
     {
-        var exe = ExeFor(engine);
+        var exe = LiveEngines.Require();
         using var runner = new Safe(exe);
         var client = new LlmFitClient(runner);
 
@@ -178,35 +166,5 @@ public sealed class LiveEngineTests
         var none = await client.SearchAsync("zzzz-no-such-model-zzzz");
         Assert.True(none.IsOk, none.Message);
         Assert.Empty(none.Value!);
-    }
-
-    /// <summary>Gate 5, shape: both engines print the same keys and JSON types for the same commands.</summary>
-    [LiveEngineFact("built", "official")]
-    public async Task BothEngines_PrintTheSameShape()
-    {
-        using var built = new Safe(LiveEngines.Require("built"));
-        using var official = new Safe(LiveEngines.Require("official"));
-        var invocations = new[]
-        {
-            LlmFitCommands.System(), LlmFitCommands.HardwareList(), LlmFitCommands.HardwareShow("nvidia-rtx-4090"),
-            LlmFitCommands.HardwarePath(), LlmFitCommands.Fit(new FitOptions { Limit = 20 }),
-            LlmFitCommands.Fit(new FitOptions { Limit = 20, Codes = true }), LlmFitCommands.Info("Qwen/Qwen2.5-7B-Instruct"),
-            LlmFitCommands.Recommend(new RecommendOptions { Limit = 10 }), LlmFitCommands.Search("Qwen2.5-7B"),
-            LlmFitCommands.Diff(new DiffOptions { Limit = 3 }),
-            LlmFitCommands.Plan(new PlanOptions { Model = "Qwen/Qwen2.5-7B-Instruct", Context = 4096 }),
-            LlmFitCommands.Concurrency(new ConcurrencyOptions { Model = "Qwen/Qwen2.5-7B-Instruct" }),
-            LlmFitCommands.Storage(new StorageOptions { Keep = 5 }),
-        };
-        foreach (var inv in invocations)
-        {
-            var a = await built.RunAsync(inv, Bytes);
-            var b = await official.RunAsync(inv, Bytes);
-            Assert.Equal(a.Status, b.Status);
-            Assert.Equal(a.ExitCode, b.ExitCode);
-            using var da = JsonDocument.Parse(a.Value!);
-            using var db = JsonDocument.Parse(b.Value!);
-            var diff = JsonShape.Differences(da.RootElement, db.RootElement);
-            Assert.True(diff.Count == 0, $"{inv}: " + string.Join("; ", diff));
-        }
     }
 }

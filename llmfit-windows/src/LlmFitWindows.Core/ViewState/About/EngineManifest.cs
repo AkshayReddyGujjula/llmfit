@@ -3,24 +3,27 @@ using System.Text.Json;
 namespace LlmFitWindows.Core.ViewState.About;
 
 /// <summary>
-/// Metadata from <c>engine\engine.json</c> written by <c>tools\build-engine.ps1</c>.
+/// Metadata from <c>engine\engine.json</c> written by <c>tools\fetch-official-engine.ps1</c>.
 /// Unknown fields are ignored; missing fields stay null.
 /// </summary>
 public sealed record EngineManifest
 {
     public string? Version { get; init; }
+    /// <summary>The release tag, for example "v1.1.24".</summary>
+    public string? Tag { get; init; }
+    /// <summary>The full commit the release tag points at.</summary>
     public string? Commit { get; init; }
-    public string? BaseTag { get; init; }
-    public string? BaseCommit { get; init; }
-    public IReadOnlyList<string> FixCommits { get; init; } = [];
+    /// <summary>Where the engine comes from: <see cref="OfficialRelease"/> for llmfit's own release.</summary>
+    public string? Source { get; init; }
+    public string? AssetUrl { get; init; }
+    public string? ArchiveSha256 { get; init; }
+    /// <summary>SHA-256 of llmfit.exe.</summary>
     public string? Sha256 { get; init; }
-    public string? Cargo { get; init; }
-    public string? Rustc { get; init; }
+    /// <summary>Who signed llmfit.exe, checked when the engine was fetched.</summary>
+    public string? Signer { get; init; }
 
-    /// <summary>Short 8-character form of <see cref="Commit"/>, or null when unset.</summary>
-    public string? ShortCommit => string.IsNullOrWhiteSpace(Commit)
-        ? null
-        : Commit.Trim().Length <= 8 ? Commit.Trim() : Commit.Trim()[..8];
+    public const string OfficialRelease = "official release";
+    public bool IsOfficialRelease => string.Equals(Source, OfficialRelease, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Reads <c>engine\engine.json</c> without throwing on missing or broken files.</summary>
@@ -85,28 +88,16 @@ public static class EngineManifestReader
                 ? NullIfBlank(el.GetString())
                 : null;
 
-        var fixes = new List<string>();
-        if (root.TryGetProperty("fixCommits", out var fc) && fc.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in fc.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && NullIfBlank(item.GetString()) is { } s)
-                {
-                    fixes.Add(s);
-                }
-            }
-        }
-
         return new EngineManifest
         {
             Version = Str("version"),
             Commit = Str("commit"),
-            BaseTag = Str("baseTag"),
-            BaseCommit = Str("baseCommit"),
-            FixCommits = fixes,
+            Tag = Str("tag"),
+            Source = Str("source"),
+            AssetUrl = Str("assetUrl"),
+            ArchiveSha256 = Str("archiveSha256"),
             Sha256 = Str("sha256"),
-            Cargo = Str("cargo"),
-            Rustc = Str("rustc"),
+            Signer = Str("signer"),
         };
     }
 

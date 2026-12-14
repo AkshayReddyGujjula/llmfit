@@ -75,16 +75,16 @@ public sealed class LongTaskSlotTests
     [Fact]
     public async Task TryStartAsync_RefusesATooOldEngine_AndStopsWaitingOnCancel()
     {
-        using var fake = new FakeEngine().Version("llmfit 1.1.21");
+        using var fake = new FakeEngine().Version("llmfit 1.1.22");
         fake.Scenario(new { steps = new object[] { new { hang = true } } });
         using (var host = fake.Host())
         {
             var old = await host.Long.TryStartAsync(LlmFitCommands.Update());
             Assert.False(old.Started);
-            Assert.Contains("1.1.21", old.Reason);
+            Assert.Contains("1.1.22", old.Reason);
         }
 
-        fake.Version("llmfit 1.1.22").VersionDelay(5000);
+        fake.Version("llmfit 1.1.24").VersionDelay(5000);
         using var slow = fake.Host();
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.Long.TryStartAsync(LlmFitCommands.Update(), ct: cts.Token));

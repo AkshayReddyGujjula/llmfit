@@ -30,7 +30,7 @@ using System.Text.Json;
 //    or FAKE_LLMFIT_LINE_DELAY_MS), then stderr, then the exit code. A case that ends "cancelled", or any case with
 //    FAKE_LLMFIT_HANG=1, then waits to be killed. FAKE_LLMFIT_LOG logs arguments and PIDs; FAKE_LLMFIT_SPAWN_CHILD=1
 //    starts a sleeping child first (to test that Stop kills the tree).
-//    "--version" prints FAKE_LLMFIT_VERSION, default "llmfit 1.1.22", in both modes; a scenario with
+//    "--version" prints FAKE_LLMFIT_VERSION, default "llmfit 1.1.24", in both modes; a scenario with
 //    "answers_version": true plays its steps for "--version" instead (to test a broken version answer).
 //    FAKE_LLMFIT_VERSION_DELAY_MS delays the "--version" answer (a slow first version check).
 
@@ -59,7 +59,7 @@ if (args.Contains("--version") && !answersVersion)
 {
     if (int.TryParse(Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION_DELAY_MS"), out var versionDelay) && versionDelay > 0)
         Thread.Sleep(versionDelay);
-    Out(stdout, Encoding.UTF8.GetBytes((Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION") ?? "llmfit 1.1.22") + "\n"));
+    Out(stdout, Encoding.UTF8.GetBytes((Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION") ?? "llmfit 1.1.24") + "\n"));
     return 0;
 }
 

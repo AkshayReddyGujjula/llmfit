@@ -19,7 +19,7 @@ public sealed record AboutEngineInfo
 {
     public required EngineState ProbeState { get; init; }
 
-    /// <summary>Version reported by <c>llmfit --version</c> (for example "1.1.22"), or null if unavailable.</summary>
+    /// <summary>Version reported by <c>llmfit --version</c> (for example "1.1.24"), or null if unavailable.</summary>
     public string? ProbedVersion { get; init; }
 
     /// <summary>Raw stdout line from <c>llmfit --version</c>, if any.</summary>
@@ -31,15 +31,6 @@ public sealed record AboutEngineInfo
     /// <summary>Version recorded in <c>engine\engine.json</c>, or null if missing.</summary>
     public string? ManifestVersion { get; init; }
 
-    /// <summary>Full commit SHA from <c>engine\engine.json</c>, or null if missing.</summary>
-    public string? Commit { get; init; }
-
-    /// <summary>Short commit SHA (first 8 characters), or null if missing.</summary>
-    public string? ShortCommit { get; init; }
-
-    /// <summary>Base release tag from <c>engine\engine.json</c>, or null if missing.</summary>
-    public string? BaseTag { get; init; }
-
     /// <summary>Why <c>engine\engine.json</c> could not be read, or null when loaded.</summary>
     public string? ManifestProblem { get; init; }
 
@@ -49,8 +40,9 @@ public sealed record AboutEngineInfo
     /// <summary>Headline summary of the engine version (shows both when they disagree).</summary>
     public required string VersionSummary { get; init; }
 
-    /// <summary>Formatted commit line, or "-" when unavailable.</summary>
-    public required string CommitSummary { get; init; }
+    /// <summary>Signer, release commit, SHA-256 and download address from <c>engine\engine.json</c>, one per line,
+    /// for the closed "Engine details" part. Null when there is nothing to show.</summary>
+    public string? Details { get; init; }
 }
 
 /// <summary>Immutable view state for the About page.</summary>
@@ -88,7 +80,6 @@ public static class AboutViewStateBuilder
         {
             ProbeState = EngineState.Missing,
             VersionSummary = "Checking engine version...",
-            CommitSummary = MissingValue,
         },
         License = new AboutDocumentInfo { Title = "llmfit licence (MIT)" },
         ThirdPartyNotices = new AboutDocumentInfo { Title = "Third-party notices" },
@@ -109,7 +100,6 @@ public static class AboutViewStateBuilder
                 ? "Could not load engine version and licence files."
                 : message.Trim(),
             VersionSummary = "Could not load version details",
-            CommitSummary = MissingValue,
         },
         License = new AboutDocumentInfo
         {
@@ -162,7 +152,9 @@ public static class AboutViewStateBuilder
         }
         else if (!string.IsNullOrWhiteSpace(probedVer))
         {
-            versionSummary = $"llmfit {probedVer}";
+            versionSummary = manifest is { IsOfficialRelease: true } && manifestVer is not null
+                ? $"Powered by llmfit {probedVer}, official release by Alex Jones (MIT)"
+                : $"Powered by llmfit {probedVer} by Alex Jones (MIT)";
         }
         else if (!string.IsNullOrWhiteSpace(manifestVer))
         {
@@ -181,18 +173,14 @@ public static class AboutViewStateBuilder
             };
         }
 
-        string commitSummary;
-        if (!string.IsNullOrWhiteSpace(manifest?.Commit))
-        {
-            var full = manifest.Commit.Trim();
-            var shortSha = manifest.ShortCommit!;
-            var basePart = !string.IsNullOrWhiteSpace(manifest.BaseTag) ? $" (base {manifest.BaseTag.Trim()})" : "";
-            commitSummary = full.Length > 8 ? $"{shortSha}{basePart}  [{full}]" : $"{shortSha}{basePart}";
-        }
-        else
-        {
-            commitSummary = MissingValue;
-        }
+        // engine.json describes another exe when the versions differ, so its signer and hashes are not shown then.
+        if (disagree) manifest = null;
+        var details = new List<string>();
+        void Detail(string label, string? value) { if (value is not null) details.Add($"{label}: {value}"); }
+        Detail("Signed by", manifest?.Signer);
+        Detail("Release commit", manifest?.Commit);
+        Detail("llmfit.exe SHA-256", manifest?.Sha256);
+        Detail("Downloaded from", manifest?.AssetUrl);
 
         return new AboutEngineInfo
         {
@@ -201,19 +189,16 @@ public static class AboutViewStateBuilder
             ProbedVersionRaw = probeStatus.VersionText,
             ProbeMessage = string.IsNullOrWhiteSpace(probeStatus.Message) ? null : probeStatus.Message,
             ManifestVersion = manifestVer,
-            Commit = manifest?.Commit,
-            ShortCommit = manifest?.ShortCommit,
-            BaseTag = manifest?.BaseTag,
             ManifestProblem = manifestResult.Problem,
             VersionsDisagree = disagree,
             VersionSummary = versionSummary,
-            CommitSummary = commitSummary,
+            Details = details.Count == 0 ? null : string.Join('\n', details),
         };
     }
 
     /// <summary>Builds a deterministic state for UI walk JSON files. Null data produces
     /// a valid filled fallback state so the page renders cleanly without running llmfit.</summary>
-    public static AboutViewState FromStateData(JsonElement? data, string defaultAppVersion = "0.1.0")
+    public static AboutViewState FromStateData(JsonElement? data, string defaultAppVersion = "1.0.0")
     {
         if (data is null || data.Value.ValueKind != JsonValueKind.Object)
         {
@@ -222,7 +207,37 @@ public static class AboutViewStateBuilder
 
         var root = data.Value;
         var appVersion = GetString(root, "appVersion") ?? defaultAppVersion;
+        var (probeStatus, manifestResult) = EngineFromStateData(root);
 
+        var licenseText = GetString(root, "licenseText");
+        var license = new AboutDocumentInfo
+        {
+            Title = "llmfit licence (MIT)",
+            Text = licenseText,
+            SourcePath = licenseText is not null ? "engine\\LICENSE" : null,
+            MissingMessage = licenseText is null
+                ? GetString(root, "licenseMissingMessage") ?? "The llmfit LICENSE file was not found beside the engine."
+                : null,
+        };
+
+        var noticesText = GetString(root, "noticesText");
+        var notices = new AboutDocumentInfo
+        {
+            Title = "Third-party notices",
+            Text = noticesText,
+            SourcePath = noticesText is not null ? "THIRD-PARTY-NOTICES.txt" : null,
+            MissingMessage = noticesText is null
+                ? GetString(root, "noticesMissingMessage") ?? "THIRD-PARTY-NOTICES.txt was not found in the application folder."
+                : null,
+        };
+
+        return Build(appVersion, probeStatus, manifestResult, license, notices);
+    }
+
+    /// <summary>The engine part of a UI walk state: probeState, probedVersion, probeMessage, manifest and
+    /// manifestProblem. The Updates page's states use the same names.</summary>
+    public static (EngineStatus Status, EngineManifestReader.ReadResult Manifest) EngineFromStateData(JsonElement root)
+    {
         var probeState = EngineState.Ready;
         if (GetString(root, "probeState") is { } ps && Enum.TryParse<EngineState>(ps, ignoreCase: true, out var parsedState))
         {
@@ -256,29 +271,7 @@ public static class AboutViewStateBuilder
                 GetString(root, "manifestProblem"));
         }
 
-        var licenseText = GetString(root, "licenseText");
-        var license = new AboutDocumentInfo
-        {
-            Title = "llmfit licence (MIT)",
-            Text = licenseText,
-            SourcePath = licenseText is not null ? "engine\\LICENSE" : null,
-            MissingMessage = licenseText is null
-                ? GetString(root, "licenseMissingMessage") ?? "The llmfit LICENSE file was not found beside the engine."
-                : null,
-        };
-
-        var noticesText = GetString(root, "noticesText");
-        var notices = new AboutDocumentInfo
-        {
-            Title = "Third-party notices",
-            Text = noticesText,
-            SourcePath = noticesText is not null ? "THIRD-PARTY-NOTICES.txt" : null,
-            MissingMessage = noticesText is null
-                ? GetString(root, "noticesMissingMessage") ?? "THIRD-PARTY-NOTICES.txt was not found in the application folder."
-                : null,
-        };
-
-        return Build(appVersion, probeStatus, manifestResult, license, notices);
+        return (probeStatus, manifestResult);
     }
 
     private static AboutViewState DefaultToolState(string appVersion)
@@ -287,16 +280,18 @@ public static class AboutViewStateBuilder
         {
             State = EngineState.Ready,
             ExePath = "engine\\llmfit.exe",
-            Version = EngineVersion.TryParse("1.1.22"),
-            VersionText = "llmfit 1.1.22",
+            Version = EngineVersion.TryParse("1.1.24"),
+            VersionText = "llmfit 1.1.24",
             Message = "",
         };
         var manifest = new EngineManifestReader.ReadResult(
             new EngineManifest
             {
-                Version = "1.1.22",
-                Commit = "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
-                BaseTag = "v1.1.22",
+                Version = "1.1.24",
+                Tag = "v1.1.24",
+                Commit = "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+                Source = EngineManifest.OfficialRelease,
+                Signer = "SignPath Foundation",
             },
             "engine\\engine.json",
             null);

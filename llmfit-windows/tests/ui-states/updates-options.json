@@ -5,9 +5,16 @@
   "description": "The model counts and masked token controls are expanded.",
   "data": {
     "state": "options",
-    "engineVersion": "llmfit 1.1.22",
-    "manifestVersion": "1.1.22",
-    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "probedVersion": "1.1.24",
+    "manifest": {
+      "version": "1.1.24",
+      "tag": "v1.1.24",
+      "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+      "source": "official release",
+      "assetUrl": "https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-pc-windows-msvc.zip",
+      "sha256": "789c546b52ebfe6c745a7727d029da8fb437f9e01f5b3faf0da47aef2220d41a",
+      "signer": "SignPath Foundation"
+    },
     "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago"
   }
 }

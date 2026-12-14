@@ -284,14 +284,14 @@ public sealed partial class ModelsReviewRegressionTests
 
     // ----- Gate 4: Catalogue order equals llmfit's own list table -----
 
-    [RealEngineTheory]
+    [LiveEngineTheory]
     [InlineData("date")]
     [InlineData("params")]
     [InlineData("ctx")]
     [InlineData("mem")]
     public async Task Catalogue_order_equals_llmfits_list_table(string sort)
     {
-        var exe = ModelsParityTests.FindRealEngine()!;
+        var exe = LiveEngines.Require();
         using var runner = new LlmFitRunner(exe, TimeSpan.FromMinutes(3));
         var q = ModelsQuery.Default with { Source = ModelsSource.Catalogue, Sort = sort };
         var load = await ModelsLoader.CatalogueAsync(new LlmFitClient(runner), q, GlobalOptions.None, default);
@@ -330,13 +330,4 @@ public sealed partial class ModelsReviewRegressionTests
 
     [GeneratedRegex("\u001b\\[[0-9;]*m")]
     private static partial Regex Ansi();
-}
-
-public sealed class RealEngineTheoryAttribute : TheoryAttribute
-{
-    public RealEngineTheoryAttribute()
-    {
-        if (ModelsParityTests.FindRealEngine() is null)
-            Skip = $"No real llmfit engine on this machine (set {EngineLocator.OverrideVariable}, or put llmfit.exe in engine\\ or build it), so gate 4 did not run.";
-    }
 }

@@ -204,7 +204,7 @@ def main():
     elif committed:
         manifest = {
             "engine": version,
-            "source": "Captured from the engine built on branch windows-gui (v1.1.22 plus the PR 1307 fix) on an Intel "
+            "source": f"Captured from {version} on an Intel "
                       "Core Ultra 7 258V laptop with Arc 140V integrated graphics. User name, home path and machine "
                       "name scrubbed; Vulkan device and driver UUIDs zeroed.",
             "fixtures": entries,

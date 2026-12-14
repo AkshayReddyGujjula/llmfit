@@ -1,14 +1,15 @@
 {
-    "version":  "1.1.22",
-    "commit":  "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
-    "baseTag":  "v1.1.22",
-    "baseCommit":  "7722b49fad6530540e19e5d4443048e8e42ddd4d",
-    "fixCommits":  [
-                       "0455a2e9bbfe639f9665b54c58583c78646bbee5",
-                       "6e750d2d8457deb96d191b2e2c16be497c1d5f4f",
-                       "fc8cea6fd1a440b6ac1228293bc3dfd50ef94492"
-                   ],
-    "sha256":  "139c142381f9ef4b4c51ff283a71db6cce16f1fc39d103ee8d7c2e813e7a2198",
-    "cargo":  "cargo 1.100.1 (3acc79c0c 2026-11-05)",
-    "rustc":  "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  "version": "1.1.24",
+  "tag": "v1.1.24",
+  "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+  "source": "official release",
+  "assetUrl": "https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-pc-windows-msvc.zip",
+  "archiveSha256": "24371a56c7359b1ef7fdb701468a73c6ad9815e21177448497039100ec4ed8d8",
+  "sha256": "789c546b52ebfe6c745a7727d029da8fb437f9e01f5b3faf0da47aef2220d41a",
+  "signer": "SignPath Foundation",
+  "runtime": {
+    "file": "vcruntime140.dll",
+    "version": "14.44.35211.0",
+    "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066"
+  }
 }

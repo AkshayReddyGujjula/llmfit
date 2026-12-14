@@ -5,9 +5,16 @@
   "description": "The model catalogue update completed and shows its summary.",
   "data": {
     "state": "done",
-    "engineVersion": "llmfit 1.1.22",
-    "manifestVersion": "1.1.22",
-    "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
+    "probedVersion": "1.1.24",
+    "manifest": {
+      "version": "1.1.24",
+      "tag": "v1.1.24",
+      "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+      "source": "official release",
+      "assetUrl": "https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-pc-windows-msvc.zip",
+      "sha256": "789c546b52ebfe6c745a7727d029da8fb437f9e01f5b3faf0da47aef2220d41a",
+      "signer": "SignPath Foundation"
+    },
     "cache": "Cache file : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nModels     : 118\nLast update: 2 days ago",
     "detail": "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n  Added 6 new model(s) to the cache.\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n  Total cached: 118\n  Cache file  : C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\nRun 'llmfit' or 'llmfit fit' to see results with the updated list.",
     "progress": "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n  llmfit \u2014 Model Database Update\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\nFetching 100 trending models from HuggingFace...\n  Received 100 trending text-generation models\n  Received 25 trending image-text-to-text models\n  Received 25 trending any-to-any models\n  Received 25 trending text-to-speech models\nFetching 50 top-downloaded models...\n  Received 50 download-ranked text-generation models\n  Received 12 download-ranked image-text-to-text models\n  Received 12 download-ranked any-to-any models\n  Received 12 download-ranked text-to-speech models\nProcessing 212 unique models (fetching config.json for KV cache metadata)...\nSaving 118 cached models (6 new)..."

@@ -29,40 +29,40 @@ public sealed class AboutViewStateTests : IDisposable
         Directory.CreateDirectory(engineDir);
         File.WriteAllText(Path.Combine(engineDir, "engine.json"), """
             {
-              "version": "1.1.22",
-              "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
-              "baseTag": "v1.1.22"
+              "version": "1.1.24",
+              "tag": "v1.1.24",
+              "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+              "source": "official release",
+              "signer": "SignPath Foundation"
             }
             """);
         File.WriteAllText(Path.Combine(engineDir, "LICENSE"), "MIT License\n\nCopyright (c) 2026 Alex Jones");
         File.WriteAllText(Path.Combine(_tempDir, "THIRD-PARTY-NOTICES.txt"), "THIRD-PARTY NOTICES\n\nllmfit by Alex Jones.");
 
         var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
+            appVersion: "1.0.0",
             appFolder: _tempDir,
             engineExePath: Path.Combine(engineDir, "llmfit.exe"),
             probe: (_, _) => Task.FromResult(new EngineStatus
             {
                 State = EngineState.Ready,
                 ExePath = Path.Combine(engineDir, "llmfit.exe"),
-                Version = EngineVersion.TryParse("1.1.22"),
-                VersionText = "llmfit 1.1.22",
+                Version = EngineVersion.TryParse("1.1.24"),
+                VersionText = "llmfit 1.1.24",
                 Message = "",
             }));
 
         Assert.False(state.IsLoading);
         Assert.Equal(ProductInfo.ProductName, state.ProductName);
-        Assert.Equal("0.1.0", state.AppVersion);
+        Assert.Equal("1.0.0", state.AppVersion);
         Assert.Equal("llmfit by Alex Jones", state.AuthorCredit);
         Assert.Equal(ProductInfo.LlmFitRepoUrl, state.RepoUrl);
         Assert.Contains("not an official llmfit project", state.UnofficialNotice, StringComparison.OrdinalIgnoreCase);
 
         Assert.Equal(EngineState.Ready, state.Engine.ProbeState);
         Assert.False(state.Engine.VersionsDisagree);
-        Assert.Equal("llmfit 1.1.22", state.Engine.VersionSummary);
-        Assert.Equal("a6eb435f", state.Engine.ShortCommit);
-        Assert.Contains("a6eb435f", state.Engine.CommitSummary);
-        Assert.Contains("v1.1.22", state.Engine.CommitSummary);
+        Assert.Equal("Powered by llmfit 1.1.24, official release by Alex Jones (MIT)", state.Engine.VersionSummary);
+        Assert.Equal("Signed by: SignPath Foundation\nRelease commit: bfb9fc49940a4a86ae4a548e89a707dfaf1514fd", state.Engine.Details);
 
         Assert.True(state.License.IsAvailable);
         Assert.Contains("Alex Jones", state.License.Text);
@@ -77,13 +77,16 @@ public sealed class AboutViewStateTests : IDisposable
         Directory.CreateDirectory(engineDir);
         File.WriteAllText(Path.Combine(engineDir, "engine.json"), """
             {
-              "version": "1.1.22",
-              "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa"
+              "version": "1.1.24",
+              "tag": "v1.1.24",
+              "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+              "source": "official release",
+              "signer": "SignPath Foundation"
             }
             """);
 
         var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
+            appVersion: "1.0.0",
             appFolder: _tempDir,
             engineExePath: Path.Combine(engineDir, "llmfit.exe"),
             probe: (_, _) => Task.FromResult(new EngineStatus
@@ -97,9 +100,11 @@ public sealed class AboutViewStateTests : IDisposable
 
         Assert.True(state.Engine.VersionsDisagree);
         Assert.Equal("1.1.25", state.Engine.ProbedVersion);
-        Assert.Equal("1.1.22", state.Engine.ManifestVersion);
+        Assert.Equal("1.1.24", state.Engine.ManifestVersion);
         Assert.Contains("1.1.25", state.Engine.VersionSummary);
-        Assert.Contains("1.1.22", state.Engine.VersionSummary);
+        Assert.Contains("1.1.24", state.Engine.VersionSummary);
+        Assert.DoesNotContain("official", state.Engine.VersionSummary);
+        Assert.Null(state.Engine.Details); // engine.json describes another exe, so its signer is not shown
     }
 
     [Fact]
@@ -112,12 +117,12 @@ public sealed class AboutViewStateTests : IDisposable
 
         var missingExe = Path.Combine(engineDir, "llmfit.exe");
         var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
+            appVersion: "1.0.0",
             appFolder: _tempDir,
             engineExePath: missingExe);
 
         Assert.Equal(EngineState.Missing, state.Engine.ProbeState);
-        Assert.Equal("0.1.0", state.AppVersion);
+        Assert.Equal("1.0.0", state.AppVersion);
         Assert.Equal(ProductInfo.ProductName, state.ProductName);
         Assert.NotNull(state.Engine.ProbeMessage);
         Assert.True(state.License.IsAvailable);
@@ -130,7 +135,7 @@ public sealed class AboutViewStateTests : IDisposable
     {
         var missingExe = Path.Combine(_tempDir, "engine", "llmfit.exe");
         var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
+            appVersion: "1.0.0",
             appFolder: _tempDir,
             engineExePath: missingExe);
 
@@ -139,7 +144,7 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.False(state.ThirdPartyNotices.IsAvailable);
         Assert.False(string.IsNullOrWhiteSpace(state.ThirdPartyNotices.MissingMessage));
         Assert.False(string.IsNullOrWhiteSpace(state.Engine.ManifestProblem));
-        Assert.Equal("-", state.Engine.CommitSummary);
+        Assert.Null(state.Engine.Details);
     }
 
     [Fact]
@@ -158,11 +163,11 @@ public sealed class AboutViewStateTests : IDisposable
     [Fact]
     public void LoadFailed_exits_loading_state_and_reports_error_message()
     {
-        var failed = AboutViewStateBuilder.LoadFailed("0.1.0", "Unexpected I/O error.");
+        var failed = AboutViewStateBuilder.LoadFailed("1.0.0", "Unexpected I/O error.");
 
         Assert.False(failed.IsLoading);
         Assert.Equal(ProductInfo.ProductName, failed.ProductName);
-        Assert.Equal("0.1.0", failed.AppVersion);
+        Assert.Equal("1.0.0", failed.AppVersion);
         Assert.Equal(EngineState.Broken, failed.Engine.ProbeState);
         Assert.Equal("Unexpected I/O error.", failed.Engine.ProbeMessage);
         Assert.Equal("llmfit by Alex Jones", failed.AuthorCredit);
@@ -180,12 +185,12 @@ public sealed class AboutViewStateTests : IDisposable
 
         using var doc = JsonDocument.Parse("""
             {
-              "appVersion": "0.1.0",
+              "appVersion": "1.0.0",
               "probeState": "Ready",
-              "probedVersion": "1.1.24",
+              "probedVersion": "1.1.25",
               "manifest": {
-                "version": "1.1.22",
-                "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa"
+                "version": "1.1.24",
+                "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd"
               },
               "licenseText": "MIT License",
               "noticesText": "THIRD-PARTY NOTICES"
@@ -193,8 +198,35 @@ public sealed class AboutViewStateTests : IDisposable
             """);
         var mismatch = AboutViewStateBuilder.FromStateData(doc.RootElement);
         Assert.True(mismatch.Engine.VersionsDisagree);
+        Assert.Contains("1.1.25", mismatch.Engine.VersionSummary);
         Assert.Contains("1.1.24", mismatch.Engine.VersionSummary);
-        Assert.Contains("1.1.22", mismatch.Engine.VersionSummary);
+    }
+
+    [Fact]
+    public void Official_release_is_only_said_when_engine_json_says_it()
+    {
+        var probe = new EngineStatus { State = EngineState.Ready, ExePath = "x", Version = EngineVersion.TryParse("1.1.24"), Message = "" };
+        var own = AboutViewStateBuilder.BuildEngineInfo(probe, new(new EngineManifest { Version = "1.1.24" }, "x", null));
+        var none = AboutViewStateBuilder.BuildEngineInfo(probe, new(null, "x", "missing"));
+        Assert.Equal("Powered by llmfit 1.1.24 by Alex Jones (MIT)", own.VersionSummary);
+        Assert.Equal(own.VersionSummary, none.VersionSummary);
+    }
+
+    /// <summary>The committed engine.json is the release tools\fetch-official-engine.ps1 pins, and the app accepts it.</summary>
+    [Fact]
+    public void Committed_engine_json_is_the_pinned_official_release()
+    {
+        var m = LiveEngines.Manifest;
+        var script = File.ReadAllText(Path.Combine(TestPaths.AppRoot, "tools", "fetch-official-engine.ps1"));
+        string Pinned(string name) => System.Text.RegularExpressions.Regex.Match(script, $"(?m)^\\${name} = \"([^\"]+)\"").Groups[1].Value;
+        Assert.True(m.IsOfficialRelease);
+        Assert.Equal(Pinned("Version"), m.Version);
+        Assert.Equal("v" + m.Version, m.Tag);
+        Assert.Equal(Pinned("TagCommit"), m.Commit);
+        Assert.Equal(Pinned("ZipSha256"), m.ArchiveSha256);
+        Assert.Equal(Pinned("ExeSha256"), m.Sha256);
+        Assert.Equal(Pinned("Signer"), m.Signer);
+        Assert.True(EngineVersion.TryParse(m.Version)! >= EngineVersion.TryParse(ProductInfo.MinimumEngineVersion)!);
     }
 
     [Fact]
@@ -225,14 +257,14 @@ public sealed class AboutViewStateTests : IDisposable
 [Collection(ProcessCollection.Name)]
 public sealed class AboutLiveEngineTests
 {
-    [LiveEngineFact("built")]
-    public async Task LoadAsync_against_built_engine_uses_EngineHost_and_reads_real_version_and_manifest()
+    [LiveEngineFact]
+    public async Task LoadAsync_against_the_shipped_engine_uses_EngineHost_and_reads_real_version_and_manifest()
     {
-        var builtExe = LiveEngines.Require("built");
-        using var host = new EngineHost(() => builtExe);
+        var exe = LiveEngines.Require();
+        using var host = new EngineHost(() => exe);
 
         var state = await AboutLoader.LoadAsync(
-            appVersion: "0.1.0",
+            appVersion: "1.0.0",
             host: host,
             appFolder: TestPaths.AppRoot);
 
@@ -240,6 +272,8 @@ public sealed class AboutLiveEngineTests
         Assert.False(string.IsNullOrWhiteSpace(state.Engine.ProbedVersion));
         Assert.False(string.IsNullOrWhiteSpace(state.Engine.ManifestVersion));
         Assert.False(state.Engine.VersionsDisagree);
+        Assert.Equal($"Powered by llmfit {LiveEngines.Manifest.Version}, official release by Alex Jones (MIT)", state.Engine.VersionSummary);
+        Assert.Contains("Signed by: SignPath Foundation", state.Engine.Details);
         Assert.True(state.License.IsAvailable);
     }
 }

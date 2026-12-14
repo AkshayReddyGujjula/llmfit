@@ -249,14 +249,14 @@ public sealed class CoreReviewTests
     [Fact]
     public async Task M3_ATooOldEngine_IsRefusedByEveryEntryPoint()
     {
-        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.21").Log();
+        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.22").Log();
         using var host = fake.Host();
         var fit = await host.Client.FitAsync(new FitOptions { Limit = 5 });
         Assert.Equal(LlmFitStatus.StartFailed, fit.Status);
         Assert.Equal("engine-too-old", fit.ErrorKind);
-        Assert.Contains("1.1.21", fit.Message);
+        Assert.Contains("1.1.22", fit.Message);
         Assert.False(host.Long.TryStart(LlmFitCommands.Update(), out _, out var why));
-        Assert.Contains("1.1.21", why);
+        Assert.Contains("1.1.22", why);
         Assert.Equal(EngineState.TooOld, (await host.CheckEngineAsync()).State);
         Assert.DoesNotContain(fake.LogLines(), l => l.StartsWith("ARGS ", StringComparison.Ordinal)); // only --version ran
     }
@@ -269,7 +269,7 @@ public sealed class CoreReviewTests
         var first = await host.Client.SystemAsync();
         Assert.Equal(LlmFitStatus.StartFailed, first.Status);
         Assert.Equal("engine-broken", first.ErrorKind);
-        fake.Version("llmfit 1.1.22");
+        fake.Version("llmfit 1.1.24");
         var second = await host.Client.SystemAsync();
         Assert.True(second.IsOk, second.Message);
     }

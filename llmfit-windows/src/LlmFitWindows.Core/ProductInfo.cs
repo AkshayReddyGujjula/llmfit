@@ -9,8 +9,9 @@ public static class ProductInfo
     /// <summary>The name shown in the window title, About, README and publish folder.</summary>
     public const string ProductName = "LLMFit for Windows";
 
-    /// <summary>The oldest llmfit engine version the app accepts.</summary>
-    public const string MinimumEngineVersion = "1.1.22";
+    /// <summary>The oldest llmfit engine version the app accepts: the first release that counts graphics memory
+    /// correctly on Intel laptops that share memory.</summary>
+    public const string MinimumEngineVersion = "1.1.23";
 
     /// <summary>llmfit's documentation, opened by the Help entry.</summary>
     public const string LlmFitDocsUrl = "https://github.com/AlexsJones/llmfit#readme";

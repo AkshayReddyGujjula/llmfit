@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using LlmFitWindows.Core;
+using LlmFitWindows.Tests.TestSupport;
 using Xunit.Abstractions;
 using static LlmFitWindows.Tests.Gates.NoOtherAppScanner;
 
@@ -150,6 +151,26 @@ public sealed class NoOtherAppScanTests(ITestOutputHelper output)
         Assert.True(hits.Count == 0, $"{hits.Count} published file(s) hold personal data:\n" + string.Join("\n", hits.Take(50)));
     }
 
+    /// <summary>The same checks on the engine folder the app ships from (llmfit.exe, the runtime dll, engine.json and
+    /// LICENSE), without waiting for a published app.</summary>
+    [LiveEngineFact]
+    public void Engine_folder_holds_no_personal_data_and_no_trace_of_the_other_app()
+    {
+        LiveEngines.Require();
+        var folder = Path.Combine(ProjectRoot(), "engine");
+        string[] shipped = ["llmfit.exe", "vcruntime140.dll", "engine.json", "LICENSE"];
+        var explicitPaths = BuilderAndCheckoutPaths(Directory.GetParent(ProjectRoot())?.FullName);
+        var hits = new List<string>();
+        foreach (var name in shipped)
+            Visit(new ScanItem("engine/" + name, "engine/" + name, File.ReadAllBytes(Path.Combine(folder, name))), i =>
+            {
+                hits.AddRange(OtherAppHits(i));
+                hits.AddRange(PersonalHits(i, ThisUserAndMachine(includeUser: false), ThisUserAndMachine(),
+                    IsEngine(i) ? HomePathRule.EngineData : HomePathRule.BuildPaths, [Environment.UserName.ToLowerInvariant()], explicitPaths));
+            }, hits.Add);
+        Assert.True(hits.Count == 0, $"{hits.Count} hit(s) in engine\\:\n" + string.Join("\n", hits.Take(30)));
+    }
+
     // ---- The checks find what they should ----
 
     [Fact]
@@ -261,6 +282,8 @@ public sealed class NoOtherAppScanTests(ITestOutputHelper output)
         Assert.True(Engine(@"C:\U\otheruser\.cargo\registry\src\x.rs"), "a Windows build path in the engine");
         Assert.True(Engine(@"C:\U\otherbuilder\src\llmfit\src\main.rs"), "another build account's Windows source path in the engine");
         Assert.True(Engine(@"C:\U\zedname\Documents\x"), "the login in the engine");
+        Assert.False(Engine(@"C:\U\runneradmin\.cargo\registry\src\x.rs"), "GitHub's build account");
+        Assert.True(Engine(@"C:\U\runneradmin2\.cargo\registry\src\x.rs"), "a person whose name starts like GitHub's build account");
 
         // Explicit resolved builder profile and checkout paths outside the default profile root are caught in all slash spellings.
         string[] explicitPaths = [@"D:\Profiles\demo-owner", @"E:\work\llmfit-upstream"];

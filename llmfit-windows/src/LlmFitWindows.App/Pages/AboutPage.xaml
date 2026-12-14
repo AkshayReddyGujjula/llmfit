@@ -107,7 +107,7 @@
             <!-- Engine, author credit, MIT licence and third-party notices -->
             <Border x:Name="DetailsCard" Style="{StaticResource CardBorderStyle}" Padding="0">
                 <StackPanel>
-                    <!-- Engine version and commit -->
+                    <!-- Engine version and release details -->
                     <Grid Style="{StaticResource AboutRowGridStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -121,9 +121,12 @@
                             <TextBlock x:Name="EngineVersionText" Style="{StaticResource AppBodySmallTextStyle}"
                                        IsTextSelectionEnabled="True"
                                        AutomationProperties.AutomationId="About_EngineVersion" />
-                            <TextBlock x:Name="EngineCommitText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
-                                       IsTextSelectionEnabled="True"
-                                       AutomationProperties.AutomationId="About_EngineCommit" />
+                            <Expander x:Name="EngineDetailsPanel" Header="Engine details" HorizontalAlignment="Stretch"
+                                      HorizontalContentAlignment="Stretch" Visibility="Collapsed"
+                                      AutomationProperties.AutomationId="About_EngineDetails">
+                                <TextBlock x:Name="EngineDetailsText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
+                                           TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                            </Expander>
                             <Border x:Name="EngineStatusBanner" Style="{StaticResource AboutWarnBannerStyle}"
                                     Visibility="Collapsed"
                                     AutomationProperties.AutomationId="About_EngineStatus">

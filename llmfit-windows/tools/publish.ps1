@@ -5,12 +5,12 @@
 .DESCRIPTION
   The folder runs with no install from any short folder path, including a USB stick (keep the folder path short;
   Windows cannot load the app's runtime from a very long path near 240 characters). It holds the app (self-contained, so no
-  .NET or Windows App SDK install is needed), engine\llmfit.exe, engine\engine.json, llmfit's LICENSE and
-  THIRD-PARTY-NOTICES.txt. The working published folder and zip are replaced only after the staging pair has been
+  .NET or Windows App SDK install is needed), engine\llmfit.exe with the vcruntime140.dll it loads,
+  engine\engine.json, llmfit's LICENSE and THIRD-PARTY-NOTICES.txt. The working published folder and zip are replaced only after the staging pair has been
   checked, zipped and passed gate 7:
   1. dotnet publish (Release, win-x64, self-contained, unpackaged, not trimmed) into a staging folder.
-  2. Adds the engine: engine\llmfit.exe, engine\engine.json and engine\LICENSE from llmfit-windows\engine\ (made by
-     tools\build-engine.ps1). Both files are required and the exe's sha256 must match engine.json.
+  2. Adds the engine: llmfit.exe, vcruntime140.dll, engine.json and LICENSE from llmfit-windows\engine\ (put there by
+     tools\fetch-official-engine.ps1). The sha256 of the exe and of the dll must match engine.json.
   3. Adds LICENSE (llmfit's, from the repo root), THIRD-PARTY-NOTICES.txt and licenses\ (the Windows App SDK and
      WebView2 licence and notice files, from the NuGet cache). No pdb files and no debug paths are published.
   4. Checks the staging folder: key runtime files, engine + matching engine.json, licences; no ui-states\,
@@ -70,6 +70,12 @@ function Verify-EngineManifest([string]$exePath, [string]$jsonPath) {
     if ($want -ne $have) {
         return "engine\llmfit.exe (sha256 $have) does not match engine\engine.json ($want)"
     }
+    # The Visual C++ runtime file llmfit.exe loads; a PC without it could not start the engine.
+    $dll = Join-Path (Split-Path $exePath -Parent) 'vcruntime140.dll'
+    if (-not (Test-Path -LiteralPath $dll)) { return "missing $dll" }
+    if (-not $manifest.runtime -or (Get-Sha256 $dll) -ne $manifest.runtime.sha256) {
+        return 'engine\vcruntime140.dll does not match engine\engine.json'
+    }
     return $null
 }
 
@@ -84,16 +90,17 @@ $sw = [Diagnostics.Stopwatch]::StartNew()
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed. The published app was not changed.' }
 Write-Host ("publish: dotnet publish took {0:N1} s" -f $sw.Elapsed.TotalSeconds)
 
-# 2. The engine (provenance manifest required; never fall back to an unchecked target\release binary)
+# 2. The engine (checked against engine.json; never an unchecked binary)
 $engineDir = Join-Path $staging 'engine'
 New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
 $engineExe = Join-Path $root 'engine\llmfit.exe'
 $engineJson = Join-Path $root 'engine\engine.json'
 $engineProblem = Verify-EngineManifest $engineExe $engineJson
 if ($engineProblem) {
-    Fail "engine check failed: $engineProblem. Run tools\build-engine.ps1 first. The published app was not changed."
+    Fail "engine check failed: $engineProblem. Run tools\fetch-official-engine.ps1 first. The published app was not changed."
 }
 Copy-Item -LiteralPath $engineExe -Destination $engineDir
+Copy-Item -LiteralPath (Join-Path $root 'engine\vcruntime140.dll') -Destination $engineDir
 Copy-Item -LiteralPath $engineJson -Destination $engineDir
 $engineHash = Get-Sha256 (Join-Path $engineDir 'llmfit.exe')
 Write-Host "publish: engine from llmfit-windows\engine (sha256 $engineHash)."
@@ -102,7 +109,7 @@ Write-Host "publish: engine from llmfit-windows\engine (sha256 $engineHash)."
 $license = Join-Path $repo 'LICENSE'
 if (-not (Test-Path -LiteralPath $license)) { Fail 'the llmfit LICENSE file is missing at the repo root.' }
 Copy-Item -LiteralPath $license -Destination (Join-Path $staging 'LICENSE')
-# engine\LICENSE is the one build-engine.ps1 copied beside the engine, else the same repo root file.
+# engine\LICENSE is the one from the llmfit release, else the same repo root file.
 $engineLicense = Join-Path $root 'engine\LICENSE'
 if (-not (Test-Path -LiteralPath $engineLicense)) { $engineLicense = $license }
 Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $engineDir 'LICENSE')
@@ -128,7 +135,7 @@ $problems = New-Object System.Collections.Generic.List[string]
 $mustHave = @($exeName, 'LlmFitWindows.dll', 'LlmFitWindows.Core.dll', 'LlmFitWindows.pri', 'Assets\AppIcon.ico', 'Assets\logo-light.png', 'Assets\logo-dark.png',
     'Microsoft.ui.xaml.dll', 'Microsoft.WindowsAppRuntime.dll', 'Microsoft.WindowsAppRuntime.Bootstrap.dll',
     'Microsoft.UI.Xaml.Controls.pri', 'coreclr.dll', 'hostfxr.dll',
-    'engine\llmfit.exe', 'engine\engine.json', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
+    'engine\llmfit.exe', 'engine\vcruntime140.dll', 'engine\engine.json', 'engine\LICENSE', 'LICENSE', 'THIRD-PARTY-NOTICES.txt',
     'licenses\WindowsAppSDK-license.txt', 'licenses\WindowsAppSDK-NOTICE.txt', 'licenses\WebView2-LICENSE.txt', 'licenses\WebView2-NOTICE.txt')
 foreach ($m in $mustHave) { if (-not (Test-Path -LiteralPath (Join-Path $staging $m))) { $problems.Add("$m (missing)") } }
 $stagedEngineProblem = Verify-EngineManifest (Join-Path $staging 'engine\llmfit.exe') (Join-Path $staging 'engine\engine.json')

@@ -177,10 +177,10 @@ public static class EngineOptionMetadata
         "Docker Model Runner URL for installed model detection. Expected host:port or http(s)://host:port. Default: http://localhost:12434.";
 
     public const string VllmHostHelp =
-        "vLLM base URL override for installed model detection. Expected host:port or http(s)://host:port. Default: http://localhost:8000.";
+        "Address of the vLLM server, used to find installed models and for benchmarks. Expected host:port or http(s)://host:port. Default: http://localhost with the vLLM port below.";
 
     public const string VllmPortHelp =
-        "Local vLLM port used for benchmarking (http://localhost:<port>). Default: 8000.";
+        "Port of a vLLM server on this PC (http://localhost:<port>). Used only when the vLLM host above is empty. Default: 8000.";
 
     public const string MlxLmHostHelp =
         "MLX server URL for benchmarking and detection. Must start with http:// or https://. Default: http://localhost:8080.";

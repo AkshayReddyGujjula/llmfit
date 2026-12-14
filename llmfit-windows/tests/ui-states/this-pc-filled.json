@@ -104,6 +104,6 @@
         "schema_version": 1
       }
     },
-    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.22\n- OS: windows (x86_64)\n\n## Detected by llmfit\nCPU: Intel(R) Core(TM) Ultra 7 258V (8 cores)\nTotal RAM: 31.55 GB\nAvailable RAM: 13.39 GB\nBackend: SYCL\nGPU: Intel(R) Arc(TM) 140V GPU (16GB) (unified memory, 17.98 GB shared)\n\n## Provider app installs\nLM Studio installed: false\nDocker Desktop installed: false\nollama on PATH: false"
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n\n## Detected by llmfit\nCPU: Intel(R) Core(TM) Ultra 7 258V (8 cores)\nTotal RAM: 31.55 GB\nAvailable RAM: 13.39 GB\nBackend: SYCL\nGPU: Intel(R) Arc(TM) 140V GPU (16GB) (unified memory, 17.98 GB shared)\n\n## Provider app installs\nLM Studio installed: false\nDocker Desktop installed: false\nollama on PATH: false"
   }
 }

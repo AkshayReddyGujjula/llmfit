@@ -2,16 +2,20 @@
   "name": "about-filled",
   "page": "About",
   "parameter": null,
-  "description": "About page filled with app version, matching engine version and commit, full MIT licence and third-party notices.",
+  "description": "About page filled with app version, matching engine version, full MIT licence and third-party notices.",
   "data": {
-    "appVersion": "0.1.0",
+    "appVersion": "1.0.0",
     "probeState": "Ready",
-    "probedVersion": "1.1.22",
-    "probedVersionRaw": "llmfit 1.1.22",
+    "probedVersion": "1.1.24",
+    "probedVersionRaw": "llmfit 1.1.24",
     "manifest": {
-      "version": "1.1.22",
-      "commit": "a6eb435fc3b62efbb46acb8d2c6021d43b4923fa",
-      "baseTag": "v1.1.22"
+      "version": "1.1.24",
+      "tag": "v1.1.24",
+      "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+      "source": "official release",
+      "assetUrl": "https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-pc-windows-msvc.zip",
+      "sha256": "789c546b52ebfe6c745a7727d029da8fb437f9e01f5b3faf0da47aef2220d41a",
+      "signer": "SignPath Foundation"
     },
     "licenseText": "MIT License\n\nCopyright (c) 2026 Alex Jones\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
     "noticesText": "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. It bundles the llmfit program and the libraries listed below.\nThis is not an official llmfit project.\n\nllmfit by Alex Jones. https://github.com/AlexsJones/llmfit (MIT License)\n.NET runtime (Microsoft, MIT License)\nWindows App SDK 2.7.0 (Microsoft Software License Terms)\nMicrosoft Edge WebView2 SDK (BSD-style licence)\nCommunityToolkit.Mvvm (MIT License)"

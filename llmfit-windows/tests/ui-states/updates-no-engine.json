@@ -5,6 +5,7 @@
   "description": "The engine is missing and cannot access the cache.",
   "data": {
     "state": "no-engine",
+    "probeState": "Missing",
     "engineError": "llmfit.exe was not found in the engine folder."
   }
 }

@@ -139,6 +139,6 @@
         "efficiency": 0.62
       }
     },
-    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.22\n- OS: windows (x86_64)\n"
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n"
   }
 }

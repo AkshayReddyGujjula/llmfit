@@ -15,10 +15,10 @@ public sealed class ModelDetailParityTests
     private const string TestModel = "Qwen/Qwen2.5-7B-Instruct";
     private const string MoeModel = "cloudyu/Mixtral_7Bx4_MOE_DPO";
 
-    [AppEngineFact]
+    [LiveEngineFact]
     public async Task Real_engine_info_matches_every_value_the_page_shows()
     {
-        var exe = AppEngine.Require();
+        var exe = LiveEngines.Require();
 
         // 1. llmfit info --json: the raw tokens.
         var rawJson = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", TestModel, "--json"]);
@@ -94,10 +94,10 @@ public sealed class ModelDetailParityTests
         Assert.Equal(RawString(rawModel, "ollama_name") ?? "-", m.OllamaName);
     }
 
-    [AppEngineFact]
+    [LiveEngineFact]
     public async Task Real_engine_moe_block_is_shown_verbatim_and_the_json_rows_are_labelled_by_their_own_fields()
     {
-        var exe = AppEngine.Require();
+        var exe = LiveEngines.Require();
 
         var rawJson = await RunRawAsync(exe, ["--no-dashboard", .. PinnedArgs, "info", MoeModel, "--json"]);
         using var rawDoc = JsonDocument.Parse(rawJson);

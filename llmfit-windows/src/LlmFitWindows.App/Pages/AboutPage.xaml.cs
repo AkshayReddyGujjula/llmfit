@@ -12,7 +12,7 @@ using Windows.System;
 namespace LlmFitWindows.App.Pages;
 
 /// <summary>
-/// About page: app version, engine version and commit (from <c>engine\engine.json</c> and <c>llmfit --version</c>),
+/// About page: app version, engine version and release details (from <c>engine\engine.json</c> and <c>llmfit --version</c>),
 /// llmfit's MIT licence, author credit with repository link, third-party notices and the unofficial-project notice.
 /// </summary>
 public sealed partial class AboutPage : AppPageBase
@@ -137,9 +137,10 @@ public sealed partial class AboutPage : AppPageBase
         LoadingView.Visibility = Visibility.Collapsed;
         DetailsCard.Visibility = Visibility.Visible;
 
-        // Engine version & commit
+        // Engine version, and the release details behind a closed panel
         EngineVersionText.Text = state.Engine.VersionSummary;
-        EngineCommitText.Text = $"Commit: {state.Engine.CommitSummary}";
+        EngineDetailsText.Text = state.Engine.Details ?? "";
+        EngineDetailsPanel.Visibility = state.Engine.Details is null ? Visibility.Collapsed : Visibility.Visible;
 
         if (state.Engine.VersionsDisagree)
         {
@@ -246,6 +247,6 @@ public sealed partial class AboutPage : AppPageBase
             var plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "0.1.0";
+        return asm.GetName().Version?.ToString(3) ?? "1.0.0";
     }
 }

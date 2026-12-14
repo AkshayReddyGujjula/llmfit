@@ -243,8 +243,8 @@ internal static class NoOtherAppScanner
     }
 
     /// <summary>Build accounts that name no person: Microsoft builds its Windows App SDK binaries in containers under
-    /// this account.</summary>
-    private static readonly string[] KnownBuildAccounts = ["containeradministrator"];
+    /// the first, and GitHub's build machines, which build the llmfit releases, use the second.</summary>
+    private static readonly string[] KnownBuildAccounts = ["containeradministrator", "runneradmin"];
 
     private static readonly string[] BuildFolders = [".cargo", ".rustup", ".nuget"];
 

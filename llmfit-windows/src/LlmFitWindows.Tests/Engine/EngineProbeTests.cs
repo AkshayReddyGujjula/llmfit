@@ -10,11 +10,11 @@ public sealed class EngineProbeTests
     [Fact]
     public async Task Ready_WhenVersionIsTheMinimum()
     {
-        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.22");
+        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.23");
         var s = await EngineProbe.CheckAsync(FakeEngine.Exe);
         Assert.Equal(EngineState.Ready, s.State);
-        Assert.Equal("1.1.22", s.Version!.ToString());
-        Assert.Equal("llmfit 1.1.22", s.VersionText);
+        Assert.Equal("1.1.23", s.Version!.ToString());
+        Assert.Equal("llmfit 1.1.23", s.VersionText);
         Assert.Equal("", s.Message);
         Assert.True(s.IsReady);
     }
@@ -30,10 +30,10 @@ public sealed class EngineProbeTests
     [Fact]
     public async Task TooOld_WhenOlder()
     {
-        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.21");
+        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.22");
         var s = await EngineProbe.CheckAsync(FakeEngine.Exe);
         Assert.Equal(EngineState.TooOld, s.State);
-        Assert.Contains("1.1.21", s.Message);
+        Assert.Contains("1.1.22", s.Message);
         Assert.Contains(ProductInfo.MinimumEngineVersion, s.Message);
     }
 

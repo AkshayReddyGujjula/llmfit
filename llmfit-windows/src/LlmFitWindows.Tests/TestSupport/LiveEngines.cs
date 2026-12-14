@@ -1,64 +1,62 @@
 using System.Security.Cryptography;
+using LlmFitWindows.Core.ViewState.About;
 
 namespace LlmFitWindows.Tests.TestSupport;
 
 /// <summary>
-/// The real engines the live tests use, and how a missing one is reported. In a normal run a missing engine (or the
-/// scratch capture) makes its tests show as skipped, with the reason and the path. In a release run
-/// (<see cref="ReleaseVariable"/>=1) nothing is skipped: the tests run and fail when an engine is missing, and the
-/// official engine must be exactly the published v1.1.22 Windows binary (<see cref="OfficialSha256"/>).
+/// The real engine the live and parity tests use: the exe the app ships, <c>engine\llmfit.exe</c>, and no other (no
+/// environment variable and no other build can take its place). Its SHA-256 must be the one in <c>engine.json</c>. In a
+/// normal run a missing engine makes its tests show as skipped, with the reason and the path. In a release run
+/// (<see cref="ReleaseVariable"/>=1) nothing is skipped: the tests run and fail when the engine is missing.
 /// </summary>
 public static class LiveEngines
 {
     public const string ReleaseVariable = "LLMFIT_WINDOWS_RELEASE";
 
-    /// <summary>SHA-256 of llmfit.exe in the official llmfit-v1.1.22-x86_64-pc-windows-msvc.zip release.</summary>
-    public const string OfficialSha256 = "B9B25857B9B95772640605C878AC32F5356B0A1F1827DF0A9A840ABA8388F60A";
-
     public static bool IsRelease =>
         Environment.GetEnvironmentVariable(ReleaseVariable) is { } v && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
-    public static string PathFor(string engine) => engine switch
-    {
-        "built" => TestPaths.BuiltEngine,
-        "official" => TestPaths.OfficialEngine,
-        _ => throw new ArgumentOutOfRangeException(nameof(engine), engine, "built or official"),
-    };
+    /// <summary>Why the live tests are skipped, or null when they run.</summary>
+    public static string? SkipReason() => IsRelease || File.Exists(TestPaths.ShippedEngine)
+        ? null
+        : $"Skipped: the llmfit engine is not at {TestPaths.ShippedEngine}. Run tools\\fetch-official-engine.ps1. "
+          + $"A release run ({ReleaseVariable}=1) fails instead.";
 
-    /// <summary>Why tests needing <paramref name="engines"/> are skipped, or null when they run.</summary>
-    public static string? SkipReason(params string[] engines)
+    /// <summary>The engine's path, failing the test when it is missing or is not the exe engine.json describes.</summary>
+    public static string Require()
     {
-        if (IsRelease) return null;
-        var missing = engines.Where(e => !File.Exists(PathFor(e))).ToList();
-        return missing.Count == 0
-            ? null
-            : "Skipped: " + string.Join("; ", missing.Select(e => $"the {e} llmfit engine is not at {PathFor(e)}"))
-              + $". A release run ({ReleaseVariable}=1) fails instead.";
+        Assert.True(File.Exists(TestPaths.ShippedEngine), $"The llmfit engine is not at {TestPaths.ShippedEngine}. Run tools\\fetch-official-engine.ps1.");
+        Assert.True(Hash.Value == Manifest.Sha256, $"{TestPaths.ShippedEngine} (SHA-256 {Hash.Value}) is not the exe in engine.json ({Manifest.Sha256}).");
+        return TestPaths.ShippedEngine;
     }
 
-    /// <summary>The engine's path, failing the test when it is missing, and, for the official engine, when it is not
-    /// the published v1.1.22 binary.</summary>
-    public static string Require(string engine)
+    /// <summary>The committed engine.json.</summary>
+    public static EngineManifest Manifest
     {
-        var path = PathFor(engine);
-        Assert.True(File.Exists(path), $"The {engine} llmfit engine is not at {path}.");
-        if (engine == "official")
+        get
         {
-            using var fs = File.OpenRead(path);
-            var hash = Convert.ToHexString(SHA256.HashData(fs));
-            Assert.True(hash == OfficialSha256, $"{path} is not the official llmfit v1.1.22 binary (SHA-256 {hash}).");
+            var read = EngineManifestReader.ReadFile(Path.Combine(TestPaths.AppRoot, "engine", "engine.json"));
+            return read.Manifest ?? throw new InvalidOperationException(read.Problem);
         }
-        return path;
     }
+
+    private static readonly Lazy<string> Hash = new(() =>
+    {
+        using var fs = File.OpenRead(TestPaths.ShippedEngine);
+        return Convert.ToHexStringLower(SHA256.HashData(fs));
+    });
 }
 
-/// <summary>A fact that needs real engines: skipped with the reason when one is missing (see <see cref="LiveEngines"/>).</summary>
+/// <summary>A fact that needs the real engine: skipped with the reason when it is missing (see <see cref="LiveEngines"/>).</summary>
 public sealed class LiveEngineFactAttribute : FactAttribute
 {
-    public LiveEngineFactAttribute(params string[] engines)
-    {
-        if (LiveEngines.SkipReason(engines) is { } why) Skip = why;
-    }
+    public LiveEngineFactAttribute() => Skip = LiveEngines.SkipReason();
+}
+
+/// <summary>The same as <see cref="LiveEngineFactAttribute"/>, for a theory.</summary>
+public sealed class LiveEngineTheoryAttribute : TheoryAttribute
+{
+    public LiveEngineTheoryAttribute() => Skip = LiveEngines.SkipReason();
 }
 
 /// <summary>A fact that needs a file kept only on the capture machine: skipped with the reason when it is missing,

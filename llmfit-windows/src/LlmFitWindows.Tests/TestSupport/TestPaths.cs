@@ -22,12 +22,8 @@ public static class TestPaths
     /// <summary>llmfit-windows\.</summary>
     public static string AppRoot { get; } = Path.Combine(RepoRoot, "llmfit-windows");
 
-    /// <summary>The engine built from this branch.</summary>
-    public static string BuiltEngine { get; } = Path.Combine(RepoRoot, "target", "release", "llmfit.exe");
-
-    /// <summary>The official v1.1.22 Windows binary, used for the compatibility gate.</summary>
-    public static string OfficialEngine { get; } = Path.Combine(Path.GetTempPath(), "llmfit-windows-run", "official-v1.1.22",
-        "extracted", "llmfit-v1.1.22-x86_64-pc-windows-msvc", "llmfit.exe");
+    /// <summary>The engine the app ships, put there by tools\fetch-official-engine.ps1.</summary>
+    public static string ShippedEngine { get; } = Path.Combine(AppRoot, "engine", "llmfit.exe");
 
     /// <summary>Scratch for this test run.</summary>
     public static string Scratch { get; } = CreateScratch();

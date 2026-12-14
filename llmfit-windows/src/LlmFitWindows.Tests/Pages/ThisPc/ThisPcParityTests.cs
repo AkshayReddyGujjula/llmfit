@@ -13,10 +13,10 @@ namespace LlmFitWindows.Tests.Pages.ThisPc;
 [Collection(ProcessCollection.Name)]
 public sealed class ThisPcParityTests
 {
-    [AppEngineFact]
+    [LiveEngineFact]
     public async Task Real_engine_system_hardware_profiles_and_doctor_match_every_shown_value()
     {
-        var exe = AppEngine.Require();
+        var exe = LiveEngines.Require();
         using var runner = new LlmFitRunner(exe);
         var client = new LlmFitClient(runner);
 

@@ -11,21 +11,12 @@ namespace LlmFitWindows.Tests.Pages.Models;
 /// each read twice from the same bytes: as raw JSON tokens (the reference, never through the app's wire types) and
 /// through the page's own pipeline (parser, rows, default view). Every row's shown text and the fields the filters read
 /// must be exactly what llmfit printed, in llmfit's order. The plain run is the page's default table; the
-/// <c>--show-incompatible</c> run adds llmfit's backend-incompatible rows. Reported as skipped, with the reason, when
-/// no real engine is on this machine.
+/// <c>--show-incompatible</c> run adds llmfit's backend-incompatible rows. The engine is the one the
+/// app ships (see <see cref="LiveEngines"/>).
 /// </summary>
 [Collection(ProcessCollection.Name)]
 public sealed class ModelsParityTests
 {
-    internal static string? FindRealEngine()
-    {
-        var env = Environment.GetEnvironmentVariable(EngineLocator.OverrideVariable);
-        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env.Trim().Trim('"'))) return Path.GetFullPath(env.Trim().Trim('"'));
-        var bundled = Path.Combine(TestPaths.AppRoot, "engine", "llmfit.exe");
-        if (File.Exists(bundled)) return bundled;
-        return File.Exists(TestPaths.BuiltEngine) ? TestPaths.BuiltEngine : null;
-    }
-
     private static readonly OutputParser<byte[]> Bytes = async (s, ct) =>
     {
         var ms = new MemoryStream();
@@ -33,7 +24,7 @@ public sealed class ModelsParityTests
         return ms.ToArray();
     };
 
-    [RealEngineFact]
+    [LiveEngineFact]
     public async Task Every_fit_row_shows_llmfits_values_exactly()
     {
         var q = ModelsQuery.Default;
@@ -42,7 +33,7 @@ public sealed class ModelsParityTests
         Assert.True(count > 100, "a full fit run returns the whole compatible catalogue");
     }
 
-    [RealEngineFact]
+    [LiveEngineFact]
     public async Task Backend_incompatible_rows_show_llmfits_values_exactly()
     {
         var nonRunnable = 0;
@@ -53,7 +44,7 @@ public sealed class ModelsParityTests
     /// <summary>Runs the page's own call, then checks every row against llmfit's raw tokens. Returns the row count.</summary>
     private static async Task<int> CompareAsync(ModelsQuery query, Action<ModelRowView>? seen = null)
     {
-        using var runner = new LlmFitRunner(FindRealEngine()!, TimeSpan.FromMinutes(3));
+        using var runner = new LlmFitRunner(LiveEngines.Require(), TimeSpan.FromMinutes(3));
         var r = await runner.RunAsync(LlmFitCommands.Fit(query.ToFitOptions()), Bytes);
         Assert.True(r.IsOk, r.Message);
         var bytes = r.Value!;
@@ -146,16 +137,5 @@ public sealed class ModelsParityTests
         var text = T(native);
         if (m.TryGetProperty("usable_context", out var u) && u.ValueKind == JsonValueKind.Number && u.GetInt64() < native) text += "→" + T(u.GetInt64());
         return text;
-    }
-}
-
-/// <summary>A gate 4 test that needs the real llmfit engine. With none on this machine it is reported as skipped with
-/// the reason, never as passed.</summary>
-public sealed class RealEngineFactAttribute : FactAttribute
-{
-    public RealEngineFactAttribute()
-    {
-        if (ModelsParityTests.FindRealEngine() is null)
-            Skip = $"No real llmfit engine on this machine (set {EngineLocator.OverrideVariable}, or put llmfit.exe in engine\\ or build it), so gate 4 did not run.";
     }
 }

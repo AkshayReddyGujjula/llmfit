@@ -12,6 +12,13 @@ engine\LICENSE. llmfit's own Rust dependencies are listed in its source reposito
 their own licences.
 
 ------------------------------------------------------------------------------
+Microsoft Visual C++ Runtime (engine\vcruntime140.dll)
+------------------------------------------------------------------------------
+Copyright (c) Microsoft Corporation. All rights reserved. llmfit.exe needs this file. It is shipped unchanged, as
+part of the redistributable files of Microsoft Visual Studio 2022, under the Microsoft Software License Terms for
+Visual Studio: https://visualstudio.microsoft.com/license-terms/
+
+------------------------------------------------------------------------------
 .NET runtime (Microsoft)
 ------------------------------------------------------------------------------
 https://github.com/dotnet/runtime

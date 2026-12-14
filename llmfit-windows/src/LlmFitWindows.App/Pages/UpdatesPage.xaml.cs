@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.About;
 using LlmFitWindows.Core.ViewState.Updates;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,8 +13,6 @@ namespace LlmFitWindows.App.Pages;
 
 public sealed partial class UpdatesPage : AppPageBase
 {
-    private sealed record EngineMetadata(string? Version, string? Commit);
-
     private static LongCommandRunner Runner => EngineHost.Shared.Long;
     private static LongCommand? ActiveCatalogueCommand => Runner.Current is
         { Kind: LlmFitCommandKind.Update, IsRunning: true } command ? command : null;
@@ -32,7 +31,7 @@ public sealed partial class UpdatesPage : AppPageBase
         var assembly = typeof(UpdatesPage).Assembly;
         var informationalVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         AppVersionText.Text = "App version: " + (informationalVersion?.Split('+')[0] ?? assembly.GetName().Version?.ToString(3) ?? "-");
-        ShowEngineVersions(null, null, null);
+        EngineVersionText.Text = "-";
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -77,11 +76,12 @@ public sealed partial class UpdatesPage : AppPageBase
         try
         {
             var engine = await EngineHost.Shared.CheckEngineAsync(refresh.Token);
-            var metadata = await ReadEngineMetadataAsync(engine.ExePath, refresh.Token);
+            var manifest = await Task.Run(() => EngineManifestReader.ReadFile(
+                Path.Combine(Path.GetDirectoryName(engine.ExePath) ?? "", AboutLoader.EngineManifestFileName)), refresh.Token);
             if (refresh.IsCancellationRequested) return;
 
             _engineReady = engine.State == EngineState.Ready;
-            ShowEngineVersions(engine.VersionText, metadata?.Version, metadata?.Commit);
+            ShowEngineVersion(engine, manifest);
             ShowEngineError(_engineReady ? null : engine.Message);
             if (!_engineReady) ShowCache(null);
             else if (ActiveCatalogueCommand is null) ShowCache(await ReadCacheAsync(refresh.Token));
@@ -110,20 +110,6 @@ public sealed partial class UpdatesPage : AppPageBase
         }
     }
 
-    private static async Task<EngineMetadata?> ReadEngineMetadataAsync(string exePath, CancellationToken ct)
-    {
-        var path = Path.Combine(Path.GetDirectoryName(exePath) ?? "", "engine.json");
-        try
-        {
-            var json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<EngineMetadata>(json, JsonSerializerOptions.Web);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
-    }
-
     private async Task<CatalogueStatus> ReadCacheAsync(CancellationToken ct)
     {
         var result = await _workflow.ReadStatusAsync(ct);
@@ -131,11 +117,13 @@ public sealed partial class UpdatesPage : AppPageBase
         return result;
     }
 
-    private void ShowEngineVersions(string? cliVersion, string? manifestVersion, string? commit)
+    /// <summary>The same engine line and details as About.</summary>
+    private void ShowEngineVersion(EngineStatus status, EngineManifestReader.ReadResult manifest)
     {
-        EngineVersionText.Text = "Engine (llmfit --version): " + (cliVersion ?? "-");
-        ManifestVersionText.Text = "Engine version (engine.json): " + (manifestVersion ?? "-");
-        CommitText.Text = "Engine commit: " + (commit ?? "-");
+        var info = AboutViewStateBuilder.BuildEngineInfo(status, manifest);
+        EngineVersionText.Text = info.VersionSummary;
+        EngineDetailsText.Text = info.Details ?? "";
+        EngineDetailsPanel.Visibility = info.Details is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ShowEngineError(string? text)
@@ -356,7 +344,11 @@ public sealed partial class UpdatesPage : AppPageBase
         var state = Value("state");
         _engineReady = state != "no-engine";
         ShowEngineError(Value("engineError"));
-        ShowEngineVersions(Value("engineVersion"), Value("manifestVersion"), Value("commit"));
+        if (StateData is { ValueKind: JsonValueKind.Object } engineData)
+        {
+            var (status, manifest) = AboutViewStateBuilder.EngineFromStateData(engineData);
+            ShowEngineVersion(status, manifest);
+        }
         ShowCache(Value("cache") is { } cache ? new CatalogueStatus(cache, Failed: false) : null);
         UpdateOptionsPanel.IsExpanded = state == "options";
         LlmFitCommandKind? busyKind = state switch

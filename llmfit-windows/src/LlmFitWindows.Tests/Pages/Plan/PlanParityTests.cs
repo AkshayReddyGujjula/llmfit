@@ -17,13 +17,13 @@ public class PlanParityTests
 
     private static readonly WhatIfInput Pinned = new() { Memory = "16G", Ram = "32G", CpuCores = 8 };
 
-    [BuiltPlanEngineTheory]
+    [LiveEngineTheory]
     [InlineData(4096, null, null, null)]
     [InlineData(8192, "Q4_K_M", "q8_0", 5.0)]
     [InlineData(32768, null, "q4_0", null)]
     public async Task Plan_values_equal_llmfits_plan_text(int context, string? quant, string? kv, double? tps)
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         var request = new PlanRequest { Model = Model, Context = context, Quant = quant, KvQuant = kv, TargetTps = tps };
         var args = new List<string>(RealEngine.PinnedArgs) { "plan", "--context=" + context };
         if (quant is not null) args.Add("--quant=" + quant);
@@ -59,13 +59,13 @@ public class PlanParityTests
                 a.Label, a.KvCacheGb, a.TotalGb, a.Savings, a.Note).TrimEnd()), kvRows);
     }
 
-    [BuiltPlanEngineTheory]
+    [LiveEngineTheory]
     [InlineData(null, null, null)]
     [InlineData(4096, 4, "q8_0")]
     [InlineData(null, 200, null)]
     public async Task Sessions_values_equal_llmfits_concurrency_text(int? context, int? users, string? kv)
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         var request = new ConcurrencyRequest { Model = Model, Context = context, Users = users, KvQuant = kv };
         var args = new List<string>(RealEngine.PinnedArgs) { "concurrency" };
         if (context is int c) args.Add("--context=" + c);
@@ -98,13 +98,13 @@ public class PlanParityTests
         Assert.Contains("  " + ConcurrencyView.Footer, lines);
     }
 
-    [BuiltPlanEngineTheory]
+    [LiveEngineTheory]
     [InlineData(null, null, false, null)]
     [InlineData(5, "largest", false, "1TiB")]
     [InlineData(2, null, true, null)]
     public async Task Storage_values_equal_llmfits_storage_text(int? keep, string? selection, bool perfect, string? scratch)
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         var request = new StorageRequest { Keep = keep, Selection = selection, Perfect = perfect, OsReserve = "64G", Headroom = 20, Scratch = scratch };
         var args = new List<string>(RealEngine.PinnedArgs) { "storage", "--os-reserve=64G", "--headroom=20" };
         if (keep is int k) args.Add("--keep=" + k);
@@ -157,10 +157,10 @@ public class PlanParityTests
         }
     }
 
-    [LiveEngineFact("built")]
+    [LiveEngineFact]
     public async Task What_if_models_equal_fit_json_with_the_same_flags()
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         var input = new WhatIfInput { Memory = "8G", Ram = "16G", CpuCores = 4, MaxContext = 8192 };
         var json = await RealEngine.TextAsync(exe, [.. input.ToGlobals().ToArgs(), "fit", "--limit=5", "--json"]);
         using var raw = JsonDocument.Parse(json);
@@ -186,10 +186,10 @@ public class PlanParityTests
         Assert.Equal(sys.GetProperty("total_ram_gb").GetRawText() + " GB", s.View.System.Single(l => l.Label == "Total RAM").Value);
     }
 
-    [LiveEngineFact("built")]
+    [LiveEngineFact]
     public async Task TurboQuant_kv_shows_llmfits_own_answer()
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         using var runner = new LlmFitRunner(exe);
         var s = await PlanLoader.LoadPlanAsync(new LlmFitClient(runner), new PlanRequest { Model = Model, Context = 8192, KvQuant = "tq" }, Pinned);
         // llmfit allows tq only on vLLM + CUDA; elsewhere it refuses with its own text (main.rs:3296-3303).
@@ -197,10 +197,10 @@ public class PlanParityTests
         else Assert.Equal("tq", s.View!.Header.Single(l => l.Label == "KV cache").Value);
     }
 
-    [LiveEngineFact("built")]
+    [LiveEngineFact]
     public async Task Profile_with_a_sizing_flag_is_refused_by_llmfit_with_its_own_text()
     {
-        var exe = LiveEngines.Require("built");
+        var exe = LiveEngines.Require();
         using var runner = new LlmFitRunner(exe);
         var s = await PlanLoader.LoadWhatIfAsync(new LlmFitClient(runner), new WhatIfInput { Profile = "nvidia-rtx-4090", CpuCores = 4 }, 1);
         Assert.Equal(SectionKind.Problem, s.Kind);
@@ -214,13 +214,5 @@ public class PlanParityTests
         var i = lines.ToList().IndexOf(header);
         Assert.True(i >= 0, $"llmfit's output has no line \"{header}\"");
         return lines.Skip(i + 1).TakeWhile(line => line.Length > 0);
-    }
-}
-
-public sealed class BuiltPlanEngineTheoryAttribute : TheoryAttribute
-{
-    public BuiltPlanEngineTheoryAttribute()
-    {
-        if (LiveEngines.SkipReason("built") is { } reason) Skip = reason;
     }
 }
