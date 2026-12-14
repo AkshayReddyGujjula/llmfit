@@ -14,19 +14,27 @@ namespace LlmFitWindows.Core.Wire;
 public static class LlmFitParsers
 {
     /// <summary>The serializer settings for llmfit's JSON: exact key names, unknown keys skipped, a 64 KB buffer.</summary>
-    public static readonly JsonSerializerOptions Options = new()
+    public static readonly JsonSerializerOptions Options = CreateOptions();
+
+    private static JsonSerializerOptions CreateOptions()
     {
-        PropertyNameCaseInsensitive = false,
-        DefaultBufferSize = 64 * 1024,
-        AllowTrailingCommas = false,
-        ReadCommentHandling = JsonCommentHandling.Disallow,
-    };
+        var options = new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = false,
+            DefaultBufferSize = 64 * 1024,
+            AllowTrailingCommas = false,
+            ReadCommentHandling = JsonCommentHandling.Disallow,
+        };
+        options.Converters.Add(new WireFastConverters.FitModelConverter());
+        options.Converters.Add(new WireFastConverters.CatalogModelConverter());
+        options.MakeReadOnly(populateMissingResolver: true);
+        return options;
+    }
 
     public static readonly OutputParser<SystemDocument> System =
         Object<SystemDocument>(d => d.System is null ? "there is no \"system\" object" : null);
 
-    public static readonly OutputParser<FitDocument> Fit =
-        Object<FitDocument>(d => d.Models is null ? "there is no \"models\" list" : null);
+    public static readonly OutputParser<FitDocument> Fit = WireFastConverters.ReadFitDocumentAsync;
 
     public static readonly OutputParser<HardwareListDocument> HardwareList =
         Object<HardwareListDocument>(d => d.Profiles is null ? "there is no \"profiles\" list" : null);
@@ -54,19 +62,7 @@ public static class LlmFitParsers
         HfSearchResult.Parse(await Text(stream, ct).ConfigureAwait(false));
 
     /// <summary><c>list</c> and <c>search</c>: a bare array of catalogue entries, read one entry at a time.</summary>
-    public static readonly OutputParser<IReadOnlyList<CatalogModel>> Catalog = async (stream, ct) =>
-    {
-        var rows = new List<CatalogModel>();
-        await foreach (var row in JsonSerializer.DeserializeAsyncEnumerable<CatalogModel>(stream, topLevelValues: false,
-                           Options, ct).ConfigureAwait(false))
-        {
-            if (row is null) throw new LlmFitFormatException("the list holds a null entry");
-            if (NullRows.Find(row, $"$[{rows.Count}]") is { } at)
-                throw new LlmFitFormatException($"the output holds an empty entry at {at}");
-            rows.Add(row);
-        }
-        return rows;
-    };
+    public static readonly OutputParser<IReadOnlyList<CatalogModel>> Catalog = WireFastConverters.ReadCatalogAsync;
 
     /// <summary><c>doctor</c>: Markdown text, kept exactly.</summary>
     public static readonly OutputParser<DoctorReport> Doctor = async (stream, ct) =>
