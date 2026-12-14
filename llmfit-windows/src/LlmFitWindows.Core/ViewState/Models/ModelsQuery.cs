@@ -156,15 +156,51 @@ public sealed record PicksQuery
     /// <summary><c>--output-llamacpp</c>.</summary>
     public bool OutputLlamaCpp { get; init; }
 
+    /// <summary>Only models from these llmfit providers, or null for everyone's. <c>recommend</c> has no provider flag:
+    /// see <see cref="PicksFromFit"/>.</summary>
+    public IReadOnlyList<string>? Providers { get; init; }
+
+    /// <summary>The "What do you want it for?" buttons, in order: the word on the button, llmfit's <c>--use-case</c> (null =
+    /// no flag) and the tooltip.</summary>
+    public static readonly IReadOnlyList<(string Label, string? UseCase, string Tip)> Purposes =
+    [
+        ("Everything", null, "The best models of every kind"),
+        ("General", "general", "Everyday questions and writing (llmfit's use case General)"),
+        ("Coding", "coding", "Writing and explaining code (llmfit's use case Coding)"),
+        ("Reasoning", "reasoning", "Harder problems, worked out step by step (llmfit's use case Reasoning)"),
+        ("Chat", "chat", "Conversation and following instructions (llmfit's use case Chat)"),
+        ("Images", "multimodal", "Models that can also work with pictures (llmfit's use case Multimodal)"),
+        ("Search", "embedding", "Models that help search your own text (llmfit's use case Embedding)"),
+    ];
+
+    /// <summary>The plain sentence over the picks.</summary>
+    public string Sentence()
+    {
+        var purpose = Purposes.FirstOrDefault(p => p.UseCase is not null && string.Equals(p.UseCase, UseCase, StringComparison.OrdinalIgnoreCase)).Label;
+        return "Picked by llmfit for this PC" + (purpose is null ? "" : $", for {purpose.ToLowerInvariant()}")
+            + (Providers is null ? "" : ", from well-known makers");
+    }
+
+    /// <summary>The llmfit command that gives the same picks, for the tooltip.</summary>
+    public string CommandText()
+    {
+        var command = "llmfit recommend" + string.Concat(LlmFitCommands.Recommend(ToRecommendOptions(wholeRanking: false)).Flags.Select(f => " " + f));
+        return "The same as: " + command + (Providers is null ? "" : ", keeping only llmfit's providers " + string.Join(", ", Providers));
+    }
+
     public static readonly IReadOnlyList<string> UseCases = ["general", "coding", "reasoning", "chat", "multimodal", "embedding"];
     public static readonly IReadOnlyList<string> MinFits = ["perfect", "good", "marginal"];
     public static readonly IReadOnlyList<string> Runtimes = ["any", "llamacpp", "mlx", "vllm", "bitnetcpp"];
     public static readonly IReadOnlyList<string> ForceRuntimes = ["llamacpp", "mlx", "vllm", "bitnetcpp"];
     public static readonly IReadOnlyList<string> CapabilityCodes = ["vision", "tool_use", "audio", "tts"];
 
-    public RecommendOptions ToRecommendOptions() => new()
+    /// <summary>The flags of the call. With a provider choice it asks for the whole ranking, and the first ones from those
+    /// providers are kept (<see cref="PicksFromFit.KeepProviders"/>).</summary>
+    public RecommendOptions ToRecommendOptions() => ToRecommendOptions(wholeRanking: Providers is not null);
+
+    private RecommendOptions ToRecommendOptions(bool wholeRanking) => new()
     {
-        Limit = Limit,
+        Limit = wholeRanking ? PicksFromFit.WholeRanking : Limit,
         UseCase = Blank(UseCase),
         MinFit = Blank(MinFit),
         Runtime = Blank(Runtime),
@@ -174,13 +210,16 @@ public sealed record PicksQuery
         OutputLlamaCpp = OutputLlamaCpp,
     };
 
-    /// <summary>True when both ask llmfit for the same command line.</summary>
-    public bool SameCall(PicksQuery? other) => other is not null &&
+    /// <summary>True when both ask llmfit for the same picks: the same command line, and the same number from the same
+    /// providers.</summary>
+    public bool SameCall(PicksQuery? other) => other is not null && Limit == other.Limit &&
+        (Providers is null) == (other.Providers is null) &&
+        (Providers is null || Providers.SequenceEqual(other.Providers!, StringComparer.OrdinalIgnoreCase)) &&
         LlmFitCommands.Recommend(ToRecommendOptions()).ToArgumentList()
             .SequenceEqual(LlmFitCommands.Recommend(other.ToRecommendOptions()).ToArgumentList(), StringComparer.Ordinal);
 
     /// <summary>True when any flag differs from llmfit's defaults.</summary>
-    public bool IsCustom => ToRecommendOptions() is var o && (o.Limit is not null || o.UseCase is not null || o.MinFit is not null
+    public bool IsCustom => ToRecommendOptions(wholeRanking: false) is var o && (o.Limit is not null || o.UseCase is not null || o.MinFit is not null
         || o.Runtime is not null || o.ForceRuntime is not null || o.Capabilities.Count > 0 || o.Licenses.Count > 0 || o.OutputLlamaCpp);
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

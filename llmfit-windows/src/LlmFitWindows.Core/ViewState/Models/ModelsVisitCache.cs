@@ -23,6 +23,14 @@ public sealed class ModelsVisitCache
     public PicksLoad? Picks { get; private set; }
     public RawParams? RawParams { get; private set; }
 
+    // The table over every model and the one for the well-known makers, kept beside each other so the switch between them
+    // is instant. Any other table replaces both: two big tables are never held at once.
+    private ModelsLoad? _everyModel;
+    private ModelsLoad? _knownMakers;
+
+    private static bool IsPlain(ModelsQuery q) => q is { Source: ModelsSource.Fit, ToolUse: false, ShowIncompatible: false, Limit: null }
+        && q.Filters.Fit != FitFilter.Perfect && string.Equals(q.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Starts a visit. A different engine stamp (another engine or llama.cpp folder) forgets every result.</summary>
     public Visit Begin(string engineStamp)
     {
@@ -42,12 +50,19 @@ public sealed class ModelsVisitCache
     /// <summary>Forgets every llmfit result.</summary>
     public void Forget()
     {
+        ForgetKeptTables();
         Table = null; TableFor = null; Hits = null; HitsFor = null; Picks = null; PicksFor = null; RawParams = null;
     }
 
     /// <summary>The kept table for <paramref name="query"/>'s llmfit call, or null.</summary>
     public ModelsLoad? TableMatching(ModelsQuery query) =>
-        Table is { IsReady: true } t && TableFor is { } f && f.SameCall(query) ? t : null;
+        Table is { IsReady: true } t && TableFor is { } f && f.SameCall(query) ? t
+        : !IsPlain(query) ? null
+        : query.Providers is null ? _everyModel
+        : KnownMakers.IsChoice(query.Providers) ? _knownMakers : null;
+
+    /// <summary>Forgets the two tables kept for the makers switch (Refresh: both would be old).</summary>
+    public void ForgetKeptTables() => _everyModel = _knownMakers = null;
 
     /// <summary>The kept search hits for <paramref name="text"/>, or null.</summary>
     public ModelsLoad? HitsMatching(string text) =>
@@ -63,6 +78,9 @@ public sealed class ModelsVisitCache
         if (!IsActive(visit) || !load.IsReady) return false;
         Table = load;
         TableFor = query;
+        if (IsPlain(query) && query.Providers is null) _everyModel = load;
+        else if (IsPlain(query) && KnownMakers.IsChoice(query.Providers)) _knownMakers = load;
+        else ForgetKeptTables();
         return true;
     }
 

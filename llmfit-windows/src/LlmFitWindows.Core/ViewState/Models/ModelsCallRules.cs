@@ -78,7 +78,13 @@ public static class ModelsCallRules
     public static bool PicksStale(PicksLoad? picks, PicksQuery query, PicksQuery? picksFor) =>
         picks is { Load.IsReady: true } && !query.SameCall(picksFor);
 
-    public static string PicksNote(bool running) => running
-        ? "These picks are for the previous options. llmfit recommend is running with the new ones."
-        : "Stopped. These picks are for the previous options. Refresh (F5) runs llmfit recommend with the new ones.";
+    /// <summary>The note when the picks on screen are for other options and nothing is running. While llmfit runs, the
+    /// heading's spinner and the dimmed cards say it.</summary>
+    public const string PicksStoppedNote = "Stopped. These picks are for the previous choice. Refresh (F5) gets the new ones.";
+
+    /// <summary>The note under the Catalogue tab. llmfit <c>list</c> has no provider flag, so the makers switch does nothing
+    /// there.</summary>
+    public static string CatalogueNote(bool knownMakers) =>
+        "llmfit list shows the catalogue, including your custom entries, with no scores for this PC. Fit, memory and speed show as -."
+        + (knownMakers ? " It lists every maker: Well-known makers works on the top picks and on Fit for this PC." : "");
 }

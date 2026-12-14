@@ -26,6 +26,7 @@ namespace LlmFitWindows.Core.ViewState.Models;
 ///   "picksOutcome": "ready",       // with no "picks" and no "picksOutcome" the Top picks section is not shown
 ///   "picksQuery": { "limit": 5, "useCase": "coding", ... },
 ///   "showFilters": false, "showPickOptions": false,  // open the page's option panels
+///   "picksRunning": false,         // new picks are being chosen: the ones given are dimmed
 ///   "showPickDetails": false       // open Details on the first pick
 /// }
 /// </code>
@@ -44,6 +45,9 @@ public sealed class ModelsStateData
     public PicksQuery PicksQuery { get; init; } = PicksQuery.Default;
     public bool ShowFilters { get; init; }
     public bool ShowPickOptions { get; init; }
+
+    /// <summary>The picks on screen are the previous ones, and llmfit is choosing new ones.</summary>
+    public bool PicksRunning { get; init; }
     public bool ShowPickDetails { get; init; }
 
     /// <summary>llmfit's unrounded parameter counts, when the state gives a <c>list</c> with the fit view.</summary>
@@ -113,7 +117,8 @@ public sealed class ModelsStateData
             System = system,
             Picks = picks,
             RawParams = raw,
-            PicksQuery = ReadPicksQuery(d),
+            PicksQuery = ReadPicksQuery(d) with { Providers = KnownMakers.IsChoice(query.Providers) ? KnownMakers.Providers : null },
+            PicksRunning = Bool(d, "picksRunning"),
             ShowFilters = Bool(d, "showFilters"),
             ShowPickOptions = Bool(d, "showPickOptions"),
             ShowPickDetails = Bool(d, "showPickDetails"),

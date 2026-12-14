@@ -76,6 +76,8 @@ public sealed partial class ModelsPage : AppPageBase
     private bool _tableRunning, _searchRunning, _picksRunning, _rawRunning;
     /// <summary>The table call waits for the top picks (<see cref="StartTableAfterPicks"/>).</summary>
     private bool _tableWaiting;
+    /// <summary>The picks wait for the table call that is running: its rows hold them (<see cref="PicksFromFit"/>).</summary>
+    private bool _picksFromTable;
     /// <summary>Completed when the latest picks call has ended, in any way.</summary>
     private TaskCompletionSource _picksEnded = new();
     private SystemSpecs? _system;
@@ -115,6 +117,7 @@ public sealed partial class ModelsPage : AppPageBase
     {
         Loaded -= OnLoaded;
         FillChoiceBoxes();
+        FillPurposes();
         if (IsToolRun)
         {
             ShowState();
@@ -147,14 +150,14 @@ public sealed partial class ModelsPage : AppPageBase
             _picks = p;
             _picksFor = Session.Cache.PicksFor;
         }
-        else StartPicks();
         // Only finished results are kept: a stopped, failed or timed-out call runs again.
         if (Session.Cache.TableMatching(_query) is { } t)
         {
             _table = t;
-            _tableFor = _tableRequested = Session.Cache.TableFor;
+            _tableFor = _tableRequested = _query;
+            if (picksKept is null) RunPicks();
         }
-        else if (picksKept is null) StartTableAfterPicks();
+        else if (picksKept is null) StartPicksAndTable();
         else StartTable();
         if (_query.HasSearch)
         {
@@ -180,7 +183,7 @@ public sealed partial class ModelsPage : AppPageBase
         Session.CancelAll();
         if (_visit is { } visit) Session.Cache.End(visit);
         _tableGen++; _searchGen++; _picksGen++; _rawGen++; _systemGen++;
-        _tableWaiting = _tableRunning = _searchRunning = _picksRunning = _rawRunning = false;
+        _picksFromTable = _tableWaiting = _tableRunning = _searchRunning = _picksRunning = _rawRunning = false;
     }
 
     /// <summary>A UI walk state: the page drawn from the state file's llmfit JSON, without running llmfit.</summary>
@@ -202,7 +205,8 @@ public sealed partial class ModelsPage : AppPageBase
         _picksFor = data.PicksQuery;
         _raw = data.RawParams;
         _tableRunning = data.Outcome == ModelsOutcome.Loading;
-        _picksRunning = data.Picks?.Load.Outcome == ModelsOutcome.Loading;
+        _picksRunning = data.PicksRunning || data.Picks?.Load.Outcome == ModelsOutcome.Loading;
+        if (data.PicksRunning) _picksFor = null;
         Session.ProviderOptions = data.View.ProviderOptions;
         Session.QuantOptions = data.View.QuantOptions;
         Session.OptionsComplete = true;
@@ -243,6 +247,20 @@ public sealed partial class ModelsPage : AppPageBase
     /// servers what is installed and does its heavy work (scoring every model) at the end, so a later start keeps the
     /// two heavy parts apart without making the table wait for the whole picks call.</summary>
     private static readonly TimeSpan PicksHeadStart = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>Runs llmfit for the picks and the table: both from the one table call when its rows hold the picks and it
+    /// is a small one, else the picks first.</summary>
+    private void StartPicksAndTable()
+    {
+        if (_picksQuery.Providers is not null && PicksFromFit.CanAnswer(_picksQuery, _query))
+        {
+            StartTable();
+            RunPicks();
+            return;
+        }
+        StartPicks();
+        StartTableAfterPicks();
+    }
 
     /// <summary>The picks first, then the big <c>fit</c> call: it starts when the picks call has ended, in any way, or
     /// after <see cref="PicksHeadStart"/>. A newer table call or Stop takes its place.</summary>
@@ -288,6 +306,8 @@ public sealed partial class ModelsPage : AppPageBase
     {
         if (IsToolRun) return;
         _tableWaiting = false;
+        // The picks were waiting for a table this call replaces: they need a call of their own now.
+        if (_picksFromTable && !PicksFromFit.CanAnswer(_picksQuery, _query)) StartPicks();
         // No provider selected runs nothing (Refresh, a revisit and a tab switch included): no row can match, and no
         // --providers would mean every provider. A call still running for the previous options is stopped.
         if (ModelsCallRules.SkipsCall(_query))
@@ -314,12 +334,14 @@ public sealed partial class ModelsPage : AppPageBase
             // A stopped call leaves the last finished rows on screen; anything else replaces them.
             if (load.Outcome == ModelsOutcome.Cancelled && _table.IsReady && _tableFor?.Source == query.Source)
             {
+                EndPicksWait(load);
                 Render();
                 return;
             }
             _table = load;
             _tableFor = query;
             if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
+            TakePicksFromTable();
             if (load.IsReady)
             {
                 TakeSystem(load.System, Session.EngineStamp ?? "");
@@ -352,6 +374,7 @@ public sealed partial class ModelsPage : AppPageBase
             _tableRunning = false;
             _table = ModelsLoad.Unexpected;
             _tableFor = query;
+            EndPicksWait(_table);
             Render();
         }
     }
@@ -410,9 +433,55 @@ public sealed partial class ModelsPage : AppPageBase
         Render();
     }
 
+    /// <summary>Gets the picks for the current options the quickest way: from the table's rows when they hold the answer,
+    /// from the table call that is running when it will, else with a <c>recommend</c> call.</summary>
+    private void RunPicks()
+    {
+        if (IsToolRun) return;
+        var ready = _table.IsReady && PicksFromFit.CanAnswer(_picksQuery, _tableFor);
+        if (!ready && !(_tableRunning && PicksFromFit.CanAnswer(_picksQuery, _tableRequested)))
+        {
+            StartPicks();
+            return;
+        }
+        // A picks call still running is for older options.
+        Swap(ref Session.PicksCts, out _);
+        _picksGen++;
+        _picksEnded.TrySetResult();
+        _picksRunning = _picksFromTable = true;
+        if (ready) TakePicksFromTable();
+        PicksChanged();
+    }
+
+    /// <summary>The table has an answer (or a reason for none): the picks that waited for it are read from it.</summary>
+    private void TakePicksFromTable()
+    {
+        if (!_picksFromTable) return;
+        if (!_table.IsReady || !PicksFromFit.CanAnswer(_picksQuery, _tableFor))
+        {
+            EndPicksWait(_table);
+            return;
+        }
+        _picksFromTable = _picksRunning = false;
+        _picks = PicksFromFit.Read(_picksQuery, _table);
+        _picksFor = _picksQuery;
+        if (_visit is { } visit) Session.Cache.StorePicks(visit, _picksQuery, _picks);
+    }
+
+    /// <summary>The table call the picks waited for gave no rows. Picks already on screen stay when it was stopped.</summary>
+    private void EndPicksWait(ModelsLoad why)
+    {
+        if (!_picksFromTable) return;
+        _picksFromTable = _picksRunning = false;
+        if (why.Outcome == ModelsOutcome.Cancelled && _picks is { Load.IsReady: true }) return;
+        _picks = new PicksLoad { Load = new ModelsLoad { Outcome = why.Outcome, Message = why.Message, Command = why.Command } };
+        _picksFor = _picksQuery;
+    }
+
     private async void StartPicks()
     {
         if (IsToolRun) return;
+        _picksFromTable = false;
         Swap(ref Session.PicksCts, out var ct);
         var gen = ++_picksGen;
         var q = _picksQuery;
@@ -455,9 +524,10 @@ public sealed partial class ModelsPage : AppPageBase
     private void RefreshAll()
     {
         if (IsToolRun) return;
+        Session.Cache.ForgetKeptTables();
         StartSystem();
-        StartPicks();
-        StartTableAfterPicks();
+        if (ModelsCallRules.SkipsCall(_query)) { StartTable(); StartPicks(); }
+        else StartPicksAndTable();
         if (_query.HasSearch) StartSearch();
         // A list that could not be read is tried again.
         Session.RawParamsProblem = null;
@@ -475,6 +545,7 @@ public sealed partial class ModelsPage : AppPageBase
             _tableGen++;
             _tableWaiting = _tableRunning = false;
             if (!_table.IsReady) _table = new ModelsLoad { Outcome = ModelsOutcome.Cancelled, Message = LlmFitMessages.Cancelled };
+            EndPicksWait(new ModelsLoad { Outcome = ModelsOutcome.Cancelled, Message = LlmFitMessages.Cancelled });
         }
         Render();
     }
@@ -488,7 +559,18 @@ public sealed partial class ModelsPage : AppPageBase
         var searchChanged = !string.Equals(next.Search.Trim(), _query.Search.Trim(), StringComparison.Ordinal);
         _query = next;
         Session.Query = next;
-        if (callChanged) StartTable();
+        // The makers switch is the provider picker with a ready-made choice, so it follows the picker, and the picks
+        // follow the switch. A hand-made choice in the picker is for the table only.
+        var picks = _picksQuery with { Providers = KnownMakers.IsChoice(next.Providers) ? KnownMakers.Providers : null };
+        var picksChanged = !picks.SameCall(_picksQuery);
+        _picksQuery = Session.Picks = picks;
+        SyncMakers();
+        if (callChanged)
+        {
+            if (Session.Cache.TableMatching(next) is { } kept) UseTable(next, kept);
+            else StartTable();
+        }
+        if (picksChanged || _picksFromTable) RunPicks();
         if (searchChanged || searchNow)
         {
             if (searchNow || !next.HasSearch) StartSearch();
@@ -498,12 +580,25 @@ public sealed partial class ModelsPage : AppPageBase
         Render();
     }
 
+    /// <summary>Puts a table that is already in memory on screen. A call still running is for other options.</summary>
+    private void UseTable(ModelsQuery query, ModelsLoad kept)
+    {
+        Swap(ref Session.TableCts, out _);
+        _tableGen++;
+        _tableRunning = _tableWaiting = false;
+        _table = kept;
+        _tableFor = _tableRequested = query;
+        if (_visit is { } visit) Session.Cache.StoreTable(visit, query, kept);
+    }
+
     private void SetPicksQuery(PicksQuery next)
     {
+        next = next with { Providers = _picksQuery.Providers };
         if (next.SameCall(_picksQuery)) return;
         _picksQuery = next;
         Session.Picks = next;
-        StartPicks();
+        SyncPurposes();
+        RunPicks();
     }
 
     private void DebounceSearch()
@@ -554,7 +649,7 @@ public sealed partial class ModelsPage : AppPageBase
         var parts = new List<string>();
         if (_tableRunning) parts.Add(_query.Source == ModelsSource.Catalogue ? "llmfit list" : "llmfit fit");
         if (_searchRunning) parts.Add("llmfit search");
-        if (_picksRunning) parts.Add("llmfit recommend");
+        if (_picksRunning && !_picksFromTable) parts.Add("llmfit recommend");
         if (_rawRunning) parts.Add("llmfit list (parameter counts)");
         var running = parts.Count > 0;
         RunningPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
@@ -569,7 +664,8 @@ public sealed partial class ModelsPage : AppPageBase
 
     private void RenderPicks()
     {
-        PicksCaption.Text = "llmfit recommend" + string.Concat(LlmFitCommands.Recommend(_picksQuery.ToRecommendOptions()).Flags.Select(f => " " + f));
+        PicksCaption.Text = _picksQuery.Sentence();
+        ToolTipService.SetToolTip(PicksCaption, _picksQuery.CommandText());
         // A UI state with no picks data has no section. With an engine problem the table says so; the picks section
         // would only repeat it.
         if (!PicksLoad.ShowsSection(_picks) || _picks is not { } picks)
@@ -582,14 +678,14 @@ public sealed partial class ModelsPage : AppPageBase
         PicksSection.Visibility = Visibility.Visible;
         var load = picks.Load;
         var loading = load.Outcome == ModelsOutcome.Loading || (_picksRunning && !load.IsReady);
-        PicksLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+        PicksLoading.Visibility = loading || _picksRunning ? Visibility.Visible : Visibility.Collapsed;
         // While recommend runs with new options, or after it was stopped, the cards on screen are for the old ones.
         var stale = ModelsCallRules.PicksStale(picks, _picksQuery, _picksFor);
 
         string? message = null;
         if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
-        else if (stale) message = ModelsCallRules.PicksNote(_picksRunning);
-        else if (load.IsReady && load.Rows.Count == 0) message = "llmfit recommend returned no models for these options.";
+        else if (stale) message = _picksRunning ? null : ModelsCallRules.PicksStoppedNote;
+        else if (load.IsReady && load.Rows.Count == 0) message = "llmfit found no model for this choice that fits this PC.";
         PicksMessage.Text = message ?? "";
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         PicksPanel.Opacity = stale ? 0.5 : 1.0;
@@ -634,6 +730,7 @@ public sealed partial class ModelsPage : AppPageBase
         FiltersPanel.Visibility = !catalogue && FiltersToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TableNote.Visibility = Visibility.Collapsed;
         RowsCard.Opacity = 1.0;
+        CatalogueNote.Text = ModelsCallRules.CatalogueNote(_picksQuery.Providers is not null);
         CatalogueNote.Visibility = catalogue ? Visibility.Visible : Visibility.Collapsed;
         // llmfit prints its tok/s note under a fit table only.
         FooterNotes.Visibility = Visibility.Collapsed;
@@ -644,6 +741,7 @@ public sealed partial class ModelsPage : AppPageBase
         {
             null => "Providers: all",
             { Count: 0 } => "Providers: none",
+            var p when KnownMakers.IsChoice(p) => "Providers: well-known makers",
             { Count: 1 } p => "Provider: " + p[0],
             var p => $"Providers: {p.Count} chosen",
         };
@@ -833,6 +931,56 @@ public sealed partial class ModelsPage : AppPageBase
         _syncing = false;
     }
 
+    /// <summary>The "What do you want it for?" buttons. One is always on; the Use case box in Pick options is the same
+    /// setting.</summary>
+    private void FillPurposes()
+    {
+        MakersInfo.Title = KnownMakers.Help.Term;
+        MakersInfo.Text = KnownMakers.Help.Text;
+        var at = 0;
+        foreach (var (label, useCase, tip) in PicksQuery.Purposes)
+        {
+            var b = new ToggleButton { Content = label, Tag = useCase ?? "", VerticalAlignment = VerticalAlignment.Center };
+            Explain.Tip(b, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, "Models_Purpose_" + label);
+            b.Click += Purpose_Click;
+            PurposePanel.Children.Insert(at++, b);
+        }
+        SyncPurposes();
+    }
+
+    private void Purpose_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { Tag: string useCase }) return;
+        SetPicksQuery(_picksQuery with { UseCase = useCase.Length == 0 ? null : useCase });
+        // The box in Pick options follows, and pressing the button that is already on leaves it on.
+        SyncPurposes();
+    }
+
+    private void SyncPurposes()
+    {
+        foreach (var b in PurposePanel.Children.OfType<ToggleButton>())
+            b.IsChecked = string.Equals((string)b.Tag, _picksQuery.UseCase ?? "", StringComparison.OrdinalIgnoreCase);
+        var was = _syncing;
+        _syncing = true;
+        Select(UseCaseBox, t => string.Equals(t as string, _picksQuery.UseCase ?? "", StringComparison.OrdinalIgnoreCase));
+        _syncing = was;
+    }
+
+    private void MakersSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncing) return;
+        SetQuery(_query with { Providers = MakersSwitch.IsOn ? KnownMakers.Providers : null });
+    }
+
+    private void SyncMakers()
+    {
+        var was = _syncing;
+        _syncing = true;
+        MakersSwitch.IsOn = KnownMakers.IsChoice(_query.Providers);
+        _syncing = was;
+    }
+
     private void FillQuantBoxes()
     {
         _syncing = true;
@@ -921,7 +1069,8 @@ public sealed partial class ModelsPage : AppPageBase
             foreach (var b in BucketPanel.Children.OfType<CheckBox>())
                 b.IsChecked = _query.Filters.ParamsBuckets is not { } buckets || buckets.Contains((int)b.Tag);
 
-            Select(UseCaseBox, t => string.Equals(t as string, _picksQuery.UseCase ?? "", StringComparison.OrdinalIgnoreCase));
+            SyncPurposes();
+            SyncMakers();
             Select(MinFitBox, t => string.Equals(t as string, _picksQuery.MinFit ?? "marginal", StringComparison.OrdinalIgnoreCase));
             Select(RuntimeBox, t => string.Equals(t as string, _picksQuery.Runtime ?? "any", StringComparison.OrdinalIgnoreCase));
             Select(ForceRuntimeBox, t => string.Equals(t as string, _picksQuery.ForceRuntime ?? "", StringComparison.OrdinalIgnoreCase));

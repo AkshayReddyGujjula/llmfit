@@ -130,6 +130,18 @@
                         </models:ModelsWrapPanel>
                     </StackPanel>
                 </Border>
+                <!-- What for (llmfit recommend's use-case), and whose models (a ready-made choice of llmfit fit's providers). -->
+                <StackPanel Spacing="6">
+                    <TextBlock Text="What do you want it for?" Style="{StaticResource AppBodySmallSecondaryTextStyle}" />
+                    <models:ModelsWrapPanel x:Name="PurposePanel" HorizontalSpacing="8" VerticalSpacing="8" AutomationProperties.AutomationId="Models_Purposes">
+                        <StackPanel x:Name="MakersGroup" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <ToggleSwitch x:Name="MakersSwitch" OnContent="Well-known makers" OffContent="Well-known makers" MinWidth="0"
+                                          Toggled="MakersSwitch_Toggled" VerticalAlignment="Center"
+                                          AutomationProperties.AutomationId="Models_KnownMakers" AutomationProperties.Name="Well-known makers only" />
+                            <controls:InfoButton x:Name="MakersInfo" AutomationProperties.AutomationId="Models_KnownMakersInfo" />
+                        </StackPanel>
+                    </models:ModelsWrapPanel>
+                </StackPanel>
                 <TextBlock x:Name="PicksMessage" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_PicksMessage" />
                 <models:ModelsWrapPanel x:Name="PicksPanel" MinItemWidth="300" MaxColumns="3" FillWhenFew="True" HorizontalSpacing="12" VerticalSpacing="12"
@@ -279,8 +291,7 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock x:Name="CatalogueNote" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
-                           Text="llmfit list shows the catalogue, including your custom entries, with no scores for this PC. Fit, memory and speed show as -." />
+                <TextBlock x:Name="CatalogueNote" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                 <TextBlock x:Name="CountText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_Count" />
                 <!-- Why the rows on screen may not match the controls yet (an older result while llmfit runs), and when

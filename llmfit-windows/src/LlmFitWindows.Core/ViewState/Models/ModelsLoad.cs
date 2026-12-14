@@ -190,6 +190,9 @@ public static class ModelsLoader
         }, CancellationToken.None);
 
     public static Task<PicksLoad> PicksAsync(LlmFitClient client, PicksQuery q, GlobalOptions? g, CancellationToken ct) =>
-        Task.Run(async () => PicksLoad.From(await client.RecommendAsync(q.ToRecommendOptions(), g, ct).ConfigureAwait(false)),
-            CancellationToken.None);
+        Task.Run(async () =>
+        {
+            var r = await client.RecommendAsync(q.ToRecommendOptions(), g, ct).ConfigureAwait(false);
+            return PicksLoad.From(r is { IsOk: true, Value: { } all } ? r with { Value = PicksFromFit.KeepProviders(all, q) } : r);
+        }, CancellationToken.None);
 }

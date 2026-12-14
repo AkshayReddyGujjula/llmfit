@@ -193,8 +193,7 @@ public sealed partial class ModelsReviewRegressionTests
         var shown = new PicksLoad { Load = new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = [] } };
         var coding = new PicksQuery { UseCase = "coding" };
         Assert.True(ModelsCallRules.PicksStale(shown, coding, PicksQuery.Default));
-        Assert.StartsWith("These picks are for the previous options", ModelsCallRules.PicksNote(running: true));
-        Assert.StartsWith("Stopped. These picks are for the previous options", ModelsCallRules.PicksNote(running: false));
+        Assert.StartsWith("Stopped. These picks are for the previous choice", ModelsCallRules.PicksStoppedNote);
         Assert.False(ModelsCallRules.PicksStale(shown, coding, coding));
         Assert.False(ModelsCallRules.PicksStale(PicksLoad.Loading, coding, PicksQuery.Default));
     }

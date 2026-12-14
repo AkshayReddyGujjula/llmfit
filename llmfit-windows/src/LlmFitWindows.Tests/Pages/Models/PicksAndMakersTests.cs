@@ -1,0 +1,203 @@
+using System.Text;
+using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Models;
+using LlmFitWindows.Core.Wire;
+using LlmFitWindows.Tests.TestSupport;
+
+namespace LlmFitWindows.Tests.Pages.Models;
+
+/// <summary>The "What do you want it for?" buttons and the "Well-known makers" switch: which llmfit call they make, when
+/// the picks are read from the table, and that the answer is the one llmfit itself gives.</summary>
+[Collection(ProcessCollection.Name)]
+public sealed class PicksAndMakersTests
+{
+    private static readonly ModelsQuery Makers = ModelsQuery.Default with { Providers = KnownMakers.Providers };
+    private static readonly PicksQuery MakersPicks = PicksQuery.Default with { Providers = KnownMakers.Providers };
+
+    private static ModelsLoad Table(string json)
+    {
+        var rows = ModelsLoad.FitRows(LlmFitParsers.ParseBytes(LlmFitParsers.Fit, Encoding.UTF8.GetBytes(json)));
+        return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows, Facts = TableFacts.From(rows) };
+    }
+
+    private static IReadOnlyList<string> Names(PicksLoad p) => p.Load.Rows.Select(r => r.Name).ToList();
+
+    // ----- the calls -----
+
+    [Fact]
+    public void Each_button_is_llmfits_own_use_case()
+    {
+        Assert.Equal(["Everything", "General", "Coding", "Reasoning", "Chat", "Images", "Search"], PicksQuery.Purposes.Select(p => p.Label));
+        Assert.Equal(PicksQuery.UseCases, PicksQuery.Purposes.Skip(1).Select(p => p.UseCase!));
+        Assert.Equal("--no-dashboard recommend --json", Args(PicksQuery.Default));
+        foreach (var (_, useCase, _) in PicksQuery.Purposes.Skip(1))
+            Assert.Contains("--use-case=" + useCase, Args(PicksQuery.Default with { UseCase = useCase }), StringComparison.Ordinal);
+        static string Args(PicksQuery q) => string.Join(' ', LlmFitCommands.Recommend(q.ToRecommendOptions()).ToArgumentList());
+    }
+
+    [Fact]
+    public void The_switch_is_a_ready_made_choice_of_llmfits_provider_flag()
+    {
+        var args = LlmFitCommands.Fit(Makers.ToFitOptions()).ToArgumentList();
+        Assert.Contains(args, a => a.Contains("DeepSeek,Microsoft,Google,Meta,Alibaba,Mistral AI,nvidia,ibm-granite,OpenAI", StringComparison.Ordinal));
+        Assert.True(KnownMakers.IsChoice(Makers.Providers));
+        Assert.True(KnownMakers.IsChoice([.. KnownMakers.Providers.Reverse()]));
+        Assert.False(KnownMakers.IsChoice(null));
+        Assert.False(KnownMakers.IsChoice([]));
+        Assert.False(KnownMakers.IsChoice([.. KnownMakers.Providers.Skip(1)]));
+        Assert.False(KnownMakers.IsChoice([.. KnownMakers.Providers.Skip(1), "unsloth"]));
+        Assert.Null(ModelsQuery.Default.Providers); // off at the start
+    }
+
+    [Fact]
+    public void The_picks_key_holds_the_switch_and_the_number_of_picks()
+    {
+        Assert.False(MakersPicks.SameCall(PicksQuery.Default));
+        Assert.False(PicksQuery.Default.SameCall(MakersPicks));
+        Assert.True(MakersPicks.SameCall(MakersPicks with { }));
+        Assert.False(MakersPicks.SameCall(MakersPicks with { Limit = 3 }));
+        Assert.False(MakersPicks.SameCall(MakersPicks with { UseCase = "coding" }));
+        Assert.False(MakersPicks.IsCustom);
+    }
+
+    [Fact]
+    public void The_sentence_over_the_picks_is_plain_and_the_tooltip_has_the_command()
+    {
+        Assert.Equal("Picked by llmfit for this PC", PicksQuery.Default.Sentence());
+        Assert.Equal("Picked by llmfit for this PC, for coding, from well-known makers", (MakersPicks with { UseCase = "coding" }).Sentence());
+        Assert.Equal("The same as: llmfit recommend --use-case=coding", (PicksQuery.Default with { UseCase = "coding" }).CommandText());
+        Assert.DoesNotContain("1000000", MakersPicks.CommandText(), StringComparison.Ordinal);
+    }
+
+    // ----- llmfit's provider rule -----
+
+    [Fact]
+    public void Makers_match_as_llmfit_matches_them()
+    {
+        static FitModel M(string json) => LlmFitParsers.ParseBytes(LlmFitParsers.Fit, Encoding.UTF8.GetBytes("{\"models\":[" + json + "]}")).Models![0];
+        Assert.True(KnownMakers.Matches(M("""{"name":"a","provider":"openai"}"""), KnownMakers.Providers));
+        Assert.True(KnownMakers.Matches(M("""{"name":"a","provider":"NVIDIA"}"""), KnownMakers.Providers));
+        Assert.True(KnownMakers.Matches(M("""{"name":"a","provider":"x","gguf_sources":[{"repo":"r","provider":"google"}]}"""), KnownMakers.Providers));
+        Assert.False(KnownMakers.Matches(M("""{"name":"a","provider":"openai-community"}"""), KnownMakers.Providers));
+        Assert.False(KnownMakers.Matches(M("""{"name":"a","provider":"alibaba-nlp"}"""), KnownMakers.Providers));
+        Assert.False(KnownMakers.Matches(M("""{"name":"a"}"""), KnownMakers.Providers));
+    }
+
+    // ----- picks from the table -----
+
+    private const string Rows = """
+        {"models":[
+          {"name":"a/one","fit_level":"Good","category":"Coding"},
+          {"name":"a/two-MLX-4bit","fit_level":"Perfect","category":"Coding"},
+          {"name":"a/three","fit_level":"Marginal","category":"Coding"},
+          {"name":"a/four","fit_level":"Perfect","category":"Chat"},
+          {"name":"a/five","fit_level":"Too Tight","category":"Coding"}]}
+        """;
+
+    [Fact]
+    public void Picks_read_from_the_table_pass_recommends_own_checks()
+    {
+        var t = Table(Rows);
+        Assert.Equal(["a/one", "a/three", "a/four"], Names(PicksFromFit.Read(PicksQuery.Default, t)));
+        Assert.Equal(["a/one", "a/three"], Names(PicksFromFit.Read(PicksQuery.Default with { UseCase = "coding" }, t)));
+        Assert.Equal(["a/one", "a/four"], Names(PicksFromFit.Read(PicksQuery.Default with { MinFit = "good" }, t)));
+        Assert.Equal(["a/four"], Names(PicksFromFit.Read(PicksQuery.Default with { MinFit = "perfect" }, t)));
+        Assert.Equal(["a/one"], Names(PicksFromFit.Read(PicksQuery.Default with { Limit = 1 }, t)));
+    }
+
+    [Fact]
+    public void Only_a_whole_table_in_score_order_can_answer_and_only_for_plain_options()
+    {
+        var q = PicksQuery.Default;
+        var t = ModelsQuery.Default;
+        Assert.True(PicksFromFit.CanAnswer(q, t));
+        Assert.True(PicksFromFit.CanAnswer(q with { UseCase = "chat", MinFit = "good", Limit = 9 }, t with { Search = "x", Reversed = true }));
+        Assert.True(PicksFromFit.CanAnswer(MakersPicks, Makers));
+
+        Assert.False(PicksFromFit.CanAnswer(q, null));
+        Assert.False(PicksFromFit.CanAnswer(q, Makers));
+        Assert.False(PicksFromFit.CanAnswer(MakersPicks, t));
+        Assert.False(PicksFromFit.CanAnswer(q, t with { Source = ModelsSource.Catalogue }));
+        Assert.False(PicksFromFit.CanAnswer(q, t with { Sort = "tps" }));
+        Assert.False(PicksFromFit.CanAnswer(q, t with { Limit = 50 }));
+        Assert.False(PicksFromFit.CanAnswer(q, t with { ToolUse = true }));
+        Assert.False(PicksFromFit.CanAnswer(q, t with { Filters = ModelsFilters.None with { Fit = FitFilter.Perfect } }));
+        Assert.False(PicksFromFit.CanAnswer(q with { Runtime = "llamacpp" }, t));
+        Assert.False(PicksFromFit.CanAnswer(q with { ForceRuntime = "vllm" }, t));
+        Assert.False(PicksFromFit.CanAnswer(q with { Capabilities = ["vision"] }, t));
+        Assert.False(PicksFromFit.CanAnswer(q with { Licenses = ["mit"] }, t));
+        Assert.False(PicksFromFit.CanAnswer(q with { OutputLlamaCpp = true }, t));
+    }
+
+    // ----- the two kept tables -----
+
+    [Fact]
+    public void The_table_for_everyone_and_the_one_for_the_makers_are_kept_side_by_side()
+    {
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("x");
+        var every = Table(Rows);
+        var makers = Table("""{"models":[{"name":"m"}]}""");
+        cache.StoreTable(visit, ModelsQuery.Default, every);
+        cache.StoreTable(visit, Makers, makers);
+        Assert.Same(makers, cache.TableMatching(Makers));
+        Assert.Same(every, cache.TableMatching(ModelsQuery.Default));
+        Assert.Null(cache.TableMatching(ModelsQuery.Default with { Sort = "tps" }));
+        Assert.Null(cache.TableMatching(ModelsQuery.Default with { Providers = ["Meta"] }));
+
+        cache.ForgetKeptTables();
+        Assert.Null(cache.TableMatching(ModelsQuery.Default));
+        Assert.Same(makers, cache.TableMatching(Makers)); // still the table on screen
+
+        // Any other table replaces both, so two big ones are never held at once.
+        cache.StoreTable(visit, ModelsQuery.Default, every);
+        cache.StoreTable(visit, ModelsQuery.Default with { ToolUse = true }, makers);
+        Assert.Null(cache.TableMatching(ModelsQuery.Default));
+
+        cache.StoreTable(visit, ModelsQuery.Default, every);
+        cache.Begin("another engine");
+        Assert.Null(cache.TableMatching(ModelsQuery.Default));
+    }
+
+    // ----- against the engine -----
+
+    /// <summary>For every button, the picks read from <c>fit</c> are exactly what <c>recommend --use-case</c> prints.</summary>
+    [LiveEngineFact]
+    public async Task Picks_from_the_table_equal_llmfit_recommend_for_every_button()
+    {
+        using var runner = new LlmFitRunner(LiveEngines.Require(), TimeSpan.FromMinutes(3));
+        var client = new LlmFitClient(runner);
+        var table = await ModelsLoader.FitAsync(client, ModelsQuery.Default, null, default);
+        Assert.True(table.IsReady, table.Message);
+        foreach (var (label, useCase, _) in PicksQuery.Purposes)
+        {
+            // Ten instead of five, so a difference further down shows too.
+            var q = PicksQuery.Default with { UseCase = useCase, Limit = 10 };
+            var asked = await ModelsLoader.PicksAsync(client, q, null, default);
+            Assert.True(asked.Load.IsReady, asked.Load.Message);
+            Assert.NotEmpty(asked.Load.Rows);
+            Assert.True(Names(asked).SequenceEqual(Names(PicksFromFit.Read(q, table))), label);
+        }
+    }
+
+    /// <summary>With the switch on, the picks read from <c>fit --providers</c> are the first models of those makers in
+    /// recommend's own whole ranking, and each maker's name is one llmfit knows.</summary>
+    [LiveEngineFact]
+    public async Task Makers_picks_are_the_first_ones_in_llmfits_ranking()
+    {
+        using var runner = new LlmFitRunner(LiveEngines.Require(), TimeSpan.FromMinutes(3));
+        var client = new LlmFitClient(runner);
+        var table = await ModelsLoader.FitAsync(client, Makers, null, default);
+        Assert.True(table.IsReady, table.Message);
+        Assert.All(table.Rows, r => Assert.True(KnownMakers.Matches(r.Source!, KnownMakers.Providers), r.Name));
+        foreach (var maker in KnownMakers.Providers)
+            Assert.Contains(table.Rows, r => string.Equals(r.Provider, maker, StringComparison.OrdinalIgnoreCase));
+        foreach (var useCase in new[] { null, "coding" })
+        {
+            var q = MakersPicks with { UseCase = useCase };
+            var asked = await ModelsLoader.PicksAsync(client, q, null, default);
+            Assert.Equal(PicksQuery.DefaultLimit, asked.Load.Rows.Count);
+            Assert.Equal(Names(asked), Names(PicksFromFit.Read(q, table)));
+        }
+    }
+}
