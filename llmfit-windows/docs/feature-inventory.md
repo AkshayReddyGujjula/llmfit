@@ -1,10 +1,10 @@
 # llmfit feature inventory for the Windows app
 
-This is the feature contract for llmfit 1.1.22 on branch `windows-gui`. It covers commands, flags, environment variables read by llmfit, and terminal UI keys and views. The CLI was checked against `--help`, `llmfit-tui/src/main.rs` and `llmfit-tui/src/cluster_cli.rs`. Terminal keys and views follow `llmfit-tui/src/tui_events.rs`, `llmfit-tui/src/tui_app.rs` and `llmfit-tui/src/tui_ui.rs`. Where help or the guides differ from the release code, the code and binary decide.
+This is the feature contract for llmfit 1.1.24, the official release the app ships, on branch `windows-gui`. File and line references below were read in llmfit 1.1.22; 1.1.24 keeps those output forms, and what it adds is listed as `left-out` rows. It covers commands, flags, environment variables read by llmfit, and terminal UI keys and views. The CLI was checked against `--help`, `llmfit-tui/src/main.rs` and `llmfit-tui/src/cluster_cli.rs`. Terminal keys and views follow `llmfit-tui/src/tui_events.rs`, `llmfit-tui/src/tui_app.rs` and `llmfit-tui/src/tui_ui.rs`. Where help or the guides differ from the release code, the code and binary decide.
 
 An `app` row names the responsible `LlmFitWindows.Core.AppPage` and starts with a working CLI form. Angle brackets mark values to supply. Environment rows describe values inherited or passed to the child process. Root options are grouped under `gflag-`. Only the options marked global in clap can appear after a subcommand. The app passes `--json --no-dashboard` on every call and reads plain text for commands that ignore JSON.
 
-The spec also calls for app-owned light and dark themes, a Help link, and static About credits and notices. These are shell requirements. About gets the engine version from `--version` and the build commit from the packaged engine manifest. Updates gets cache age from `update --status`.
+The spec also calls for app-owned light and dark themes, a Help link, and static About credits and notices. These are shell requirements. About gets the engine version from `--version` and the release, commit and signer from the packaged `engine.json`. Updates gets cache age from `update --status`.
 
 | Id | Feature | Kind | Status | Page | Reason |
 |---|---|---|---|---|---|
@@ -35,6 +35,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | cmd-cluster | cluster | command | left-out | - | Multi-node cluster configuration. |
 | cmd-cluster-init | cluster init | command | left-out | - | Interactive or Ray Dashboard cluster discovery. |
 | cmd-cluster-status | cluster status | command | left-out | - | Saved cluster configuration. |
+| cmd-cluster-plan | cluster plan | command | left-out | - | Ranks vLLM server layouts for a saved GPU cluster. Servers, not this PC. New in 1.1.24. |
 | cmd-cluster-clear | cluster clear | command | left-out | - | Remove the saved cluster configuration. |
 | cmd-cluster-help | cluster help | command | left-out | - | Clap help for cluster commands. |
 | cmd-help | help | command | left-out | - | Clap help text. The Help page opens llmfit's documentation URL. |
@@ -59,6 +60,8 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | flag-concurrency-kv-quant | concurrency --kv-quant | flag | app | Plan | via `concurrency <model> --kv-quant q8_0 --json --no-dashboard`. Accepts fp16, fp8, q8_0, q4_0 and tq. |
 | flag-concurrency-context | concurrency --context | flag | app | Plan | via `concurrency <model> --context <tokens> --json --no-dashboard`. Uses a single context length. |
 | flag-concurrency-users | concurrency --users | flag | app | Plan | via `concurrency <model> --users <n> --json --no-dashboard`. Finds the largest context in the estimate that fits the requested sessions. |
+| flag-concurrency-instances | concurrency --instances | flag | left-out | - | Counts separate copies of a model, one server process per user. The Plan page shows sessions that share one copy. New in 1.1.24. |
+| flag-concurrency-codes | concurrency --codes | flag | left-out | - | Prints codes instead of names for fit level and run mode. The app reads the names. New in 1.1.24. |
 | flag-plan-context | plan --context | flag | app | Plan | via `plan <model> --context <tokens> --json --no-dashboard`. Context length is required. |
 | flag-plan-quant | plan --quant | flag | app | Plan | via `plan <model> --context <tokens> --quant <quant> --json --no-dashboard`. Overrides weight quantization. |
 | flag-plan-kv-quant | plan --kv-quant | flag | app | Plan | via `plan <model> --context <tokens> --kv-quant q8_0 --json --no-dashboard`. Selects KV cache representation. |
@@ -79,6 +82,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | flag-recommend-license | recommend --license | flag | app | Models | via `recommend --license <licenses> --json --no-dashboard`. Accepts comma-separated license filters. |
 | flag-recommend-json | recommend --json | flag | app | Models | via `recommend --json --no-dashboard`. Uses the default JSON output. |
 | flag-recommend-output-llamacpp | recommend --output-llamacpp | flag | app | Models | via `recommend --output-llamacpp --json --no-dashboard`. Adds `llamacpp_command` when llmfit can build one for a recommended model. |
+| flag-recommend-family | recommend --family | flag | left-out | - | Ranks one model family for vLLM servers with NVIDIA CUDA or AMD ROCm graphics cards. New in 1.1.24. |
 | flag-download-quant | download --quant, -q | flag | app | GetModels | via `download <model> --quant <quant> --json --no-dashboard`. Matches the quantization string in a GGUF filename. |
 | flag-download-budget | download --budget | flag | app | GetModels | via `download <model> --budget <gb> --json --no-dashboard`. Sets the memory budget for engine-selected quantization. |
 | flag-download-list | download --list | flag | app | GetModels | via `download <model> --list --json --no-dashboard`. Prints repository filenames and sizes without downloading. |
@@ -114,8 +118,21 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | flag-bench-dry-run | bench --dry-run | flag | left-out | - | Only used by `--share`. Long run. |
 | flag-bench-yes | bench --yes | flag | left-out | - | Only used by `--share`. Long run. |
 | flag-cluster-init-ray-url | cluster init --ray-url | flag | left-out | - | Cluster only. |
+| flag-cluster-init-kubeconfig | cluster init --kubeconfig | flag | left-out | - | Cluster only. New in 1.1.24. |
+| flag-cluster-init-kubernetes | cluster init --kubernetes | flag | left-out | - | Cluster only. New in 1.1.24. |
+| flag-cluster-init-context | cluster init --context | flag | left-out | - | Cluster only. New in 1.1.24. |
+| flag-cluster-init-selector | cluster init --selector | flag | left-out | - | Cluster only. New in 1.1.24. |
+| flag-cluster-init-total-capacity | cluster init --total-capacity | flag | left-out | - | Cluster only. New in 1.1.24. |
+| flag-cluster-plan-context | cluster plan --context | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-kv-quant | cluster plan --kv-quant | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-users | cluster plan --users | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-precision | cluster plan --precision | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-nodes | cluster plan --nodes | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-min-fit | cluster plan --min-fit | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-limit | cluster plan --limit | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
+| flag-cluster-plan-csv | cluster plan --csv | flag | left-out | - | `cluster plan` only. New in 1.1.24. |
 | gflag-json | --json | global-flag | app | Models | via `fit --json --no-dashboard`. The app passes `--json` on every call. |
-| gflag-codes | --codes | global-flag | left-out | - | The app reads the display strings; the parser also accepts codes. |
+| gflag-codes | --codes | global-flag | left-out | - | The app reads the display strings; the parser also accepts codes. Since 1.1.24 `concurrency` accepts it too. |
 | gflag-memory | --memory | global-flag | app | Plan | via `fit --memory <size> --json --no-dashboard`. Overrides GPU VRAM. |
 | gflag-memory-percent | --memory-percent | global-flag | app | Plan | via `fit --memory-percent <percent> --json --no-dashboard`. Sets a percentage of detected VRAM. |
 | gflag-ram | --ram | global-flag | app | Plan | via `fit --ram <size> --json --no-dashboard`. Overrides system RAM. |
@@ -156,8 +173,8 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | env-docker-model-runner-host | DOCKER_MODEL_RUNNER_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the Docker Model Runner endpoint for installed model detection. |
 | env-lmstudio-host | LMSTUDIO_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the LM Studio endpoint for installed model detection. |
 | env-lmstudio-api-key | LMSTUDIO_API_KEY | env | app | Settings | via `fit --json --no-dashboard`. Sets the LM Studio bearer token for installed model detection. |
-| env-vllm-host | VLLM_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the vLLM endpoint for installed model detection. |
-| env-vllm-port | VLLM_PORT | env | app | Settings | via `bench <model> --provider vllm --json --no-dashboard`. Sets the local benchmark port. Default 8000. |
+| env-vllm-host | VLLM_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the vLLM endpoint for installed model detection and `bench`. Wins over `VLLM_PORT`. |
+| env-vllm-port | VLLM_PORT | env | app | Settings | via `bench <model> --provider vllm --json --no-dashboard`. Sets the port on this PC for installed model detection and `bench` when `VLLM_HOST` is not set. Default 8000. |
 | env-mlx-lm-host | MLX_LM_HOST | env | app | Settings | via `bench <model> --provider mlx --json --no-dashboard`. Sets the MLX server endpoint. Default http://localhost:8080. |
 | env-ramalama-host | RAMALAMA_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the RamaLama endpoint for installed model detection. |
 | env-ferrum-host | FERRUM_HOST | env | app | Settings | via `bench <model> --provider ferrum --json --no-dashboard`. Sets the Ferrum endpoint. Default http://localhost:8000. |
@@ -214,6 +231,9 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-key-shift-i | I | tui-key | app | Benchmark | via `bench --all --quality --json --no-dashboard`. Runs or reruns quality benchmarks. CLI batch discovery includes all supported providers. The terminal view runs Ollama. |
 | tui-key-bench-routing | r (in the inference bench) | tui-key | app | Benchmark | via `bench --all --routing --json --no-dashboard`. Shows the routing matrix from JSON. |
 | tui-key-bench-pending | c (in the inference bench) | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-key-bench-skip | Space (in the inference bench) | tui-key | left-out | - | terminal UI only; `bench --skip` is on the Benchmark page. New in 1.1.24. |
+| tui-key-bench-only-shown | o (in the inference bench) | tui-key | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands. New in 1.1.24. |
+| tui-key-shift-k | K | tui-key | left-out | - | Opens the cluster plan view. Servers, not this PC. New in 1.1.24. |
 | tui-key-bench-detail | Enter (Inference Bench) | tui-key | app | Benchmark | via `bench <model> --quality --json --no-dashboard`. Shows per-test results such as TTFT, speed and latency. |
 | tui-key-bench-stop | q or Esc, then q or y (Inference Bench) | tui-key | app | Benchmark | via `bench --all --quality --json --no-dashboard`. Cancel stops the child process. CLI quality JSON arrives only at completion. |
 | tui-key-bench-offer-confirm | Enter (benchmark offer) | tui-key | left-out | - | No selected-model offer popup from the model list; run benchmarks from the Benchmark page. |
@@ -278,13 +298,14 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | tui-view-inference-bench-detail | Inference Bench model detail | tui-view | app | Benchmark | via `bench <model> --quality --json --no-dashboard`. Shows per-role and per-test results. |
 | tui-view-routing-matrix | Routing matrix | tui-view | app | Benchmark | via `bench --all --routing --json --no-dashboard`. Shows the engine's routing and runner-up data. |
 | tui-view-bench-cache | Inference Bench cache and resume | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
+| tui-view-cluster-plan | Cluster plan | tui-view | left-out | - | The terminal view of `cluster plan`. Servers, not this PC. New in 1.1.24. |
 | tui-view-filter-popup | filter popup | tui-view | app | Models | via `fit --json --no-dashboard`, then the terminal UI's own filter rule (tui_app.rs apply_filters: same fields, same thresholds) applied to the rows llmfit returned. No new values. |
 | tui-view-status-bar | status bar | tui-view | left-out | - | Terminal mode labels and key hints. |
 | tui-view-themes | terminal colour themes | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | tui-view-boot | Terminal boot screen | tui-view | left-out | - | terminal UI only; no llmfit command gives this, and the app only runs llmfit commands |
 | other-mouse | mouse navigation | other | left-out | - | Terminal mouse handling; the app uses standard Windows pointer controls. |
 | other-model-table-sort | Sort returned model columns | other | app | Models | via `fit --sort score --json --no-dashboard`. The app may sort the returned fields and reverse the display order. |
-| other-mcp-server | MCP stdio server | other | left-out | - | Agent tool mode, not a desktop feature. |
+| other-mcp-server | MCP stdio server | other | left-out | - | Agent tool mode, not a desktop feature. 1.1.24 adds `estimate_storage` and more tools to it. |
 | other-nats-events | NATS events | other | left-out | - | Cluster and event publishing only. |
 | other-web-dashboard | web dashboard | other | left-out | - | The app replaces it. |
 | other-rest-api | REST API | other | left-out | - | The `serve` server. The app invokes the CLI directly. |

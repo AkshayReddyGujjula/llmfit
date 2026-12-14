@@ -84,6 +84,14 @@ Tests and tools build their own `new EngineHost(exePath, defaults)`; the app use
 - `EngineLocator.Resolve()` gives the engine path: the environment variable `LLMFIT_WINDOWS_ENGINE` when set,
   else `<app folder>\engine\llmfit.exe`. It never throws: an override that is not a usable path comes back as
   written and the engine shows as Missing.
+- The engine is the official llmfit release, never built here. `tools\fetch-official-engine.ps1` holds the release's
+  version, commit and SHA-256 values, checks the zip, `llmfit.exe` and its SignPath Foundation signature, and fills
+  `engine\`: `llmfit.exe`, `LICENSE`, `vcruntime140.dll` (the one file `llmfit.exe` loads that Windows does not bring;
+  Microsoft's signature is checked) and `engine.json`. Only `engine.json` is committed. It holds `version`, `tag`,
+  `commit` (the tag's full commit), `source`, `assetUrl`, `archiveSha256`, `sha256` (of `llmfit.exe`), `signer` and
+  `runtime` (`file`, `version`, `sha256`). `EngineManifestReader` reads it for About and Updates.
+- The oldest accepted engine is 1.1.23, the first release with the graphics memory fix for Intel laptops that share
+  memory.
 - `EngineProbe.CheckAsync(path?)` runs `llmfit --no-dashboard --version` and returns an `EngineStatus`:
   `Ready`, `Missing`, `Broken` (would not start, crashed, hung, or printed no version) or `TooOld` (older than
   `ProductInfo.MinimumEngineVersion`, compared numerically; a suffix such as `-dev` is ignored). It never throws
@@ -250,7 +258,7 @@ Stop.
 
 ## Tests and fixtures
 
-- `Tests\Fixtures\real\`: outputs captured from the built engine with the app's exact argument lists
+- `Tests\Fixtures\real\`: outputs captured from llmfit 1.1.22 (plus the fix that 1.1.23 brought) with the app's exact argument lists
   (`Tests\Tools\capture_real_fixtures.py`), with `manifest.json`. User name, home path and machine name are
   scrubbed. `list.json` is the first 20 entries of the full output, cut as text so every byte is llmfit's.
   Fixtures keep llmfit's own text exactly, including characters the project's own writing avoids.
@@ -259,10 +267,10 @@ Stop.
 - `FakeLlmFit`: a test double that plays scenarios (`FAKE_LLMFIT_SCENARIO`) or replays both fixture sets by
   argument match or by case name (`FAKE_LLMFIT_CASE=download/success`). It answers `--version` (the version gate)
   with `FAKE_LLMFIT_VERSION` in both modes, unless a scenario sets `"answers_version": true`.
-- Live-engine tests run the contract against the built engine and the official v1.1.22 binary, one fact per
-  engine, through a guard that allows only commands that are safe on the development laptop. A missing engine
-  shows its facts as skipped with the reason and path. A release run sets `LLMFIT_WINDOWS_RELEASE=1`: nothing is
-  skipped, a missing engine fails, and the official engine must match the published v1.1.22 binary's SHA-256.
+- Live-engine and parity tests run against the exe the app ships, `llmfit-windows\engine\llmfit.exe`, and no other,
+  through a guard that allows only commands that are safe on the development laptop. The exe must have the SHA-256 in
+  `engine.json`, else the tests fail. When the exe is missing the tests show as skipped with the reason and path. A
+  release run sets `LLMFIT_WINDOWS_RELEASE=1`: nothing is skipped and a missing engine fails.
   The full-size capture tests skip the same way when the capture is not on the machine.
 - llmfit's own schemas (`llmfit-core\data\schema.json` for catalogue entries, `llmfit-core\data\hardware\schema.json`
   for profiles) validate the `list`, `search` and `hardware show` fixtures.
