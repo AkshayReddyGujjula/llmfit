@@ -116,7 +116,6 @@ public partial class App : Application
             else if (_options.Quiet) _window.ShowQuietly(offScreen: false);
             else _window.Activate();
             _startupComplete = true;
-            CloseLoadingWindowWhenDrawn();
             _log.LogInformation("Main window shown.");
             Program.Single?.SetHandler(OnSecondLaunch);
 
@@ -127,6 +126,8 @@ public partial class App : Application
                 return;
             }
             _window.NavigateToStart();
+            // Only now: a start that fails while the first page opens must not count as a good one for the launcher.
+            CloseLoadingWindowWhenDrawn();
         }
         catch (Exception ex)
         {

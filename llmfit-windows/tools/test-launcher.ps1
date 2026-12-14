@@ -534,6 +534,15 @@ function StandIn-Cases {
         Check 'closing it leaves the app alone' $w
         Close-App $c $w
     }
+    Case 'the app is slow, and opens while the message shows' {
+        param($c)
+        $env:STANDIN = 'silent'
+        $p = Start-It $c
+        [void](Expect-Problem $c $p 'slow')
+        $w = Expect-App $c $p # nobody presses a button: the loading window goes by itself
+        Check 'it was started only once' (([regex]::Matches((Log-Of $c), 'App started')).Count -eq 1)
+        Close-App $c $w
+    }
     Case 'the app hands over to a copy that is open' {
         param($c)
         $env:STANDIN = 'handover'

@@ -99,12 +99,26 @@ namespace AppLauncher
                     }
                     Problem = p;
                     NeedWindow.Set();
-                    if (WaitHandle.WaitAny(new WaitHandle[] { _retry, _cancelled }) == 1) return;
+                    if (p.StillStarting) { if (!WaitMore()) return; }
+                    else if (WaitHandle.WaitAny(new WaitHandle[] { _retry, _cancelled }) == 1) return;
                     ExitCode = 0;
                     Log.Write(p.StillStarting ? "Waiting longer." : "Trying again.");
                 }
             }
             finally { Finished.Set(); }
+        }
+
+        /// <summary>While "This is taking longer than usual" shows: the user may press a button, or the app may open or
+        /// end by itself, and then the message goes away. False when the user closed the loading window.</summary>
+        private bool WaitMore()
+        {
+            using (var ended = new ManualResetEvent(false))
+            {
+                ended.SafeWaitHandle = new Microsoft.Win32.SafeHandles.SafeWaitHandle(_app.Handle, false);
+                if (WaitHandle.WaitAny(new WaitHandle[] { _retry, _cancelled, _ready, _failed, ended }) == 1) return false;
+            }
+            Problem = null;
+            return true;
         }
 
         // ---- Make the unpacked app ready ----
@@ -173,10 +187,10 @@ namespace AppLauncher
                     p.StartInfo = new ProcessStartInfo(file, Config.Get(c + ".args", ""))
                     {
                         UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                        RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(file), StandardOutputEncoding = Encoding.UTF8,
+                        RedirectStandardInput = true, WorkingDirectory = Path.GetDirectoryName(file), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
                     };
                     p.OutputDataReceived += (_, e) => { lock (output) output.Append(e.Data).Append(' '); };
-                    p.ErrorDataReceived += (_, e) => { };
+                    p.ErrorDataReceived += (_, e) => { lock (output) output.Append(e.Data).Append(' '); }; // some programs answer here
                     var watch = Stopwatch.StartNew();
                     try { p.Start(); }
                     catch (Win32Exception e) { throw new CheckFailedException(relative + ": " + e.Message); }
@@ -282,7 +296,9 @@ namespace AppLauncher
                 case NotEnoughSpaceException s:
                     return Make("space", ExitSpace, s.Message, "needed", Config.Size(s.Needed), "free", Config.Size(s.Free));
                 case CheckFailedException _: return Make("check", ExitCheck, e.Message);
-                case Win32Exception _ when _installer != null: return Make("start", ExitStart, e.Message);
+                case Win32Exception _ when _installer != null:
+                    _readAll = true; // a broken exe has the right size: read every file before the next try
+                    return Make("start", ExitStart, e.Message);
                 case IOException _ when (error == 112 || error == 39) && _installer != null: return Explain(_installer.SpaceRanOut(e));
                 case IOException _ when error == 32 || error == 33 || error == 5: return Make("inuse", ExitInUse, e.Message);
                 case UnauthorizedAccessException _:
