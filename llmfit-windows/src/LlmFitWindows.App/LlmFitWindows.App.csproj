@@ -25,6 +25,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- One-file build, only with -p:PublishSingleFile=true at publish. Normal builds, tests and the walk stay as they are. -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
   <!-- The app icon is designed in llmfit-windows\assets\icon\ (never in this project). -->
   <PropertyGroup>
     <LlmFitWindowsRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</LlmFitWindowsRoot>
@@ -62,6 +70,18 @@
     <None Include="$(LlmFitWindowsRoot)\tests\ui-states\*.json" Link="ui-states\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
+
+  <!-- One-file build: what tools\publish.ps1 otherwise copies beside the exe (engine, licences) goes inside, and test
+       states, XAML sources and notes for developers stay out. LlmFitExtraFiles is the folder publish-single.ps1 fills. -->
+  <Target Name="LlmFitWindowsSingleFileContents" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(PublishSingleFile)' == 'true'">
+    <Error Condition="!Exists('$(LlmFitExtraFiles)\engine\llmfit.exe') Or !Exists('$(LlmFitExtraFiles)\engine\engine.json')"
+           Text="The one-file build needs the engine. Publish with tools\publish-single.ps1." />
+    <ItemGroup>
+      <_LlmFitExtra Include="$(LlmFitExtraFiles)\**\*" />
+      <ResolvedFileToPublish Include="@(_LlmFitExtra)" RelativePath="%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.xaml' Or '%(Extension)' == '.md' Or $([System.String]::Copy('%(RelativePath)').StartsWith('ui-states'))" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="LlmFitWindowsCheckIcon" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(AppIconFile)')"

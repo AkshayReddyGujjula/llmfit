@@ -26,6 +26,8 @@ public static class Program
     [STAThread]
     private static int Main()
     {
+        // Must come first: a one-file build runs from its unpack folder, and the Windows App SDK has to be told.
+        Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppPaths.Payload);
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         // Unpackaged apps must read the real command line.
@@ -45,7 +47,7 @@ public static class Program
             options = options.WithToolDataDir(dataDirEnv, Path.GetTempPath(), $"{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}");
             if (given is null && !options.IsWalk && options.DataDir is not null) ownTempData = options.DataDir;
             Options = options;
-            var data = DataFolder.Resolve(options.DataDir ?? dataDirEnv, AppContext.BaseDirectory,
+            var data = DataFolder.Resolve(options.DataDir ?? dataDirEnv, AppPaths.ExeFolder,
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             Data = data;
             LoggerProvider = new FileLoggerProvider(data.LogsFolder);

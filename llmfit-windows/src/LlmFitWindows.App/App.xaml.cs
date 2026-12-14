@@ -84,8 +84,8 @@ public partial class App : Application
     {
         try
         {
-            _log.LogInformation("{Product} starting. Data folder {Folder} ({Kind}). Exe folder {Exe}. Args: {Args}",
-                ProductInfo.ProductName, Data.Path, Data.Kind, AppContext.BaseDirectory, string.Join(' ', Environment.GetCommandLineArgs().Skip(1)));
+            _log.LogInformation("{Product} starting. Data folder {Folder} ({Kind}). Exe folder {Exe}. App files {Payload}. Args: {Args}",
+                ProductInfo.ProductName, Data.Path, Data.Kind, AppPaths.ExeFolder, AppPaths.Payload, string.Join(' ', Environment.GetCommandLineArgs().Skip(1)));
             foreach (var e in _options.Errors) _log.LogWarning("Launch option ignored: {Error}", e);
             foreach (var u in _options.Unknown) _log.LogWarning("Unknown launch option ignored: {Arg}", u);
 
