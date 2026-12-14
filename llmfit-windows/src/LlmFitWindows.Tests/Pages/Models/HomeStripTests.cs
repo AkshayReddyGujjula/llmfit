@@ -87,7 +87,8 @@ public sealed class HomeStripTests
         Assert.Equal(new FitSummary(1, 2, 0, 0), facts.Summary);
         // The names Compare may suggest: never a row of "Show incompatible", which llmfit diff does not know.
         Assert.Equal(["a", "b", "c"], facts.Names.Order());
-        Assert.Equal(["b", "c"], TableFacts.From([rows[0] with { NonRunnable = true }, rows[1], rows[2]]).Names.Order());
+        var more = ModelsLoad.FitRows(Doc("""{"models":[{"name":"a","fit_level":"Good"},{"name":"mlx","fit_level":"Too Tight","runtime":"unsupported"}]}"""));
+        Assert.Equal(["a"], TableFacts.From(more).Names);
     }
 
     [Fact]
