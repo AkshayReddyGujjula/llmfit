@@ -80,6 +80,19 @@ $resolved = foreach ($l in $lines) {
     $l
 }
 
+# The programs the launcher asks must give the answer it waits for: a wrong line here would stop the app on every PC.
+$made = @{}
+foreach ($l in $resolved) { if ($l -match '^\s*(check\d+)\.(\w+)\s*=\s*(.*?)\s*$') { if (-not $made[$Matches[1]]) { $made[$Matches[1]] = @{} }; $made[$Matches[1]][$Matches[2]] = $Matches[3] } }
+foreach ($c in $made.Values) {
+    if (-not ($files -contains $c.file)) { Fail "the app folder has no $($c.file)" }
+    $i = New-Object Diagnostics.ProcessStartInfo((Join-Path $AppFolder $c.file), $c.args)
+    $i.UseShellExecute = $false; $i.CreateNoWindow = $true; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+    $p = [Diagnostics.Process]::Start($i)
+    $err = $p.StandardError.ReadToEndAsync(); $said = $p.StandardOutput.ReadToEnd() + ' ' + $err.Result
+    $p.WaitForExit()
+    if ($p.ExitCode -ne 0 -or -not " $(($said -split '\s+') -join ' ') ".Contains(" $($c.expect) ")) { Fail "$($c.file) answered '$($said.Trim())', not '$($c.expect)'" }
+}
+
 # ---- 2. Build the launcher (in a folder of its own, so no build output lands in the source) ----
 $work = Join-Path ([IO.Path]::GetTempPath()) ('launcher-pack-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $work | Out-Null

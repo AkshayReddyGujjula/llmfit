@@ -10,6 +10,7 @@ namespace AppLauncher
     /// APP_LAUNCHER_TEST_THREADS       number of unpacking threads
     /// APP_LAUNCHER_TEST_THEME         light or dark
     /// APP_LAUNCHER_TEST_SHOTS         folder: the live window saves a picture of itself at each stage
+    /// APP_LAUNCHER_TEST_SCALE        the screen's scaling in percent, instead of the real one
     /// APP_LAUNCHER_TEST_GALLERY       folder: draw every state in both themes and three sizes there, then exit
     /// APP_LAUNCHER_TEST_HOME          pretend the user's exe is in this folder (for a drive root)
     /// </code></summary>

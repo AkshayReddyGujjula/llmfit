@@ -149,7 +149,7 @@ function Check([string]$what, $ok, [string]$more = '') {
     if ($ok) { Write-Host "    ok    $what" } else { Write-Host "    FAIL  $what $more" -ForegroundColor Red }
 }
 function Set-Hook([string]$name, $value) { [Environment]::SetEnvironmentVariable("APP_LAUNCHER_TEST_$name", $value) }
-$hooks = 'LOCALAPPDATA', 'DELAY_MS', 'FREE_BYTES', 'THREADS', 'THEME', 'SHOTS', 'GALLERY', 'HOME'
+$hooks = 'LOCALAPPDATA', 'DELAY_MS', 'FREE_BYTES', 'THREADS', 'THEME', 'SHOTS', 'GALLERY', 'HOME', 'SCALE'
 
 # One case in folders of its own: $c.Home (where the user's exe is) and $c.Local (instead of %LOCALAPPDATA%).
 function Case([string]$name, [scriptblock]$body, [string]$homeName = 'exe', [string]$localName = 'local') {
@@ -236,9 +236,10 @@ function Cut([string]$file, [double]$part) { $s = [IO.File]::Open($file, 'Open',
 function Expect-Problem($c, [int]$p, [string]$kind) {
     $got = Until { (Log-Of $c) -match "Problem \($kind\)" }
     Check "says: $($script:ini["error.$kind.title"])" $got (Log-Of $c)
+    # A problem found at once is in the log before the window is there: wait until it is drawn, as a user does.
+    $w = Until { if ((Log-Of $c) -match 'Loading window drawn') { Window $p } } 20
     Start-Sleep -Milliseconds 250
-    $w = Window $p
-    Check 'the message is in a window' $w
+    Check 'the message is in a window' ($w -and $w.Title -eq $script:ini['name']) $w.Title
     Check 'the app was not started' ((Log-Of $c) -notmatch 'App started' -or $kind -in 'start', 'slow')
     $w
 }
@@ -271,7 +272,8 @@ function Make-StandIn {
     $script:standin = Join-Path $run 'standin'
     $bin = Join-Path $standin 'bin'
     New-Item -ItemType Directory -Force -Path $bin, (Join-Path $standin 'data\deep') | Out-Null
-    # STANDIN: "" a normal app; "crash" ends with code 3; "silent" shows no window; "handover" ends with code 0 at once.
+    # STANDIN: "" a normal app; "crash" ends with code 3; "silent" shows no window; "handover" ends with code 0 at once;
+    # "failed" says that it cannot start.
     Add-Type -OutputType WindowsApplication -OutputAssembly (Join-Path $standin 'StandIn.exe') -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System; using System.IO; using System.Text; using System.Threading; using System.Windows.Forms; using System.Runtime.InteropServices;
 static class StandIn {
@@ -280,9 +282,12 @@ static class StandIn {
         var home = Environment.GetEnvironmentVariable("APP_LAUNCHER_HOME");
         var mode = Environment.GetEnvironmentVariable("STANDIN");
         var local = Environment.GetEnvironmentVariable("APP_LAUNCHER_TEST_LOCALAPPDATA");
-        File.WriteAllText(Path.Combine(local, "standin.txt"), "home=" + home + "\ncwd=" + Environment.CurrentDirectory + "\nline=" + Marshal.PtrToStringUni(GetCommandLineW()) + "\nargs=" + string.Join("|", args), new UTF8Encoding(false));
+        var said = "home=" + home + "\ncwd=" + Environment.CurrentDirectory + "\nline=" + Marshal.PtrToStringUni(GetCommandLineW()) + "\nargs=" + string.Join("|", args);
+        // Two stand-ins may start in the same moment and write this file together.
+        for (var i = 0; ; i++) { try { File.WriteAllText(Path.Combine(local, "standin.txt"), said, new UTF8Encoding(false)); break; } catch (IOException) { if (i == 20) throw; Thread.Sleep(50); } }
         if (mode == "crash") return 3;
         if (mode == "handover") return 0;
+        if (mode == "failed") { EventWaitHandle f2; if (EventWaitHandle.TryOpenExisting(Environment.GetEnvironmentVariable("APP_LAUNCHER_READY") + ".Failed", out f2)) f2.Set(); Thread.Sleep(500); return 1; }
         if (Array.IndexOf(args, "--quiet") >= 0) { Thread.Sleep(300); return 7; }
         if (mode == "silent") { Thread.Sleep(4000); }
         var f = new Form { Text = "Stand-in app & more", Width = 400, Height = 300 };
@@ -432,16 +437,20 @@ function StandIn-Cases {
         Check 'nothing was unpacked again' ((Log-Of $c) -notmatch 'files again')
         Close-App $c $w
     }
-    Case 'the exe is cut short' {
-        param($c)
-        Cut $c.Exe 0.6
-        Set-Hook 'SHOTS' (Join-Path $shots 'problems')
-        $p = Start-It $c
-        $w = Expect-Problem $c $p 'damaged'
-        Check 'nothing was written' (-not (Finished-Folder $c) -and (Leftovers $c).Count -eq 0)
-        [LauncherTest]::Close($w.Handle)
-        Check 'Close ends it' ([LauncherTest]::Wait($p, 10000))
-        Check 'exit code 100' ([LauncherTest]::ExitCode($p) -eq 100)
+    # A message at the very start, at each scaling: at 100% the window once failed to draw it.
+    foreach ($scale in 100, 150, 200) {
+        Case "the exe is cut short, screen at $scale%" {
+            param($c)
+            Cut $c.Exe 0.6
+            Set-Hook 'SCALE' $scale
+            Set-Hook 'SHOTS' (Join-Path $shots "problems-$scale")
+            $p = Start-It $c
+            $w = Expect-Problem $c $p 'damaged'
+            Check 'nothing was written' (-not (Finished-Folder $c) -and (Leftovers $c).Count -eq 0)
+            [LauncherTest]::Close($w.Handle)
+            Check 'Close ends it' ([LauncherTest]::Wait($p, 10000))
+            Check 'exit code 100' ([LauncherTest]::ExitCode($p) -eq 100)
+        }
     }
     Case 'the exe has one changed byte' {
         param($c)
@@ -492,6 +501,9 @@ function StandIn-Cases {
         $p = Start-It $c
         $w = Expect-Problem $c $p 'check'
         Check 'not marked as ready' (-not (Finished-Folder $c))
+        [void][LauncherTest]::Click($w.Handle, $script:ini['text.retry'])
+        Check 'Try again asks the program again' (Until { ([regex]::Matches((Log-Of $c), 'Problem \(check\)')).Count -eq 2 } 10)
+        Check 'and does not read the files again' ((Log-Of $c) -match 'only the checks run again')
         $env:STANDIN_CHECK = 'hang'
         $q = Start-It $c '--quiet' -OnScreen # waits for the first one, which is still open
         [LauncherTest]::Close($w.Handle)
@@ -501,6 +513,14 @@ function StandIn-Cases {
         $half = Get-ChildItem -LiteralPath $c.Root -Directory | Select-Object -First 1
         Remove-Item -LiteralPath (Join-Path $half.FullName 'bin\tool.exe') -Force # as an antivirus does
         $p = Start-It $c; $w = Expect-App $c $p; Close-App $c $w
+    }
+    Case 'the app says itself that it cannot start' {
+        param($c)
+        $p = Start-It $c; Close-App $c (Expect-App $c $p)
+        $env:STANDIN = 'failed'
+        $p = Start-It $c
+        Check 'code 105 and no message of the launcher' ([LauncherTest]::Wait($p, 20000) -and [LauncherTest]::ExitCode($p) -eq 105 -and (Log-Of $c) -notmatch 'Problem')
+        Check 'the next start reads every file' (-not (Finished-Folder $c))
     }
     Case 'the app ends at once, then Try again' {
         param($c)
@@ -548,6 +568,23 @@ function StandIn-Cases {
         $env:STANDIN = 'handover'
         $p = Start-It $c
         Check 'the launcher closes with code 0 and no message' ([LauncherTest]::Wait($p, 20000) -and [LauncherTest]::ExitCode($p) -eq 0 -and (Log-Of $c) -notmatch 'Problem')
+    }
+    Case 'the app hands over to another version that is open, then Try again' {
+        param($c)
+        $p = Start-It $c; $w = Expect-App $c $p          # 2.5 stays open
+        $new = Join-Path $c.Home 'new.exe'
+        Pack $script:standinConfig $standin $new '2.6'
+        $env:STANDIN = 'handover'
+        $q = Start-It $c '' -exe $new
+        Check 'says that another version is open' (Until { (Log-Of $c) -match 'Problem \(older\)' })
+        $m = Until { Window $q }
+        Check 'the message is in a window' $m
+        [LauncherTest]::Close($w.Handle)
+        Until { @(Running $c | Where-Object Name -eq 'StandIn.exe').Count -eq 0 } 15 | Out-Null
+        $env:STANDIN = ''
+        [void][LauncherTest]::Click($m.Handle, $script:ini['text.retry'])
+        Check 'Try again starts the app once more' (Until { ([regex]::Matches((Log-Of $c), 'App started')).Count -eq 3 } 10)
+        [LauncherTest]::Close($m.Handle); [void][LauncherTest]::Wait($q, 10000)
     }
     Case 'a second start while the first unpacks' {
         param($c)

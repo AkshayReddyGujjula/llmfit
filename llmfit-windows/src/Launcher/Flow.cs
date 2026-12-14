@@ -38,6 +38,7 @@ namespace AppLauncher
         private Installer _installer;
         private Process _app;
         private bool _readAll; // the app did not start last time: read every file before the next try
+        private bool _filesGood; // this launcher read or wrote every file already: a next try runs only the checks
         private EventWaitHandle _ready, _failed;
 
         /// <summary>Set when there is something to show at once: a first unpack, or a problem.</summary>
@@ -100,7 +101,11 @@ namespace AppLauncher
                     Problem = p;
                     NeedWindow.Set();
                     if (p.StillStarting) { if (!WaitMore()) return; }
-                    else if (WaitHandle.WaitAny(new WaitHandle[] { _retry, _cancelled }) == 1) return;
+                    else if (WaitHandle.WaitAny(new WaitHandle[] { _retry, _cancelled }) == 1)
+                    {
+                        if (_readAll) _installer?.Distrust(); // the app did not start: the next start reads every file
+                        return;
+                    }
                     ExitCode = 0;
                     Log.Write(p.StillStarting ? "Waiting longer." : "Trying again.");
                 }
@@ -153,7 +158,10 @@ namespace AppLauncher
                 Log.Write("Making version " + Config.Version + " ready (" + state + ") in " + _installer.Folder);
                 _installer.DeleteLeftovers();
                 var bad = 0;
-                if (state == InstallState.Missing) _installer.Unpack(); else bad = _installer.Repair();
+                if (state == InstallState.Missing) _installer.Unpack();
+                else if (!_filesGood || _installer.AnyWrongSize()) bad = _installer.Repair();
+                else Log.Write("The files were good a moment ago: only the checks run again.");
+                _filesGood = true;
                 Log.Write("Files ready after " + watch.ElapsedMilliseconds + " ms.");
                 if (state != InstallState.CheckOnce || bad > 0 || _readAll) RunChecks();
                 _installer.WriteMarker(settled: state == InstallState.CheckOnce && bad == 0);
@@ -254,26 +262,31 @@ namespace AppLauncher
                     return null;
                 }
                 var seconds = Config.Number("start.timeout", 60);
-                switch (WaitHandle.WaitAny(new WaitHandle[] { _ready, ended, _cancelled, _failed }, seconds * 1000))
+                switch (WaitHandle.WaitAny(new WaitHandle[] { _ready, _failed, ended, _cancelled }, seconds * 1000)) // the app's own word comes before its end
                 {
                     case 0:
                         AppSignalled = true;
                         Log.Write("The app's window is showing.");
                         return null;
                     case 1:
+                        ExitCode = ExitStart;
+                        Log.Write("The app could not start and says so itself.");
+                        _installer.Distrust(); // a changed file may be the cause: the next start reads them all
+                        return null;
+                    case 2:
                         var code = _app.ExitCode;
                         _app.Dispose();
                         _app = null;
-                        // 0 without a window of its own: it brought the copy that is already open to the front.
+                        // 0 without a window of its own: it brought the copy that is already open to the front. When that
+                        // copy is another version, say so: the user expects this one.
+                        if (code == 0 && !_ready.WaitOne(0) && _installer.OtherVersionRuns())
+                            return Make("older", ExitInUse, "Another version of the app is open.");
                         if (code == 0 || _ready.WaitOne(0)) { ExitCode = code; Log.Write("The app ended with code " + code + "."); return null; }
                         _readAll = true;
+                        _filesGood = false;
                         return Make("start", ExitStart, "The app ended with code " + code + " (0x" + code.ToString("X8") + ").");
-                    case 2:
-                        return null; // the user closed the loading window; the app goes on
                     case 3:
-                        ExitCode = ExitStart;
-                        Log.Write("The app could not start and says so itself.");
-                        return null;
+                        return null; // the user closed the loading window; the app goes on
                     default:
                         var p = Make("slow", ExitStart, "No window after " + seconds + " seconds.");
                         p.StillStarting = true;
@@ -297,9 +310,12 @@ namespace AppLauncher
                     return Make("space", ExitSpace, s.Message, "needed", Config.Size(s.Needed), "free", Config.Size(s.Free));
                 case CheckFailedException _: return Make("check", ExitCheck, e.Message);
                 case Win32Exception _ when _installer != null:
+                    _filesGood = false;
                     _readAll = true; // a broken exe has the right size: read every file before the next try
                     return Make("start", ExitStart, e.Message);
                 case IOException _ when (error == 112 || error == 39) && _installer != null: return Explain(_installer.SpaceRanOut(e));
+                // Windows says the file holds a virus: the antivirus does not let us write or read one of the programs.
+                case IOException _ when (error == 225 || error == 226) && _installer != null: return Make("check", ExitCheck, e.Message);
                 case IOException _ when error == 32 || error == 33 || error == 5: return Make("inuse", ExitInUse, e.Message);
                 case UnauthorizedAccessException _:
                 case IOException _: return Make("folder", ExitFolder, e.Message);

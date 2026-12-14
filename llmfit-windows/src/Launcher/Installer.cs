@@ -64,6 +64,11 @@ namespace AppLauncher
             return marker.TryGetValue("boot", out var boot) && SameBoot(boot) ? InstallState.Ready : InstallState.CheckOnce;
         }
 
+        public bool AnyWrongSize() => WrongSizes().Count > 0;
+
+        /// <summary>Takes the marker away, so the next start reads every file.</summary>
+        public void Distrust() => TryDelete(Marker);
+
         private List<PackedFile> WrongSizes()
         {
             var root = Native.AlwaysLong(Folder);
@@ -152,9 +157,11 @@ namespace AppLauncher
                     // Another session may have finished the same version meanwhile: Repair (called next) checks it.
                     if (Directory.Exists(Native.Long(Folder))) { DeleteFolder(temp); Repair(); return; }
                     // An antivirus may still be reading the new files: give it time.
-                    if (sw.ElapsedMilliseconds > 15000) throw;
+                    // A slow disk needs longer, and giving up means unpacking everything again.
+                    _flow.ThrowIfCancelled();
+                    if (sw.ElapsedMilliseconds > 60000) throw;
                     Thread.Sleep(wait);
-                    wait = Math.Min(wait * 2, 1000);
+                    wait = Math.Min(wait * 2, 250);
                 }
             }
         }
@@ -173,18 +180,23 @@ namespace AppLauncher
             Parallel(rest, () => new byte[Buffer], (f, buffer) =>
             {
                 var path = Native.Long(Path.Combine(Folder, f.Path));
-                using (var sha = PayloadFormat.NewSha256())
-                using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
+                try
                 {
-                    int n;
-                    while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
+                    using (var sha = PayloadFormat.NewSha256())
+                    using (var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
                     {
-                        sha.TransformBlock(buffer, 0, n, null, 0);
-                        _flow.Advance(n);
+                        int n;
+                        while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            sha.TransformBlock(buffer, 0, n, null, 0);
+                            _flow.Advance(n);
+                        }
+                        sha.TransformFinalBlock(buffer, 0, 0);
+                        if (PayloadFormat.Hex(sha.Hash) != f.Sha256) lock (bad) bad.Add(f);
                     }
-                    sha.TransformFinalBlock(buffer, 0, 0);
-                    if (PayloadFormat.Hex(sha.Hash) != f.Sha256) lock (bad) bad.Add(f);
                 }
+                // A bad spot on the disk: unpack the file again. A file that is only in use is not bad.
+                catch (IOException e) when ((e.HResult & 0xFFFF) is var error && (error == 23 || error == 1117 || error == 1392)) { lock (bad) bad.Add(f); }
             });
             if (bad.Count == 0) return 0;
             Log.Write("Unpacking " + bad.Count + " of " + _payload.Files.Count + " files again. First: " + bad[0].Path);
@@ -359,9 +371,23 @@ namespace AppLauncher
 
         private static bool RunsFrom(string folder)
         {
-            var ids = new int[4096];
-            if (!Native.EnumProcesses(ids, ids.Length * 4, out var bytes)) return true;
             var start = folder.TrimEnd('\\') + "\\";
+            return AnyProcess(file => file.StartsWith(start, StringComparison.OrdinalIgnoreCase)) ?? true;
+        }
+
+        /// <summary>The app runs from another version's folder.</summary>
+        public bool OtherVersionRuns()
+        {
+            string root = Root.TrimEnd('\\') + "\\", ours = Folder + "\\", exe = "\\" + Config.AppExe;
+            return AnyProcess(file => file.StartsWith(root, StringComparison.OrdinalIgnoreCase) && file.EndsWith(exe, StringComparison.OrdinalIgnoreCase)
+                && !file.StartsWith(ours, StringComparison.OrdinalIgnoreCase)) ?? false;
+        }
+
+        /// <summary>Null when Windows gives no list.</summary>
+        private static bool? AnyProcess(Func<string, bool> match)
+        {
+            var ids = new int[4096];
+            if (!Native.EnumProcesses(ids, ids.Length * 4, out var bytes)) return null;
             var name = new StringBuilder(32768);
             for (var i = 0; i < bytes / 4; i++)
             {
@@ -371,8 +397,7 @@ namespace AppLauncher
                 {
                     name.Length = 0;
                     var size = (uint)name.Capacity;
-                    if (Native.QueryFullProcessImageNameW(h, 0, name, ref size)
-                        && name.ToString().StartsWith(start, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (Native.QueryFullProcessImageNameW(h, 0, name, ref size) && match(name.ToString())) return true;
                 }
                 finally { Native.CloseHandle(h); }
             }

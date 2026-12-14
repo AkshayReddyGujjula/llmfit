@@ -25,7 +25,7 @@ namespace AppLauncher
             Add("6-small", new View { Full = false, Step = Step.Ready, Turn = 0.55 });
             var product = @"C:\Long folder name\AppData\Local\" + Config.LocalFolder;
             var i = 7;
-            foreach (var kind in new[] { "space", "damaged", "folder", "inuse", "check", "start", "slow", "other" })
+            foreach (var kind in new[] { "space", "damaged", "folder", "inuse", "older", "check", "start", "slow", "other" })
             {
                 var pairs = new[]
                 {

@@ -33,9 +33,11 @@ namespace AppLauncher
         public void Apply(Theme theme, double scale)
         {
             _theme = theme;
+            // A button keeps its old font when the new one is equal, so fonts are only replaced (and the old ones thrown
+            // away) when the scaling changes.
+            Fonts old = null;
+            if (_fonts == null || scale != _scale) { old = _fonts; _fonts = new Fonts(scale); }
             _scale = scale;
-            var old = _fonts;
-            _fonts = new Fonts(scale);
             BackColor = theme.Back;
             foreach (FlatButton b in Controls) { b.Theme = theme; b.DrawScale = scale; b.Font = _fonts.Regular(14); }
             old?.Dispose();
@@ -145,7 +147,7 @@ namespace AppLauncher
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            _scale = Native.Scale(Handle);
+            _scale = TestHooks.Number("SCALE", 0) is var percent && percent > 0 ? percent / 100.0 : Native.Scale(Handle);
             SetIcons();
             Dress();
             _surface.Apply(Theme.Current(), _scale);
@@ -223,16 +225,18 @@ namespace AppLauncher
             if (goal >= 1 && v.Bar > 0.998) v.Bar = 1;
             v.Turn = _still ? 0.12 : now / (v.Full ? 1.0 : 1.6) % 1;
 
+            var still = v.Problem != null && ReferenceEquals(v.Problem, _problem); // a message does not move: no need to paint
             if (!ReferenceEquals(v.Problem, _problem))
             {
                 _problem = v.Problem;
+                TopMost = _problem?.Kind == "older"; // the other version just came to the front and would cover the message
                 if (_problem == null) v.Bar = 0;
                 _surface.Arrange();
                 _surface.Announce();
                 if (_problem != null) { AcceptButton = _surface.Primary; _surface.Primary.Select(); }
             }
             if (_surface.LogicalSize != size) Centre();
-            if (WindowState != FormWindowState.Minimized) _surface.Invalidate();
+            if (WindowState != FormWindowState.Minimized && !still) _surface.Invalidate();
             TakePictures(now);
             if (_flow.Finished.WaitOne(0)) Close();
         }
