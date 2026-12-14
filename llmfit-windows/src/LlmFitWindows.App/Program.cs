@@ -48,7 +48,7 @@ public static class Program
             if (given is null && !options.IsWalk && options.DataDir is not null) ownTempData = options.DataDir;
             Options = options;
             var data = DataFolder.Resolve(options.DataDir ?? dataDirEnv, AppPaths.ExeFolder,
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                LauncherLink.LocalAppData);
             Data = data;
             LoggerProvider = new FileLoggerProvider(data.LogsFolder);
             Log = LoggerProvider.CreateLogger("App");
@@ -56,6 +56,7 @@ public static class Program
         catch (Exception ex)
         {
             ErrorReporter.Initialise(Log, options);
+            LauncherLink.StartFailed();
             ErrorReporter.ReportFatal(ex, "data folder");
             return 2;
         }
@@ -121,6 +122,7 @@ public static class Program
                 {
                     // App.xaml failed to load (for example a broken resource). No window can exist.
                     single?.Dispose();
+                    LauncherLink.StartFailed();
                     ErrorReporter.ReportFatal(ex, "App.xaml");
                     Environment.Exit(2);
                 }
@@ -128,6 +130,7 @@ public static class Program
         }
         catch (Exception ex)
         {
+            LauncherLink.StartFailed();
             ErrorReporter.ReportFatal(ex, "Application.Start");
         }
         finally

@@ -41,10 +41,12 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
         return new DataFolder(System.IO.Path.Combine(localAppData, PerUserFolderName), DataFolderKind.PerUser);
     }
 
-    /// <summary>True when a file can be created in <paramref name="folder"/>. The test file is deleted when closed, so
+    /// <summary>True when the user's files may be kept in <paramref name="folder"/>: a file can be created there, and it is
+    /// not the launcher's unpack folder (someone started the unpacked app directly). The test file is deleted when closed, so
     /// nothing is left behind.</summary>
     public static bool CanWriteTo(string folder)
     {
+        if (File.Exists(System.IO.Path.Combine(folder, LauncherLink.UnpackedMarker))) return false;
         try
         {
             var probe = System.IO.Path.Combine(folder, $".write-test-{Guid.NewGuid():N}.tmp");

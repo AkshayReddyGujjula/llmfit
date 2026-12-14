@@ -116,6 +116,7 @@ public partial class App : Application
             else if (_options.Quiet) _window.ShowQuietly(offScreen: false);
             else _window.Activate();
             _startupComplete = true;
+            CloseLoadingWindowWhenDrawn();
             _log.LogInformation("Main window shown.");
             Program.Single?.SetHandler(OnSecondLaunch);
 
@@ -133,11 +134,30 @@ public partial class App : Application
         }
     }
 
+    /// <summary>The one-file launcher keeps its loading window open until our window has really been drawn: two frames, or
+    /// two seconds when Windows draws none (the window is behind others). Does nothing without the launcher.</summary>
+    private static void CloseLoadingWindowWhenDrawn()
+    {
+        var frames = 0;
+        var late = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        void Done()
+        {
+            late.Stop();
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= OnFrame;
+            LauncherLink.WindowShown();
+        }
+        void OnFrame(object? sender, object e) { if (++frames >= 2) Done(); }
+        late.Tick += (_, _) => Done();
+        late.Start();
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += OnFrame;
+    }
+
     /// <summary>A failed start: log, plain dialog (not in snapshot or walk), exit code 2, no windowless process left
     /// holding the single-instance lock.</summary>
     private void FailStartup(Exception ex, string where)
     {
         try { Program.Single?.Dispose(); } catch (Exception) { }
+        LauncherLink.StartFailed();
         ErrorReporter.ReportFatal(ex, where);
         _ = ShutdownAsync(2);
     }
