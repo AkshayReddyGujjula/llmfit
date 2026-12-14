@@ -46,7 +46,7 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
     public static bool OpenedInsideZip(string exeFolder, string tempFolder)
     {
         var start = -1;
-        // Windows may give the temp folder with a short user name (C:\Users\JOHNSM~1\...), so its usual place counts too.
+        // Windows may give the temp folder with a short user name, so its usual place counts too.
         foreach (var temp in new[] { System.IO.Path.GetFullPath(tempFolder).TrimEnd('\\') + "\\", @"\AppData\Local\Temp\" })
         {
             var at = exeFolder.IndexOf(temp, StringComparison.OrdinalIgnoreCase);

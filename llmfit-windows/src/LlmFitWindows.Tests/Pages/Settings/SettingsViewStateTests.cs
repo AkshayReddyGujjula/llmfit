@@ -207,7 +207,7 @@ public sealed class SettingsViewStateTests : IDisposable
     [Theory]
     [InlineData(@"C:\Temp\Temp1_LLMFit.zip", true)]
     [InlineData(@"c:\temp\0f1c_LLMFit.zip.d41\inner", true)]
-    [InlineData(@"C:\Users\John Smith\AppData\Local\Temp\Temp1_LLMFit.zip", true)]
+    [InlineData(@"C:\Users\user\AppData\Local\Temp\Temp1_LLMFit.zip", true)]
     [InlineData(@"C:\Temp\7zO4A1B2C3D", true)]
     [InlineData(@"C:\Temp\Rar$EXa123.456", true)]
     [InlineData(@"C:\Temp\LLMFit", false)]
