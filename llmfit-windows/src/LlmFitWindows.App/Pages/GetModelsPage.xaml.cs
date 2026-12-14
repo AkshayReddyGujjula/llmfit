@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.ViewState.GetModels;
@@ -345,9 +346,7 @@ public sealed partial class GetModelsPage : AppPageBase
             Padding = new Thickness(12),
             CornerRadius = new CornerRadius(6),
             BorderThickness = new Thickness(1),
-            BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeBrush"],
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["SurfaceAltBrush"],
-        };
+        }.Fill("SurfaceAltBrush").Stroke("CardStrokeBrush");
     }
 
     private static void AutomationName(DependencyObject o, string name) =>

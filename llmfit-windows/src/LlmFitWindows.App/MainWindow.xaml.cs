@@ -44,7 +44,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarRow);
         HookAppearance();
-        RootGrid.ActualThemeChanged += (_, _) => { ColourCaptionButtons(); ShowLogo(); };
+        RootGrid.ActualThemeChanged += (_, _) => { Tint.WindowTheme = RootGrid.ActualTheme; ColourCaptionButtons(); ShowLogo(); };
         ShowLogo();
         WatchContrastTheme();
         ColourCaptionButtons();
@@ -273,6 +273,7 @@ public sealed partial class MainWindow : Window
             },
         };
         if (RootGrid.RequestedTheme != requested) RootGrid.RequestedTheme = requested;
+        Tint.WindowTheme = RootGrid.ActualTheme;
         ColourCaptionButtons();
     }
 

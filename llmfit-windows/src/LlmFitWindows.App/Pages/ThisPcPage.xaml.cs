@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.ThisPc;
@@ -591,7 +592,7 @@ public sealed partial class ThisPcPage : AppPageBase
         TilesGrid.Children.Add(BuildPartTile(
             "\uE9D9", "NeutralIconStyle", "Backend",
             sys.Backend,
-            $"Unified memory: {sys.UnifiedMemoryText}  |  GPU available: {WithUnit(sys.GpuAvailableGbText, " GB")}",
+            $"Unified memory: {sys.UnifiedMemoryText}  |  GPU\u00A0available:\u00A0{WithUnit(sys.GpuAvailableGbText, "\u00A0GB")}",
             "ThisPc_Tile_Backend"));
 
         // GPUs + Providers cards
@@ -872,7 +873,7 @@ public sealed partial class ThisPcPage : AppPageBase
             };
             ValidationBanner.Style = (Style)Resources[styleKey];
             ValidationIcon.Glyph = glyph;
-            ValidationIcon.Foreground = AppBrush(brushKey);
+            ValidationIcon.Ink(brushKey);
             ValidationTitle.Text = title;
             ValidationText.Text = val.Summary;
             ValidationBanner.Visibility = Visibility.Visible;
@@ -902,7 +903,7 @@ public sealed partial class ThisPcPage : AppPageBase
         {
             DoctorErrorBanner.Style = (Style)Resources["ErrorBannerStyle"];
             DoctorErrorIcon.Glyph = "\uEA39";
-            DoctorErrorIcon.Foreground = AppBrush("CriticalTextBrush");
+            DoctorErrorIcon.Ink("CriticalTextBrush");
             DoctorErrorTitle.Text = "Doctor failed";
             DoctorErrorText.Text = doctor.ErrorMessage ?? "Could not run llmfit doctor.";
             DoctorErrorBanner.Visibility = Visibility.Visible;
@@ -915,7 +916,7 @@ public sealed partial class ThisPcPage : AppPageBase
         {
             DoctorErrorBanner.Style = (Style)Resources["WarnBannerStyle"];
             DoctorErrorIcon.Glyph = "\uE7BA";
-            DoctorErrorIcon.Foreground = AppBrush("CautionTextBrush");
+            DoctorErrorIcon.Ink("CautionTextBrush");
             DoctorErrorTitle.Text = "Doctor cancelled";
             DoctorErrorText.Text = doctor.ErrorMessage ?? "Stopped before llmfit finished the doctor report.";
             DoctorErrorBanner.Visibility = Visibility.Visible;
@@ -1133,6 +1134,4 @@ public sealed partial class ThisPcPage : AppPageBase
         new([.. s.Select(c => char.IsLetterOrDigit(c) ? c : '_')]);
 
     private static Style AppStyle(string key) => (Style)Application.Current.Resources[key];
-
-    private static Brush AppBrush(string key) => (Brush)Application.Current.Resources[key];
 }

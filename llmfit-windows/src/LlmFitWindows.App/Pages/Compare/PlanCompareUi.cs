@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.ViewState.Compare;
 using LlmFitWindows.Core.Wire;
@@ -14,8 +15,6 @@ namespace LlmFitWindows.App.Pages.Compare;
 internal static class PlanCompareUi
 {
     public static Style Style(string key) => (Style)Application.Current.Resources[key];
-
-    public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     public static TextBlock Text(string text, string style = "AppBodyTextStyle", bool semibold = false, bool wrap = true)
     {
@@ -58,11 +57,11 @@ internal static class PlanCompareUi
             _ => ("SurfaceAltBrush", "TextSecondaryBrush", ""),
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        var icon = new FontIcon { Glyph = glyph, FontSize = 12, Foreground = Brush(fore) };
+        var icon = new FontIcon { Glyph = glyph, FontSize = 12 }.Ink(fore);
         AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
         row.Children.Add(icon);
-        row.Children.Add(new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brush(fore), VerticalAlignment = VerticalAlignment.Center });
-        var pill = new Border { Style = Style("PillBorderStyle"), Background = Brush(fill), Child = row, HorizontalAlignment = HorizontalAlignment.Left };
+        row.Children.Add(new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }.Ink(fore));
+        var pill = new Border { Style = Style("PillBorderStyle"), Child = row, HorizontalAlignment = HorizontalAlignment.Left }.Fill(fill);
         AutomationProperties.SetName(pill, "Fit: " + text);
         return pill;
     }
@@ -109,7 +108,7 @@ internal static class PlanCompareUi
         foreach (var row in rows)
         {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var divider = new Border { BorderBrush = Brush("DividerBrush"), BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false };
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false }.Stroke("DividerBrush");
             Grid.SetRow(divider, r);
             Grid.SetColumnSpan(divider, headers.Count);
             g.Children.Add(divider);
@@ -153,13 +152,11 @@ internal static class PlanCompareUi
         var track = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center };
         track.Children.Add(new Border
         {
-            Background = Brush("MeterTrackBrush"),
-            BorderBrush = Brush("MeterTrackStrokeBrush"),
             BorderThickness = new Thickness(1),
             BackgroundSizing = BackgroundSizing.OuterBorderEdge,
             CornerRadius = new CornerRadius(4),
-        });
-        var fill = new Border { Background = Brush("MemoryBrush"), CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        }.Fill("MeterTrackBrush").Stroke("MeterTrackStrokeBrush"));
+        var fill = new Border { CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }.Fill("MemoryBrush");
         track.Children.Add(fill);
         track.SizeChanged += (_, e) => fill.Width = Math.Max(0, e.NewSize.Width * fraction);
         var value = Text(valueText, "AppCaptionTextStyle", wrap: false);

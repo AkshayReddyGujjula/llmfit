@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Pages.Compare;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
@@ -332,7 +333,7 @@ public sealed partial class ComparePage : AppPageBase
         {
             // llmfit succeeded but warned on stderr (for example a fallback it used): shown once, as Plan does.
             var warning = Text(s.Stderr.TrimEnd(), "AppBodySmallTextStyle");
-            warning.Foreground = Brush("CautionTextBrush");
+            warning.Ink("CautionTextBrush");
             AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
             AutomationProperties.SetAutomationId(warning, "Compare_Warning");
             ResultPanel.Children.Add(warning);
@@ -418,13 +419,13 @@ public sealed partial class ComparePage : AppPageBase
         {
             var tone = cell.Tone switch
             {
-                DeltaTone.Good => Brush("PositiveTextBrush"),
-                DeltaTone.Warning => Brush("CautionTextBrush"),
-                _ => Brush("TextSecondaryBrush"),
+                DeltaTone.Good => "PositiveTextBrush",
+                DeltaTone.Warning => "CautionTextBrush",
+                _ => "TextSecondaryBrush",
             };
             var arrow = cell.Hint switch { DeltaHint.Up => " ↑", DeltaHint.Down => " ↓", _ => "" };
             var text = (cell.Delta is null ? "" : " " + cell.Delta) + arrow;
-            t.Inlines.Add(new Run { Text = text, Foreground = tone, FontWeight = FontWeights.SemiBold });
+            t.AddRun(new Run { Text = text, FontWeight = FontWeights.SemiBold }, tone);
         }
         return t;
     }

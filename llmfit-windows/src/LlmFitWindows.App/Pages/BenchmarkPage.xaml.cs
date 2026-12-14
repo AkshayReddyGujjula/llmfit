@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core;
@@ -412,12 +413,12 @@ public sealed partial class BenchmarkPage : AppPageBase
     private static Grid Bar(double value, double max)
     {
         var g = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(4) };
-        g.Background = (Brush)Application.Current.Resources["MeterTrackBrush"];
+        g.Fill("MeterTrackBrush");
         var v = Math.Max(0, value);
         var rest = Math.Max(0, max - v);
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(v <= 0 ? 0.0001 : v, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(rest <= 0 ? 0.0001 : rest, GridUnitType.Star) });
-        g.Children.Add(new Border { Background = (Brush)Application.Current.Resources["AccentBrush"], CornerRadius = new CornerRadius(4) });
+        g.Children.Add(new Border { CornerRadius = new CornerRadius(4) }.Fill("AccentBrush"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(g, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         return g;
     }

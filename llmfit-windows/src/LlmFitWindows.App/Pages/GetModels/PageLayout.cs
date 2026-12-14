@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -60,11 +61,7 @@ internal static class PageLayout
     }
 
     /// <summary>A thin divider line between table rows.</summary>
-    public static Border Divider() => new()
-    {
-        Height = 1,
-        Background = (Brush)Application.Current.Resources["DividerBrush"],
-    };
+    public static Border Divider() => new Border { Height = 1 }.Fill("DividerBrush");
 
     public static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 

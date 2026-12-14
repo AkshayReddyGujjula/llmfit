@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.Core.ViewState.Compare;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -131,7 +132,7 @@ public sealed partial class ComparePage
         foreach (var row in rows)
         {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var divider = new Border { BorderBrush = Brush("DividerBrush"), BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false };
+            var divider = new Border { BorderThickness = new Thickness(0, 1, 0, 0), IsHitTestVisible = false }.Stroke("DividerBrush");
             Grid.SetRow(divider, r);
             Grid.SetColumnSpan(divider, count + 1);
             g.Children.Add(divider);

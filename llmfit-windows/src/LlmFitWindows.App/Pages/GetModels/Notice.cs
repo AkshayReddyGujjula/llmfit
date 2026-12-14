@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -56,10 +57,9 @@ public sealed partial class Notice : UserControl
             NoticeKind.Error => ("CriticalFillBrush", "CriticalTextBrush", "\uEA39"),
             _ => ("SurfaceAltBrush", "AccentBrush", "\uE946"),
         };
-        _box.Background = (Brush)Application.Current.Resources[fill];
-        _box.BorderBrush = (Brush)Application.Current.Resources[ink];
+        _box.Fill(fill).Stroke(ink);
         _icon.Glyph = glyph;
-        _icon.Foreground = (Brush)Application.Current.Resources[ink];
+        _icon.Ink(ink);
         _title.Text = title;
         _message.Text = message ?? "";
         _message.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;

@@ -1,3 +1,4 @@
+using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.Compare;
@@ -619,7 +620,7 @@ public sealed partial class PlanPage : AppPageBase
             if (!string.IsNullOrWhiteSpace(s.Stderr))
             {
                 var warning = Text(s.Stderr.TrimEnd(), "AppBodySmallTextStyle");
-                warning.Foreground = Brush("CautionTextBrush");
+                warning.Ink("CautionTextBrush");
                 AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
                 result.Children.Add(warning);
             }
@@ -719,7 +720,7 @@ public sealed partial class PlanPage : AppPageBase
         foreach (var w in v.Warnings)
         {
             var t = Text(w, "AppBodySmallTextStyle");
-            t.Foreground = Brush("CautionTextBrush");
+            t.Ink("CautionTextBrush");
             AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite);
             p.Children.Add(t);
         }
