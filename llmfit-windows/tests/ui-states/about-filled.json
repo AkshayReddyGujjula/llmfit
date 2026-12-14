@@ -2,7 +2,7 @@
   "name": "about-filled",
   "page": "About",
   "parameter": null,
-  "description": "About page filled with app version, matching engine version, full MIT licence and third-party notices.",
+  "description": "About page with matching engine version and all six licence and notice entries.",
   "data": {
     "appVersion": "1.0.0",
     "probeState": "Ready",
@@ -18,6 +18,12 @@
       "signer": "SignPath Foundation"
     },
     "licenseText": "MIT License\n\nCopyright (c) 2026 Alex Jones\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
-    "noticesText": "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. It bundles the llmfit program and the libraries listed below.\nThis is not an official llmfit project.\n\nllmfit by Alex Jones. https://github.com/AlexsJones/llmfit (MIT License)\n.NET runtime (Microsoft, MIT License)\nWindows App SDK 2.7.0 (Microsoft Software License Terms)\nMicrosoft Edge WebView2 SDK (BSD-style licence)\nCommunityToolkit.Mvvm (MIT License)"
+    "noticesText": "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. It bundles the llmfit program and the libraries listed below.\nThis is not an official llmfit project.\n\nllmfit by Alex Jones. https://github.com/AlexsJones/llmfit (MIT License)\n.NET runtime (Microsoft, MIT License)\nWindows App SDK 2.7.0 (Microsoft Software License Terms)\nMicrosoft Edge WebView2 SDK (BSD-style licence)\nCommunityToolkit.Mvvm (MIT License)",
+    "packageDocuments": {
+      "WindowsAppSDK-license.txt": "Windows App SDK licence sample for the About walk.",
+      "WindowsAppSDK-NOTICE.txt": "Windows App SDK notices sample for the About walk.",
+      "WebView2-LICENSE.txt": "WebView2 licence sample for the About walk.",
+      "WebView2-NOTICE.txt": "WebView2 notices sample for the About walk."
+    }
   }
 }

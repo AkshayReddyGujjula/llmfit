@@ -65,9 +65,44 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.Equal("Signed by: SignPath Foundation\nRelease commit: bfb9fc49940a4a86ae4a548e89a707dfaf1514fd", state.Engine.Details);
 
         Assert.True(state.License.IsAvailable);
-        Assert.Contains("Alex Jones", state.License.Text);
+        Assert.Null(state.License.Text);
+        Assert.Contains("Alex Jones", (await AboutLoader.ReadDocumentAsync(state.License)).Text);
         Assert.True(state.ThirdPartyNotices.IsAvailable);
-        Assert.Contains("THIRD-PARTY NOTICES", state.ThirdPartyNotices.Text);
+        Assert.Null(state.ThirdPartyNotices.Text);
+        Assert.Contains("THIRD-PARTY NOTICES", (await AboutLoader.ReadDocumentAsync(state.ThirdPartyNotices)).Text);
+    }
+
+    [Theory]
+    [InlineData("WindowsAppSDK-license.txt", "Windows App SDK licence")]
+    [InlineData("WindowsAppSDK-NOTICE.txt", "Windows App SDK notices")]
+    [InlineData("WebView2-LICENSE.txt", "WebView2 licence")]
+    [InlineData("WebView2-NOTICE.txt", "WebView2 notices")]
+    public async Task Package_document_is_located_at_load_and_read_on_demand(string fileName, string title)
+    {
+        var folder = Path.Combine(_tempDir, "licenses");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, fileName);
+        File.WriteAllText(path, "Text at page load");
+
+        var state = await AboutLoader.LoadAsync("1.0.0", appFolder: _tempDir,
+            engineExePath: Path.Combine(_tempDir, "external-engine", "llmfit.exe"));
+
+        Assert.Equal(4, state.PackageDocuments.Count);
+        var document = Assert.Single(state.PackageDocuments, document => document.IsAvailable);
+        Assert.Equal(title, document.Title);
+        Assert.Equal(path, document.SourcePath);
+        Assert.Null(document.Text);
+
+        const string updatedText = "  Text at expansion\nSecond line\n";
+        File.WriteAllText(path, updatedText);
+        Assert.Equal(updatedText, (await AboutLoader.ReadDocumentAsync(document)).Text);
+
+        File.WriteAllText(path, "\n");
+        Assert.Equal($"{fileName} is empty.", (await AboutLoader.ReadDocumentAsync(document)).MissingMessage);
+
+        File.Delete(path);
+        Assert.Equal($"Could not read {fileName}. Press Refresh to try again.",
+            (await AboutLoader.ReadDocumentAsync(document)).MissingMessage);
     }
 
     [Fact]
@@ -143,6 +178,13 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(state.License.MissingMessage));
         Assert.False(state.ThirdPartyNotices.IsAvailable);
         Assert.False(string.IsNullOrWhiteSpace(state.ThirdPartyNotices.MissingMessage));
+        Assert.Equal(4, state.PackageDocuments.Count);
+        Assert.All(state.PackageDocuments, document =>
+        {
+            Assert.False(document.IsAvailable);
+            Assert.Null(document.SourcePath);
+            Assert.Contains("included in the published app", document.MissingMessage);
+        });
         Assert.False(string.IsNullOrWhiteSpace(state.Engine.ManifestProblem));
         Assert.Null(state.Engine.Details);
     }
@@ -250,6 +292,11 @@ public sealed class AboutViewStateTests : IDisposable
             Assert.Equal("llmfit by Alex Jones", state.AuthorCredit);
             Assert.Equal(ProductInfo.LlmFitRepoUrl, state.RepoUrl);
             Assert.Equal(repoLicense, state.License.Text?.Replace("\r\n", "\n").Trim());
+            if (name == "about-filled.json")
+            {
+                Assert.Equal(4, state.PackageDocuments.Count);
+                Assert.All(state.PackageDocuments, document => Assert.True(document.IsAvailable));
+            }
         }
     }
 }

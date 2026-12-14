@@ -11,7 +11,7 @@ public sealed record AboutDocumentInfo
     public string? SourcePath { get; init; }
     public string? MissingMessage { get; init; }
 
-    public bool IsAvailable => !string.IsNullOrWhiteSpace(Text);
+    public bool IsAvailable => MissingMessage is null && (Text is null ? SourcePath is not null : !string.IsNullOrWhiteSpace(Text));
 }
 
 /// <summary>Engine version and build details combining <c>llmfit --version</c> and <c>engine\engine.json</c>.</summary>
@@ -61,6 +61,7 @@ public sealed record AboutViewState
     public required AboutEngineInfo Engine { get; init; }
     public required AboutDocumentInfo License { get; init; }
     public required AboutDocumentInfo ThirdPartyNotices { get; init; }
+    public IReadOnlyList<AboutDocumentInfo> PackageDocuments { get; init; } = [];
 }
 
 /// <summary>Builds <see cref="AboutViewState"/> from live probe/files or UI walk state JSON.</summary>
@@ -118,7 +119,8 @@ public static class AboutViewStateBuilder
         EngineStatus probeStatus,
         EngineManifestReader.ReadResult manifestResult,
         AboutDocumentInfo license,
-        AboutDocumentInfo notices)
+        AboutDocumentInfo notices,
+        IReadOnlyList<AboutDocumentInfo> packageDocuments)
     {
         var engine = BuildEngineInfo(probeStatus, manifestResult);
         return new AboutViewState
@@ -132,6 +134,7 @@ public static class AboutViewStateBuilder
             Engine = engine,
             License = license,
             ThirdPartyNotices = notices,
+            PackageDocuments = packageDocuments,
         };
     }
 
@@ -148,7 +151,7 @@ public static class AboutViewStateBuilder
         string versionSummary;
         if (disagree)
         {
-            versionSummary = $"llmfit --version reports {probedVer}; engine.json records {manifestVer}";
+            versionSummary = $"llmfit --version reports {probedVer}. engine.json records {manifestVer}.";
         }
         else if (!string.IsNullOrWhiteSpace(probedVer))
         {
@@ -231,8 +234,21 @@ public static class AboutViewStateBuilder
                 : null,
         };
 
-        return Build(appVersion, probeStatus, manifestResult, license, notices);
+        root.TryGetProperty("packageDocuments", out var documents);
+        return Build(appVersion, probeStatus, manifestResult, license, notices, PackageDocumentsFromStateData(documents));
     }
+
+    private static AboutDocumentInfo[] PackageDocumentsFromStateData(JsonElement documents) =>
+        AboutLoader.PackageDocuments.Select(document =>
+        {
+            var text = documents.ValueKind == JsonValueKind.Object ? GetString(documents, document.FileName) : null;
+            return new AboutDocumentInfo
+            {
+                Title = document.Title,
+                Text = text,
+                MissingMessage = text is null ? AboutLoader.PublishedDocumentMessage(document.Title) : null,
+            };
+        }).ToArray();
 
     /// <summary>The engine part of a UI walk state: probeState, probedVersion, probeMessage, manifest and
     /// manifestProblem. The Updates page's states use the same names.</summary>
@@ -307,7 +323,7 @@ public static class AboutViewStateBuilder
             Text = "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. This is not an official llmfit project.",
             SourcePath = "THIRD-PARTY-NOTICES.txt",
         };
-        return Build(appVersion, probe, manifest, license, notices);
+        return Build(appVersion, probe, manifest, license, notices, PackageDocumentsFromStateData(default));
     }
 
     internal const string FullMitLicenseText =

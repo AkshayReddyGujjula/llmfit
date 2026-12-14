@@ -22,12 +22,17 @@
                 <Setter Property="Height" Value="1" />
                 <Setter Property="Background" Value="{ThemeResource DividerBrush}" />
             </Style>
-            <Style x:Key="AboutDocumentBoxStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource SurfaceAltBrush}" />
-                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="6" />
-                <Setter Property="Padding" Value="12" />
+            <Style x:Key="AboutDocumentTextStyle" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="Consolas" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="LineHeight" Value="18" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Foreground" Value="{ThemeResource TextPrimaryBrush}" />
+                <Setter Property="IsTextSelectionEnabled" Value="True" />
+                <Setter Property="Margin" Value="0,0,12,0" />
+            </Style>
+            <Style x:Key="AboutDocumentStatusStyle" TargetType="TextBlock" BasedOn="{StaticResource AppBodySmallSecondaryTextStyle}">
+                <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
             <Style x:Key="AboutWarnBannerStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CautionFillBrush}" />
@@ -152,6 +157,22 @@
 
                     <Border Style="{StaticResource AboutDividerStyle}" />
 
+                    <Grid Style="{StaticResource AboutRowGridStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8D7;" Style="{StaticResource AboutIconStyle}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="Licences and notices" Style="{StaticResource AppBodyTextStyle}"
+                                       FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel x:Name="DocumentList" Spacing="4" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource AboutDividerStyle}" />
+
                     <!-- Author credit and repository link -->
                     <Grid Style="{StaticResource AboutRowGridStyle}">
                         <Grid.ColumnDefinitions>
@@ -168,56 +189,6 @@
                             <HyperlinkButton x:Name="RepoLinkButton" Padding="0,2,0,2" Click="RepoLinkButton_Click"
                                              HorizontalAlignment="Left"
                                              AutomationProperties.AutomationId="About_RepoLink" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Border Style="{StaticResource AboutDividerStyle}" />
-
-                    <!-- llmfit MIT licence -->
-                    <Grid Style="{StaticResource AboutRowGridStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8D7;" Style="{StaticResource AboutIconStyle}"
-                                  AutomationProperties.AccessibilityView="Raw" />
-                        <StackPanel Grid.Column="1" Spacing="8">
-                            <TextBlock Text="llmfit licence (MIT)" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold"
-                                       AutomationProperties.HeadingLevel="Level2" />
-                            <TextBlock x:Name="LicenseMissingText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
-                                       Visibility="Collapsed"
-                                       AutomationProperties.AutomationId="About_LicenseMissing" />
-                            <Border x:Name="LicenseBox" Style="{StaticResource AboutDocumentBoxStyle}" Visibility="Collapsed">
-                                <TextBlock x:Name="LicenseText" FontFamily="Consolas" FontSize="12" LineHeight="18"
-                                           TextWrapping="Wrap" Foreground="{ThemeResource TextPrimaryBrush}"
-                                           IsTextSelectionEnabled="True"
-                                           AutomationProperties.AutomationId="About_LicenseText" />
-                            </Border>
-                        </StackPanel>
-                    </Grid>
-
-                    <Border Style="{StaticResource AboutDividerStyle}" />
-
-                    <!-- Third-party notices -->
-                    <Grid Style="{StaticResource AboutRowGridStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8F1;" Style="{StaticResource AboutIconStyle}"
-                                  AutomationProperties.AccessibilityView="Raw" />
-                        <StackPanel Grid.Column="1" Spacing="8">
-                            <TextBlock Text="Third-party notices" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold"
-                                       AutomationProperties.HeadingLevel="Level2" />
-                            <TextBlock x:Name="NoticesMissingText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
-                                       Visibility="Collapsed"
-                                       AutomationProperties.AutomationId="About_NoticesMissing" />
-                            <Border x:Name="NoticesBox" Style="{StaticResource AboutDocumentBoxStyle}" Visibility="Collapsed">
-                                <TextBlock x:Name="NoticesText" FontFamily="Consolas" FontSize="12" LineHeight="18"
-                                           TextWrapping="Wrap" Foreground="{ThemeResource TextPrimaryBrush}"
-                                           IsTextSelectionEnabled="True"
-                                           AutomationProperties.AutomationId="About_NoticesText" />
-                            </Border>
                         </StackPanel>
                     </Grid>
                 </StackPanel>

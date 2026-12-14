@@ -1,18 +1,28 @@
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.Settings;
 
 namespace LlmFitWindows.Core.ViewState.About;
 
 /// <summary>
 /// Loads the About page data off the UI thread: gets the engine version through <see cref="EngineHost"/>
-/// (<c>EngineHost.Shared.CheckEngineAsync</c>, which runs <c>llmfit --no-dashboard --version</c>), reads
-/// <c>engine\engine.json</c>, <c>engine\LICENSE</c> (with fallback to <c>LICENSE</c>), and
-/// <c>THIRD-PARTY-NOTICES.txt</c>. Missing or unreadable files always produce clear messages and never crash.
+/// (<c>EngineHost.Shared.CheckEngineAsync</c>), reads <c>engine\engine.json</c>, and locates the shipped
+/// licence and notice files. The document texts are read only when requested.
 /// </summary>
 public static class AboutLoader
 {
     public const string EngineManifestFileName = "engine.json";
     public const string LicenseFileName = "LICENSE";
     public const string ThirdPartyNoticesFileName = "THIRD-PARTY-NOTICES.txt";
+
+    internal static IReadOnlyList<(string FileName, string Title)> PackageDocuments { get; } =
+    [
+        ("WindowsAppSDK-license.txt", "Windows App SDK licence"),
+        ("WindowsAppSDK-NOTICE.txt", "Windows App SDK notices"),
+        ("WebView2-LICENSE.txt", "WebView2 licence"),
+        ("WebView2-NOTICE.txt", "WebView2 notices"),
+    ];
+
+    internal static string PublishedDocumentMessage(string title) => $"{title} (included in the published app)";
 
     /// <summary>Probe delegate signature, injectable for unit tests.</summary>
     public delegate Task<EngineStatus> EngineProbeFunc(string? exePath, CancellationToken ct);
@@ -25,7 +35,7 @@ public static class AboutLoader
         EngineProbeFunc? probe = null,
         CancellationToken ct = default)
     {
-        var baseDir = Path.GetFullPath(appFolder ?? AppContext.BaseDirectory);
+        var baseDir = Path.GetFullPath(appFolder ?? AppPaths.Payload);
         var activeHost = host ?? EngineHost.Shared;
         var resolvedExe = engineExePath ?? (appFolder is not null && host is null
             ? EngineLocator.Resolve(baseDir)
@@ -50,12 +60,13 @@ public static class AboutLoader
         var filesTask = Task.Run(() => ReadFiles(baseDir, engineDir, bundledEngineDir), ct);
 
         var probeStatus = await probeTask.ConfigureAwait(false);
-        var (manifest, license, notices) = await filesTask.ConfigureAwait(false);
+        var (manifest, license, notices, packageDocuments) = await filesTask.ConfigureAwait(false);
 
-        return AboutViewStateBuilder.Build(appVersion, probeStatus, manifest, license, notices);
+        return AboutViewStateBuilder.Build(appVersion, probeStatus, manifest, license, notices, packageDocuments);
     }
 
-    private static (EngineManifestReader.ReadResult Manifest, AboutDocumentInfo License, AboutDocumentInfo Notices)
+    private static (EngineManifestReader.ReadResult Manifest, AboutDocumentInfo License, AboutDocumentInfo Notices,
+        IReadOnlyList<AboutDocumentInfo> PackageDocuments)
         ReadFiles(string baseDir, string? engineDir, string bundledEngineDir)
     {
         var manifestPath = PickExisting(
@@ -68,18 +79,23 @@ public static class AboutLoader
             engineDir is not null ? Path.Combine(engineDir, LicenseFileName) : null,
             Path.Combine(bundledEngineDir, LicenseFileName),
             Path.Combine(baseDir, LicenseFileName));
-        var license = ReadDocument(
+        var license = DescribeDocument(
             "llmfit licence (MIT)",
             licensePath,
             "The llmfit LICENSE file was not found beside the engine (expected engine\\LICENSE).");
 
         var noticesPath = PickExisting(Path.Combine(baseDir, ThirdPartyNoticesFileName));
-        var notices = ReadDocument(
+        var notices = DescribeDocument(
             "Third-party notices",
             noticesPath,
             $"{ThirdPartyNoticesFileName} was not found in the application folder. It is included in the published build.");
 
-        return (manifest, license, notices);
+        var packageDocuments = PackageDocuments.Select(document => DescribeDocument(
+            document.Title,
+            PickExisting(Path.Combine(baseDir, "licenses", document.FileName)),
+            PublishedDocumentMessage(document.Title))).ToArray();
+
+        return (manifest, license, notices, packageDocuments);
     }
 
     private static string? PickExisting(params string?[] candidates)
@@ -91,44 +107,28 @@ public static class AboutLoader
         return null;
     }
 
-    private static AboutDocumentInfo ReadDocument(string title, string? path, string missingMessage)
+    private static AboutDocumentInfo DescribeDocument(string title, string? path, string missingMessage) => new()
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return new AboutDocumentInfo
-            {
-                Title = title,
-                MissingMessage = missingMessage,
-            };
-        }
+        Title = title,
+        SourcePath = path,
+        MissingMessage = path is null ? missingMessage : null,
+    };
 
+    public static async Task<AboutDocumentInfo> ReadDocumentAsync(AboutDocumentInfo document, CancellationToken ct = default)
+    {
+        if (document.Text is not null || document.SourcePath is not { } path) return document;
+
+        var fileName = Path.GetFileName(path);
         try
         {
-            var text = File.ReadAllText(path).Trim();
-            if (text.Length == 0)
-            {
-                return new AboutDocumentInfo
-                {
-                    Title = title,
-                    SourcePath = path,
-                    MissingMessage = $"{Path.GetFileName(path)} is empty.",
-                };
-            }
-            return new AboutDocumentInfo
-            {
-                Title = title,
-                Text = text,
-                SourcePath = path,
-            };
+            var text = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(text)
+                ? document with { MissingMessage = $"{fileName} is empty." }
+                : document with { Text = text };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return new AboutDocumentInfo
-            {
-                Title = title,
-                SourcePath = path,
-                MissingMessage = $"Could not read {Path.GetFileName(path)} ({ex.Message}).",
-            };
+            return document with { MissingMessage = $"Could not read {fileName}. Press Refresh to try again." };
         }
     }
 }

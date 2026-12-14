@@ -7,9 +7,8 @@ This is not an official llmfit project.
 llmfit
 ------------------------------------------------------------------------------
 llmfit by Alex Jones. https://github.com/AlexsJones/llmfit
-Licensed under the MIT License. The full licence text is in the LICENSE file in this folder and in
-engine\LICENSE. llmfit's own Rust dependencies are listed in its source repository (Cargo.lock) under
-their own licences.
+Licensed under the MIT License. You can read the full licence in the app under About.
+llmfit's own Rust dependencies are listed in its source repository (Cargo.lock) under their own licences.
 
 ------------------------------------------------------------------------------
 Microsoft Visual C++ Runtime (engine\vcruntime140.dll)
@@ -29,15 +28,14 @@ Windows App SDK 2.7.0 (Microsoft.WindowsAppSDK.WinUI, .Foundation, .InteractiveE
 ------------------------------------------------------------------------------
 https://github.com/microsoft/WindowsAppSDK
 Copyright (c) Microsoft Corporation. Redistributed under the Microsoft Software License Terms for the Windows App
-SDK, not the MIT License. The full terms are in licenses\WindowsAppSDK-license.txt and its third-party notices in
-licenses\WindowsAppSDK-NOTICE.txt.
+SDK. You can read the full terms and third-party notices in the app under About.
 
 ------------------------------------------------------------------------------
 Microsoft Edge WebView2 SDK 1.0.3719.77 (Microsoft.Web.WebView2, brought in by the Windows App SDK)
 ------------------------------------------------------------------------------
 https://aka.ms/webview2
-Copyright (C) Microsoft Corporation. Licensed under a BSD-style licence: the full text is in
-licenses\WebView2-LICENSE.txt and its notices in licenses\WebView2-NOTICE.txt.
+Copyright (C) Microsoft Corporation. Licensed under a BSD-style licence. You can read the full licence
+and notices in the app under About.
 
 ------------------------------------------------------------------------------
 CommunityToolkit.Mvvm 8.4.2
@@ -55,7 +53,7 @@ Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License.
 ------------------------------------------------------------------------------
 Microsoft.Windows.SDK.BuildTools 10.0.28000.2957 and Microsoft.Windows.SDK.BuildTools.MSIX
 ------------------------------------------------------------------------------
-Used only while building. Nothing from these packages is shipped in this folder.
+Used only while building.
 
 ------------------------------------------------------------------------------
 The MIT License (as used by llmfit, .NET, CommunityToolkit.Mvvm and Microsoft.Extensions)

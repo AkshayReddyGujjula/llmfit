@@ -139,6 +139,7 @@ public sealed partial class AboutPage : AppPageBase
 
         // Engine version, and the release details behind a closed panel
         EngineVersionText.Text = state.Engine.VersionSummary;
+        EngineVersionText.Visibility = state.Engine.VersionsDisagree ? Visibility.Collapsed : Visibility.Visible;
         EngineDetailsText.Text = state.Engine.Details ?? "";
         EngineDetailsPanel.Visibility = state.Engine.Details is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -148,7 +149,7 @@ public sealed partial class AboutPage : AppPageBase
                 isError: false,
                 glyph: "\uE7BA",
                 title: "Engine versions disagree",
-                message: $"llmfit --version reported {state.Engine.ProbedVersion}, while engine.json recorded {state.Engine.ManifestVersion}.");
+                message: state.Engine.VersionSummary);
         }
         else if (state.Engine.ProbeState != EngineState.Ready)
         {
@@ -185,34 +186,60 @@ public sealed partial class AboutPage : AppPageBase
         AutomationProperties.SetName(RepoLinkButton, $"{state.AuthorCredit} ({state.RepoUrl})");
         ToolTipService.SetToolTip(RepoLinkButton, $"Open {state.RepoUrl} in your browser");
 
-        // MIT licence
-        if (state.License.IsAvailable)
+        DocumentList.Children.Clear();
+        AddDocument(state.License);
+        AddDocument(state.ThirdPartyNotices);
+        foreach (var document in state.PackageDocuments) AddDocument(document);
+    }
+
+    private void AddDocument(AboutDocumentInfo document)
+    {
+        if (!document.IsAvailable)
         {
-            LicenseText.Text = state.License.Text;
-            LicenseBox.Visibility = Visibility.Visible;
-            LicenseMissingText.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            LicenseBox.Visibility = Visibility.Collapsed;
-            LicenseMissingText.Text = state.License.MissingMessage ?? "The llmfit LICENSE file was not found.";
-            LicenseMissingText.Visibility = Visibility.Visible;
+            DocumentList.Children.Add(DocumentStatus(document.MissingMessage ?? $"{document.Title} is unavailable."));
+            return;
         }
 
-        // Third-party notices
-        if (state.ThirdPartyNotices.IsAvailable)
+        var expander = new Expander
         {
-            NoticesText.Text = state.ThirdPartyNotices.Text;
-            NoticesBox.Visibility = Visibility.Visible;
-            NoticesMissingText.Visibility = Visibility.Collapsed;
-        }
-        else
+            Header = document.Title,
+            MinHeight = 36,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        expander.Expanding += async (sender, _) =>
         {
-            NoticesBox.Visibility = Visibility.Collapsed;
-            NoticesMissingText.Text = state.ThirdPartyNotices.MissingMessage ?? "THIRD-PARTY-NOTICES.txt was not found.";
-            NoticesMissingText.Visibility = Visibility.Visible;
-        }
+            if (sender.Content is not null) return;
+            sender.Content = DocumentStatus("Loading...");
+            try
+            {
+                var opened = await AboutLoader.ReadDocumentAsync(document, _loadCts?.Token ?? default);
+                sender.Content = opened.MissingMessage is { } message
+                    ? DocumentStatus(message)
+                    : new ScrollViewer
+                    {
+                        MaxHeight = 240,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Content = new TextBlock
+                        {
+                            Style = (Style)Resources["AboutDocumentTextStyle"],
+                            Text = opened.Text,
+                        },
+                    };
+            }
+            catch (OperationCanceledException)
+            {
+                // Refresh or navigation replaces the expander.
+            }
+        };
+        DocumentList.Children.Add(expander);
     }
+
+    private TextBlock DocumentStatus(string text) => new()
+    {
+        Style = (Style)Resources["AboutDocumentStatusStyle"],
+        Text = text,
+    };
 
     private void ShowEngineBanner(bool isError, string glyph, string title, string message)
     {
