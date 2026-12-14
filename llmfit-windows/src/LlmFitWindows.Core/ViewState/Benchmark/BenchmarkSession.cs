@@ -348,7 +348,9 @@ public sealed class BenchmarkSession
         var failed = o.State switch
         {
             LongCommandState.Failed => Classify(o.ExitCode, GetModelsSession.ErrorLinesOf(o)) is BenchProblem.ProviderNotRunning or BenchProblem.Other,
-            LongCommandState.Done => uses && o.Bench?.QualityResults?.Any(q => q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true) == true,
+            LongCommandState.Done => o.Bench?.QualityResults?.Any(q =>
+                (uses || string.Equals(q.Provider, BenchServer.Provider, StringComparison.OrdinalIgnoreCase)) // llmfit picked it itself
+                && q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true) == true,
             _ => false,
         };
         return failed && server.Completion.Wait(TimeSpan.FromSeconds(1));

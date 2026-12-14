@@ -245,19 +245,14 @@
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
                             <TextBlock Text="To install it, run this command in Terminal." Style="{StaticResource FieldLabelStyle}" />
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="InstallCommandText" VerticalAlignment="Center" Style="{StaticResource CodeTextStyle}" />
-                                <Button Grid.Column="1" Content="Copy" Click="CopyInstallCommand_Click"
+                            <TextBlock x:Name="InstallCommandText" Style="{StaticResource CodeTextStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Copy" Click="CopyInstallCommand_Click"
                                         AutomationProperties.Name="Copy the llama.cpp install command"
                                         AutomationProperties.AutomationId="GetModels_CopyInstallCommand" />
-                                <TextBlock x:Name="InstallCopyStatus" Grid.Column="2" VerticalAlignment="Center"
+                                <TextBlock x:Name="InstallCopyStatus" VerticalAlignment="Center"
                                            Style="{StaticResource FieldLabelStyle}" AutomationProperties.LiveSetting="Polite" />
-                            </Grid>
+                            </StackPanel>
                             <TextBlock Text="Then close and open this app again." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Already have llama.cpp? Choose its folder in Settings." />
                             <Button Content="Open Settings" Click="LlamaCppSettings_Click"

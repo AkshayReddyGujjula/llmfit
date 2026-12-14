@@ -97,6 +97,26 @@ public sealed class BenchmarkServerTests
         await Wait.UntilAsync(() => models.State.Server.Phase == ServerPhase.Failed);
     }
 
+    [Theory]
+    [InlineData("llamacpp", BenchPhase.Failed)] // llmfit picked the app's server by itself
+    [InlineData("ollama", BenchPhase.Done)]
+    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, BenchPhase expected)
+    {
+        var doc = $$"""
+            { "quality_results": [ { "model": "m", "provider": "{{picked}}", "overall_quality": 0, "roles": [],
+              "test_results": [ { "role": "coding", "error": "connection refused" } ] } ] }
+            """;
+        using var fake = new FakeEngine();
+        fake.ServerAndBench(new { steps = new object[] { new { sleep_ms = 2000 }, new { @out = doc + "\n" } }, exit = 0 }, 8085);
+        using var host = fake.Host();
+        var (models, bench) = await WithServer(host);
+        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality }));
+        models.StopServer();
+        await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
+        Assert.Equal(expected, bench.State.Phase);
+        Assert.Equal(expected == BenchPhase.Failed, bench.State.Problem == BenchProblem.ServerStopped);
+    }
+
     [Fact]
     public async Task ABenchmarkOfAnotherServer_GoesOnWhenTheAppsServerStops()
     {

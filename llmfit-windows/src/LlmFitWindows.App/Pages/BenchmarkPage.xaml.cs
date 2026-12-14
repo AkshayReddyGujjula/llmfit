@@ -142,7 +142,9 @@ public sealed partial class BenchmarkPage : AppPageBase
         if (s.Server is { Ready: true } server)
         {
             if (_filled == server) return;
-            if (ProviderBox.SelectedIndex <= 0 && AllBox.IsChecked != true) FillServer(server);
+            // "Every model on every server" does not count for tool calls: that box is hidden there.
+            var all = AllBox.IsChecked == true && Mode != BenchMode.ToolCalls;
+            if (ProviderBox.SelectedIndex <= 0 && !all) FillServer(server);
             else _filled = server;
         }
         else if (_filled is { } old)
@@ -167,6 +169,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             : uses ? "The server and its address are filled in below. You can leave the model empty: llmfit asks the server which model it runs."
             : "The options below do not point at it. Choose Use this server to measure it.";
         UseServerButton.Visibility = Vis(ready && !uses);
+        UseServerButton.IsEnabled = _last.Phase != BenchPhase.Running; // the form of a running benchmark stays as it was started
         GetModelsButton.Content = server is null ? "Start one on Get models" : "Show it on Get models";
     }
 

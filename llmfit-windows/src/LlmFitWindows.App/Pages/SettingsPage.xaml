@@ -195,7 +195,8 @@
                             <TextBlock x:Name="LlamaCppInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                            <TextBox x:Name="LlamaCppPathBox"
+                            <TextBox ToolTipService.ToolTip="llmfit option: --llama-cpp-path. Variable: LLAMA_CPP_PATH" AutomationProperties.HelpText="llmfit option: --llama-cpp-path. Variable: LLAMA_CPP_PATH"
+                                     x:Name="LlamaCppPathBox"
                                      PlaceholderText="Leave blank to use LLAMA_CPP_PATH or PATH"
                                      AutomationProperties.Name="llama.cpp binaries folder"
                                      AutomationProperties.AutomationId="Settings_LlamaCppPath" />
@@ -232,7 +233,8 @@
                             <TextBlock x:Name="LlamaServerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="LlamaServerHostBox" PlaceholderText="For example http://127.0.0.1:8080"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable LLAMA_SERVER_HOST" AutomationProperties.HelpText="llmfit reads this from the variable LLAMA_SERVER_HOST"
+                                     x:Name="LlamaServerHostBox" PlaceholderText="For example http://127.0.0.1:8080"
                                      AutomationProperties.Name="llama-server host"
                                      AutomationProperties.AutomationId="Settings_LlamaServerHost" />
                             <TextBlock x:Name="LlamaServerHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -260,7 +262,8 @@
                             <TextBlock x:Name="LlamaServerPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                            <TextBox x:Name="LlamaServerPortBox" PlaceholderText="8080" Width="180" HorizontalAlignment="Left"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable LLAMA_SERVER_PORT" AutomationProperties.HelpText="llmfit reads this from the variable LLAMA_SERVER_PORT"
+                                     x:Name="LlamaServerPortBox" PlaceholderText="8080" Width="180" HorizontalAlignment="Left"
                                      AutomationProperties.Name="llama-server port"
                                      AutomationProperties.AutomationId="Settings_LlamaServerPort" />
                             <TextBlock x:Name="LlamaServerPortErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -299,7 +302,8 @@
                         <TextBlock x:Name="CustomModelsInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                        <TextBox x:Name="CustomModelsPathBox"
+                        <TextBox ToolTipService.ToolTip="llmfit reads this from the variable LLMFIT_CUSTOM_MODELS" AutomationProperties.HelpText="llmfit reads this from the variable LLMFIT_CUSTOM_MODELS"
+                                 x:Name="CustomModelsPathBox"
                                  PlaceholderText="Leave blank for llmfit's default custom_models.json"
                                  AutomationProperties.Name="Custom models file"
                                  AutomationProperties.AutomationId="Settings_CustomModelsPath" />
@@ -340,7 +344,8 @@
                             <TextBlock x:Name="OllamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="OllamaHostBox" PlaceholderText="http://localhost:11434"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable OLLAMA_HOST" AutomationProperties.HelpText="llmfit reads this from the variable OLLAMA_HOST"
+                                     x:Name="OllamaHostBox" PlaceholderText="http://localhost:11434"
                                      AutomationProperties.Name="Ollama host"
                                      AutomationProperties.AutomationId="Settings_OllamaHost" />
                             <TextBlock x:Name="OllamaHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -368,7 +373,8 @@
                             <TextBlock x:Name="LmStudioHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="LmStudioHostBox" PlaceholderText="http://127.0.0.1:1234"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable LMSTUDIO_HOST" AutomationProperties.HelpText="llmfit reads this from the variable LMSTUDIO_HOST"
+                                     x:Name="LmStudioHostBox" PlaceholderText="http://127.0.0.1:1234"
                                      AutomationProperties.Name="LM Studio host"
                                      AutomationProperties.AutomationId="Settings_LmStudioHost" />
                             <TextBlock x:Name="LmStudioHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -396,7 +402,8 @@
                             <TextBlock x:Name="LmStudioApiKeyInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <PasswordBox x:Name="LmStudioApiKeyBox" PlaceholderText="Leave blank if not required"
+                            <PasswordBox ToolTipService.ToolTip="llmfit reads this from the variable LMSTUDIO_API_KEY" AutomationProperties.HelpText="llmfit reads this from the variable LMSTUDIO_API_KEY"
+                                         x:Name="LmStudioApiKeyBox" PlaceholderText="Leave blank if not required"
                                          PasswordRevealMode="Peek"
                                          AutomationProperties.Name="LM Studio API key"
                                          AutomationProperties.AutomationId="Settings_LmStudioApiKey" />
@@ -425,7 +432,8 @@
                             <TextBlock x:Name="DockerHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="DockerHostBox" PlaceholderText="http://localhost:12434"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable DOCKER_MODEL_RUNNER_HOST" AutomationProperties.HelpText="llmfit reads this from the variable DOCKER_MODEL_RUNNER_HOST"
+                                     x:Name="DockerHostBox" PlaceholderText="http://localhost:12434"
                                      AutomationProperties.Name="Docker Model Runner host"
                                      AutomationProperties.AutomationId="Settings_DockerModelRunnerHost" />
                             <TextBlock x:Name="DockerHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -453,7 +461,8 @@
                             <TextBlock x:Name="VllmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="VllmHostBox" PlaceholderText="http://localhost:8000"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable VLLM_HOST" AutomationProperties.HelpText="llmfit reads this from the variable VLLM_HOST"
+                                     x:Name="VllmHostBox" PlaceholderText="http://localhost:8000"
                                      AutomationProperties.Name="vLLM host"
                                      AutomationProperties.AutomationId="Settings_VllmHost" />
                             <TextBlock x:Name="VllmHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -481,7 +490,8 @@
                             <TextBlock x:Name="VllmPortInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="VllmPortBox" PlaceholderText="8000" Width="180" HorizontalAlignment="Left"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable VLLM_PORT" AutomationProperties.HelpText="llmfit reads this from the variable VLLM_PORT"
+                                     x:Name="VllmPortBox" PlaceholderText="8000" Width="180" HorizontalAlignment="Left"
                                      AutomationProperties.Name="vLLM port"
                                      AutomationProperties.AutomationId="Settings_VllmPort" />
                             <TextBlock x:Name="VllmPortErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -509,7 +519,8 @@
                             <TextBlock x:Name="MlxLmHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="MlxLmHostBox" PlaceholderText="http://localhost:8080"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable MLX_LM_HOST" AutomationProperties.HelpText="llmfit reads this from the variable MLX_LM_HOST"
+                                     x:Name="MlxLmHostBox" PlaceholderText="http://localhost:8080"
                                      AutomationProperties.Name="MLX server host"
                                      AutomationProperties.AutomationId="Settings_MlxLmHost" />
                             <TextBlock x:Name="MlxLmHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -537,7 +548,8 @@
                             <TextBlock x:Name="RamaLamaHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                            <TextBox x:Name="RamaLamaHostBox" PlaceholderText="http://localhost:8080"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable RAMALAMA_HOST" AutomationProperties.HelpText="llmfit reads this from the variable RAMALAMA_HOST"
+                                     x:Name="RamaLamaHostBox" PlaceholderText="http://localhost:8080"
                                      AutomationProperties.Name="RamaLama host"
                                      AutomationProperties.AutomationId="Settings_RamaLamaHost" />
                             <TextBlock x:Name="RamaLamaHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
@@ -565,7 +577,8 @@
                             <TextBlock x:Name="FerrumHostInheritedText" Style="{StaticResource SettingsDescriptionStyle}" Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="8">
-                            <TextBox x:Name="FerrumHostBox" PlaceholderText="http://localhost:8000"
+                            <TextBox ToolTipService.ToolTip="llmfit reads this from the variable FERRUM_HOST" AutomationProperties.HelpText="llmfit reads this from the variable FERRUM_HOST"
+                                     x:Name="FerrumHostBox" PlaceholderText="http://localhost:8000"
                                      AutomationProperties.Name="Ferrum host"
                                      AutomationProperties.AutomationId="Settings_FerrumHost" />
                             <TextBlock x:Name="FerrumHostErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
