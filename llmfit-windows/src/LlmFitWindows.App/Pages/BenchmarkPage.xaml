@@ -36,9 +36,18 @@
             <StackPanel Spacing="4">
                 <TextBlock x:Name="PageTitle" Text="Benchmark" Style="{StaticResource PageTitleStyle}" Margin="0"
                            AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Benchmark_Title" />
-                <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
-                           Text="llmfit bench measures models on model servers that are already running (Ollama, LM Studio, llama-server, vLLM, MLX, Ferrum). It does not start them." />
             </StackPanel>
+
+            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="Benchmark_ServerPrerequisite">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="A model server must be running" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                               AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock Style="{StaticResource FieldLabelStyle}"
+                               Text="Start a server outside this app. Open Ollama with a model installed, start the local server in LM Studio with a model loaded, or run llama.cpp separately." />
+                    <Button Content="Go to Get models for llama.cpp setup" Click="GetModelsButton_Click"
+                            AutomationProperties.AutomationId="Benchmark_GetModels" />
+                </StackPanel>
+            </Border>
 
             <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="Benchmark_Busy" />
 
@@ -69,11 +78,12 @@
                                AutomationProperties.HeadingLevel="Level2" />
                     <RadioButtons x:Name="ModeButtons" SelectedIndex="0" MaxColumns="3" SelectionChanged="ModeButtons_SelectionChanged"
                                   AutomationProperties.Name="Benchmark kind" AutomationProperties.AutomationId="Benchmark_Mode">
-                        <x:String>Speed (tokens per second)</x:String>
-                        <x:String>Quality by role (--quality)</x:String>
-                        <x:String>Tool calls (--tool-calls)</x:String>
+                        <RadioButton Content="Speed (tokens per second)" />
+                        <RadioButton Content="Quality by role" ToolTipService.ToolTip="--quality" />
+                        <RadioButton Content="Tool calls" ToolTipService.ToolTip="--tool-calls" />
                     </RadioButtons>
-                    <CheckBox x:Name="AllBox" Content="Every model on every running server (--all)" Checked="AllBox_Changed" Unchecked="AllBox_Changed"
+                    <CheckBox x:Name="AllBox" Content="Every model on every running server" Checked="AllBox_Changed" Unchecked="AllBox_Changed"
+                              ToolTipService.ToolTip="--all"
                               AutomationProperties.AutomationId="Benchmark_All" />
                     <Grid x:Name="SetupGrid" ColumnSpacing="12" RowSpacing="12">
                         <StackPanel x:Name="ModelPanel" Spacing="4">
@@ -82,9 +92,9 @@
                                      AutomationProperties.Name="Model" AutomationProperties.AutomationId="Benchmark_Model" />
                         </StackPanel>
                         <StackPanel x:Name="ProviderPanel" Spacing="4">
-                            <TextBlock Text="Server (--provider)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Server" Style="{StaticResource FieldLabelStyle}" />
                             <ComboBox x:Name="ProviderBox" SelectedIndex="0" HorizontalAlignment="Stretch"
-                                      SelectionChanged="ProviderBox_SelectionChanged"
+                                      SelectionChanged="ProviderBox_SelectionChanged" ToolTipService.ToolTip="--provider"
                                       AutomationProperties.Name="Server" AutomationProperties.AutomationId="Benchmark_Provider">
                                 <x:String>auto</x:String>
                                 <x:String>ollama</x:String>
@@ -96,55 +106,56 @@
                             </ComboBox>
                         </StackPanel>
                         <StackPanel x:Name="UrlPanel" Spacing="4">
-                            <TextBlock Text="Server address (--url, optional)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="UrlBox" PlaceholderText="The server's default"
+                            <TextBlock Text="Server address (optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="UrlBox" PlaceholderText="The server's default" ToolTipService.ToolTip="--url"
                                      AutomationProperties.Name="Server address" AutomationProperties.AutomationId="Benchmark_Url" />
                             <TextBlock x:Name="UrlHint" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
                                        Text="Choose a specific server above to override its address." Visibility="Collapsed" />
                         </StackPanel>
                         <StackPanel x:Name="RunsPanel" Spacing="4">
-                            <TextBlock Text="Counted runs (--runs)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="RunsBox" PlaceholderText="3"
-                                     AutomationProperties.Name="Counted runs" AutomationProperties.AutomationId="Benchmark_Runs" />
+                            <TextBlock Text="Number of runs" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="RunsBox" PlaceholderText="3" ToolTipService.ToolTip="--runs"
+                                     AutomationProperties.Name="Number of runs" AutomationProperties.AutomationId="Benchmark_Runs" />
                         </StackPanel>
                         <StackPanel x:Name="RolesPanel" Spacing="4">
-                            <TextBlock Text="Roles (--roles, comma list, optional)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="RolesBox" PlaceholderText="All roles"
+                            <TextBlock Text="Roles (optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="RolesBox" PlaceholderText="All roles" ToolTipService.ToolTip="--roles. Separate roles with commas."
                                      AutomationProperties.Name="Roles" AutomationProperties.AutomationId="Benchmark_Roles" />
                         </StackPanel>
                         <StackPanel x:Name="ConfigPanel" Spacing="4">
-                            <TextBlock Text="Quality config (--quality-config, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Quality settings file (optional)" Style="{StaticResource FieldLabelStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ConfigBox" PlaceholderText="llmfit's built-in tests"
-                                         AutomationProperties.Name="Quality config file" AutomationProperties.AutomationId="Benchmark_Config" />
+                                <TextBox x:Name="ConfigBox" PlaceholderText="llmfit's built-in tests" ToolTipService.ToolTip="--quality-config"
+                                         AutomationProperties.Name="Quality settings file" AutomationProperties.AutomationId="Benchmark_Config" />
                                 <Button Grid.Column="1" Content="Browse" Click="ConfigBrowse_Click"
-                                        AutomationProperties.Name="Choose a quality config file" AutomationProperties.AutomationId="Benchmark_ConfigBrowse" />
+                                        AutomationProperties.Name="Choose a quality settings file" AutomationProperties.AutomationId="Benchmark_ConfigBrowse" />
                             </Grid>
                         </StackPanel>
                         <StackPanel x:Name="SkipPanel" Spacing="4">
-                            <TextBlock Text="Skip models containing (--skip, comma list)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="SkipBox" PlaceholderText="None"
+                            <TextBlock Text="Skip models containing (comma-separated)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="SkipBox" PlaceholderText="None" ToolTipService.ToolTip="--skip"
                                      AutomationProperties.Name="Skip models" AutomationProperties.AutomationId="Benchmark_Skip" />
                         </StackPanel>
                         <StackPanel x:Name="StorePanel" Spacing="4">
-                            <TextBlock Text="Save results to (LLMFIT_BENCH_STORE, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Results folder (optional)" Style="{StaticResource FieldLabelStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="StoreBox" PlaceholderText="llmfit's own folder"
+                                <TextBox x:Name="StoreBox" PlaceholderText="llmfit's own folder" ToolTipService.ToolTip="LLMFIT_BENCH_STORE"
                                          AutomationProperties.Name="Results folder" AutomationProperties.AutomationId="Benchmark_Store" />
                                 <Button Grid.Column="1" Content="Browse" Click="StoreBrowse_Click"
                                         AutomationProperties.Name="Choose the results folder" AutomationProperties.AutomationId="Benchmark_StoreBrowse" />
                             </Grid>
                         </StackPanel>
                     </Grid>
-                    <CheckBox x:Name="RoutingBox" Content="Also show the routing matrix (--routing)" AutomationProperties.AutomationId="Benchmark_Routing" />
+                    <CheckBox x:Name="RoutingBox" Content="Show the best model for each role" ToolTipService.ToolTip="--routing"
+                              AutomationProperties.AutomationId="Benchmark_Routing" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button x:Name="StartButton" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
                                 Click="StartButton_Click" AutomationProperties.AutomationId="Benchmark_Start" />

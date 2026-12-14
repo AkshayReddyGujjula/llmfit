@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.ViewState.ModelDetail;
@@ -5,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 using static LlmFitWindows.App.Pages.GetModels.PageLayout;
 
 namespace LlmFitWindows.App.Pages;
@@ -17,7 +19,10 @@ namespace LlmFitWindows.App.Pages;
 /// </summary>
 public sealed partial class GetModelsPage : AppPageBase
 {
+    private const string InstallCommand = "winget install llama.cpp";
     private GetModelsSession? _session;
+    private CancellationTokenSource? _runToolsCheck;
+    private bool? _runToolsAvailable;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -34,6 +39,7 @@ public sealed partial class GetModelsPage : AppPageBase
     public GetModelsPage()
     {
         InitializeComponent();
+        InstallCommandText.Text = InstallCommand;
         PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -53,15 +59,24 @@ public sealed partial class GetModelsPage : AppPageBase
             if (IsToolRun)
             {
                 var state = GetModelsStateData.FromJson(StateData);
+                _runToolsAvailable = state.LlamaCppRunToolsAvailable;
                 Prefill(state, handoff: null);
-                Render(state, onScrolled: () => IsReady = true);
+                var showRunSetup = StateData is { } data && data.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && data.TryGetProperty("showRunSetup", out var show) && show.ValueKind == System.Text.Json.JsonValueKind.True;
+                Render(state, onScrolled: () =>
+                {
+                    if (showRunSetup) ScrollTo(ServerCard, () => IsReady = true);
+                    else IsReady = true;
+                });
                 return;
             }
             _session = GetModelsSession.Shared;
             _session.Changed += OnSessionChanged;
+            _runToolsAvailable = null;
             var live = _session.State;
             Prefill(live, ModelDetailHandoff.Take());
             Render(live);
+            _ = CheckRunToolsAsync(_session);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -73,9 +88,32 @@ public sealed partial class GetModelsPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        _runToolsCheck?.Cancel();
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _session?.CancelSearch();
         _session = null;
+    }
+
+    private async Task CheckRunToolsAsync(GetModelsSession session)
+    {
+        using var check = new CancellationTokenSource();
+        _runToolsCheck = check;
+        try
+        {
+            var available = await session.CheckLlamaCppRunToolsAsync(check.Token);
+            if (check.IsCancellationRequested) return;
+            _runToolsAvailable = available;
+            RenderRunPrerequisite(session.State.Server);
+        }
+        catch (OperationCanceledException) when (check.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            ErrorReporter.Report(ex, "GetModels: check llama.cpp");
+        }
+        finally
+        {
+            if (ReferenceEquals(_runToolsCheck, check)) _runToolsCheck = null;
+        }
     }
 
     private void OnSessionChanged()
@@ -144,7 +182,7 @@ public sealed partial class GetModelsPage : AppPageBase
         PortBox.Text = s.Server.Port ?? "";
 
         if (handoff is { Action: ModelHandoffAction.Download }) DownloadButton.StartBringIntoView();
-        else if (handoff is { Action: ModelHandoffAction.Run }) StartServerButton.StartBringIntoView();
+        else if (handoff is { Action: ModelHandoffAction.Run }) ScrollTo(ServerCard, after: null);
     }
 
     private static string LastPart(string name)
@@ -167,8 +205,9 @@ public sealed partial class GetModelsPage : AppPageBase
         ListFilesButton.IsEnabled = !blocked;
         StartServerButton.IsEnabled = !blocked;
         ChatButton.IsEnabled = !blocked;
-        foreach (var b in new Control[] { DownloadButton, ListFilesButton, StartServerButton, ChatButton })
+        foreach (var b in new Control[] { DownloadButton, StartServerButton, ChatButton })
             ToolTipService.SetToolTip(b, blocked ? s.Busy : null);
+        ToolTipService.SetToolTip(ListFilesButton, s.Busy ?? "--list");
         CancelDownloadButton.Visibility = Vis(s.DownloadRunning);
         StopServerButton.Visibility = Vis(s.ServerRunning);
         StopChatButton.Visibility = Vis(s.ChatRunning);
@@ -179,6 +218,7 @@ public sealed partial class GetModelsPage : AppPageBase
 
         RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
+        RenderRunPrerequisite(s.Server);
         RenderServer(s.Server, s.ServerNotice);
 
         ChatStatusText.Text = s.Chat.Message ?? "";
@@ -189,7 +229,7 @@ public sealed partial class GetModelsPage : AppPageBase
         var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
         var serverKey = s.Server.Phase == ServerPhase.Idle ? null : s.Server.Phase.ToString();
         FrameworkElement? target = null;
-        if (serverKey is not null && serverKey != _serverKey) target = RunButtons;
+        if (serverKey is not null && serverKey != _serverKey) target = s.Server.LlamaCppMissing ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
         _downloadKey = downloadKey;
@@ -411,6 +451,31 @@ public sealed partial class GetModelsPage : AppPageBase
         }
     }
 
+    private void RenderRunPrerequisite(ServerState server)
+    {
+        var missing = server.LlamaCppMissing || _runToolsAvailable == false;
+        RunPrerequisite.Visibility = Vis(missing || _runToolsAvailable is null);
+        RunPrerequisiteHeading.Text = missing ? "This needs llama.cpp on this PC." : "Run and chat need llama.cpp.";
+        RunPrerequisiteText.Text = missing ? "To install it, run this command in Terminal." : "If needed, install it in Terminal.";
+    }
+
+    private void CopyInstallCommand_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun) return;
+        try
+        {
+            var package = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
+            package.SetText(InstallCommand);
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            InstallCopyStatus.Text = "Command copied.";
+        }
+        catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
+        {
+            InstallCopyStatus.Text = "Could not copy the command.";
+        }
+    }
+
     private void RenderServer(ServerState s, string? serverNotice)
     {
         ServerStarting.Visibility = Vis(s.Phase == ServerPhase.Starting);
@@ -502,7 +567,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private async void StartSearch()
     {
         if (Live is not { } s) return;
-        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results (--limit)"))
+        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results"))
         {
             _lastSearch = null;
             SearchResults.Visibility = Visibility.Collapsed;
@@ -520,7 +585,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)
     {
         request = null;
-        if (!CliNumber.TryParseDouble(BudgetBox.Text, out var budget, out error, "Memory budget (--budget)"))
+        if (!CliNumber.TryParseDouble(BudgetBox.Text, out var budget, out error, "Memory budget"))
             return false;
         request = new DownloadRequest
         {
@@ -575,11 +640,11 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         request = null;
         ulong? port = null;
-        if (server && !CliNumber.TryParseUnsigned(PortBox.Text, 0, ushort.MaxValue, out port, out error, "Server port (--port)"))
+        if (server && !CliNumber.TryParseUnsigned(PortBox.Text, 0, ushort.MaxValue, out port, out error, "Port"))
             return false;
-        if (!CliNumber.TryParseInt32(NglBox.Text, out var ngl, out error, "GPU layers (--ngl)"))
+        if (!CliNumber.TryParseInt32(NglBox.Text, out var ngl, out error, "GPU layers"))
             return false;
-        if (!CliNumber.TryParseUnsigned(CtxBox.Text, 0, uint.MaxValue, out var ctx, out error, "Context size (--ctx-size)"))
+        if (!CliNumber.TryParseUnsigned(CtxBox.Text, 0, uint.MaxValue, out var ctx, out error, "Context size"))
             return false;
         request = new RunRequest
         {

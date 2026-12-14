@@ -1,0 +1,10 @@
+{
+  "name": "get-models-run-setup",
+  "page": "GetModels",
+  "description": "llmfit found no local llama.cpp executables. Show the Windows install command before the chat and server buttons.",
+  "parameter": "Qwen/Qwen2.5-7B-Instruct",
+  "data": {
+    "showRunSetup": true,
+    "llamaCppRunToolsAvailable": false
+  }
+}

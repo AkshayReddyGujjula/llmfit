@@ -95,6 +95,9 @@ public sealed record ServerState
     public string? Message { get; init; }
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
     public int? ExitCode { get; init; }
+
+    public bool LlamaCppMissing => Phase == ServerPhase.Failed
+        && ErrorLines.Any(line => line is "llama-server not found in PATH." or "llama-cli not found in PATH.");
 }
 
 /// <summary>The last "Chat in a terminal" request.</summary>
@@ -117,6 +120,9 @@ public sealed record GetModelsViewState
     public DownloadState Download { get; init; } = new();
     public ServerState Server { get; init; } = new();
     public ChatState Chat { get; init; } = new();
+
+    /// <summary>llmfit found both local llama.cpp executables. Null means no provider result was available.</summary>
+    public bool? LlamaCppRunToolsAvailable { get; init; }
 
     /// <summary>The <c>LLMFIT_MODELS_DIR</c> folder passed to download and run, or null for llmfit's own default.</summary>
     public string? ModelsDir { get; init; }

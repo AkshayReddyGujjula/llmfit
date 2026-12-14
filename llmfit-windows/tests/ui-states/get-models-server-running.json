@@ -1,8 +1,9 @@
 {
   "name": "get-models-server-running",
   "page": "GetModels",
-  "description": "llama-server running in the background (run/server-running.stdout.txt) with Stop.",
+  "description": "llama-server running with Stop. The install help is hidden when both local executables were found.",
   "data": {
+    "llamaCppRunToolsAvailable": true,
     "busy": "llmfit is busy with a running model. Wait for it to finish, or stop it, before starting another.",
     "server": {
       "phase": "Running",

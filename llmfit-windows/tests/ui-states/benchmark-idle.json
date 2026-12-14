@@ -1,7 +1,7 @@
 {
   "name": "benchmark-idle",
   "page": "Benchmark",
-  "description": "Benchmark opened from Model detail with a model name.",
+  "description": "Benchmark opened from Model detail with a model name, guidance for starting a separate model server, and a link to llama.cpp setup.",
   "parameter": "qwen2.5:0.5b",
   "data": {}
 }

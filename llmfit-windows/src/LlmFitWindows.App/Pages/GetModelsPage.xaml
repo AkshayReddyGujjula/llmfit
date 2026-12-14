@@ -64,7 +64,8 @@
                         <TextBox x:Name="QueryBox" PlaceholderText="For example: qwen2.5 7b" KeyDown="QueryBox_KeyDown"
                                  AutomationProperties.Name="Search words" AutomationProperties.AutomationId="GetModels_Query" />
                         <TextBox x:Name="LimitBox" Grid.Column="1" Width="120" PlaceholderText="10" KeyDown="QueryBox_KeyDown"
-                                 AutomationProperties.Name="Number of results (--limit)" AutomationProperties.AutomationId="GetModels_Limit" />
+                                 ToolTipService.ToolTip="Number of results (--limit)"
+                                 AutomationProperties.Name="Number of results" AutomationProperties.AutomationId="GetModels_Limit" />
                         <Button x:Name="SearchButton" Grid.Column="2" Content="Search" Style="{StaticResource AccentButtonStyle}"
                                 MinWidth="96" Click="SearchButton_Click" AutomationProperties.AutomationId="GetModels_SearchButton" />
                         <Button x:Name="CancelSearchButton" Grid.Column="3" Content="Cancel" MinWidth="96"
@@ -106,36 +107,37 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel x:Name="QuantPanel" Spacing="4">
-                            <TextBlock Text="Quantization (--quant, optional)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="QuantBox" PlaceholderText="For example: Q4_K_M"
+                            <TextBlock Text="Quantization (optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="QuantBox" PlaceholderText="For example: Q4_K_M" ToolTipService.ToolTip="--quant"
                                      AutomationProperties.Name="Quantization" AutomationProperties.AutomationId="GetModels_Quant" />
                         </StackPanel>
                         <StackPanel x:Name="BudgetPanel" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Memory budget in GB (--budget, optional)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="BudgetBox" PlaceholderText="llmfit decides"
+                            <TextBlock Text="Memory budget in GB (optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="BudgetBox" PlaceholderText="llmfit decides" ToolTipService.ToolTip="--budget"
                                      AutomationProperties.Name="Memory budget in GB" AutomationProperties.AutomationId="GetModels_Budget" />
                         </StackPanel>
                         <StackPanel x:Name="OutputDirPanel" Grid.Row="1" Spacing="4">
-                            <TextBlock Text="Save to folder (--output-dir, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Save to folder (optional)" Style="{StaticResource FieldLabelStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="OutputDirBox" PlaceholderText="llmfit's models folder"
+                                <TextBox x:Name="OutputDirBox" PlaceholderText="llmfit's models folder" ToolTipService.ToolTip="--output-dir"
                                          AutomationProperties.Name="Save to folder" AutomationProperties.AutomationId="GetModels_OutputDir" />
                                 <Button x:Name="OutputDirBrowse" Grid.Column="1" Content="Browse" Click="OutputDirBrowse_Click"
                                         AutomationProperties.Name="Choose the folder to save to" AutomationProperties.AutomationId="GetModels_OutputDirBrowse" />
                             </Grid>
                         </StackPanel>
                         <StackPanel x:Name="ModelsDirPanel" Grid.Row="1" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Models folder (LLMFIT_MODELS_DIR, optional)" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="Models folder (optional)" Style="{StaticResource FieldLabelStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox x:Name="ModelsDirBox" PlaceholderText="llmfit's default" LostFocus="ModelsDirBox_LostFocus"
+                                         ToolTipService.ToolTip="LLMFIT_MODELS_DIR"
                                          AutomationProperties.Name="Models folder for download and run" AutomationProperties.AutomationId="GetModels_ModelsDir" />
                                 <Button x:Name="ModelsDirBrowse" Grid.Column="1" Content="Browse" Click="ModelsDirBrowse_Click"
                                         AutomationProperties.Name="Choose the models folder" AutomationProperties.AutomationId="GetModels_ModelsDirBrowse" />
@@ -146,7 +148,7 @@
                         <Button x:Name="DownloadButton" Content="Download" Style="{StaticResource AccentButtonStyle}" MinWidth="112"
                                 Click="DownloadButton_Click" AutomationProperties.AutomationId="GetModels_DownloadButton" />
                         <Button x:Name="ListFilesButton" Content="List files" MinWidth="96" Click="ListFilesButton_Click"
-                                AutomationProperties.Name="List the GGUF files in this repository (--list)"
+                                AutomationProperties.Name="List the GGUF files in this repository"
                                 AutomationProperties.AutomationId="GetModels_ListFiles" />
                         <Button x:Name="CancelDownloadButton" Content="Cancel" MinWidth="96" Click="CancelDownloadButton_Click"
                                 Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_CancelDownload" />
@@ -221,21 +223,44 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <StackPanel x:Name="PortPanel" Spacing="4">
-                            <TextBlock Text="Server port (--port)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="PortBox" PlaceholderText="8080"
-                                     AutomationProperties.Name="Server port" AutomationProperties.AutomationId="GetModels_Port" />
+                            <TextBlock Text="Port" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="PortBox" PlaceholderText="8080" ToolTipService.ToolTip="--port"
+                                     AutomationProperties.Name="Port" AutomationProperties.AutomationId="GetModels_Port" />
                         </StackPanel>
                         <StackPanel x:Name="NglPanel" Grid.Column="1" Spacing="4">
-                            <TextBlock Text="GPU layers (--ngl)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="NglBox" PlaceholderText="-1 (all)"
+                            <TextBlock Text="GPU layers" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="NglBox" PlaceholderText="-1 (all)" ToolTipService.ToolTip="--ngl"
                                      AutomationProperties.Name="GPU layers" AutomationProperties.AutomationId="GetModels_Ngl" />
                         </StackPanel>
                         <StackPanel x:Name="CtxPanel" Grid.Column="2" Spacing="4">
-                            <TextBlock Text="Context size (--ctx-size)" Style="{StaticResource FieldLabelStyle}" />
-                            <TextBox x:Name="CtxBox" PlaceholderText="4096"
+                            <TextBlock Text="Context size" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="CtxBox" PlaceholderText="4096" ToolTipService.ToolTip="--ctx-size"
                                      AutomationProperties.Name="Context size" AutomationProperties.AutomationId="GetModels_Ctx" />
                         </StackPanel>
                     </Grid>
+                    <Border x:Name="RunPrerequisite" Style="{StaticResource CodeSurfaceStyle}"
+                            AutomationProperties.AutomationId="GetModels_RunPrerequisite">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="RunPrerequisiteHeading" Style="{StaticResource AppBodySmallTextStyle}"
+                                       FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock x:Name="RunPrerequisiteText" Style="{StaticResource FieldLabelStyle}" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="InstallCommandText" VerticalAlignment="Center" Style="{StaticResource CodeTextStyle}" />
+                                <Button Grid.Column="1" Content="Copy" Click="CopyInstallCommand_Click"
+                                        AutomationProperties.Name="Copy the llama.cpp install command"
+                                        AutomationProperties.AutomationId="GetModels_CopyInstallCommand" />
+                                <TextBlock x:Name="InstallCopyStatus" Grid.Column="2" VerticalAlignment="Center"
+                                           Style="{StaticResource FieldLabelStyle}" AutomationProperties.LiveSetting="Polite" />
+                            </Grid>
+                            <TextBlock Text="Then close and open this app again." Style="{StaticResource FieldLabelStyle}" />
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="RunButtons" Orientation="Horizontal" Spacing="8">
                         <Button x:Name="ChatButton" Content="Chat in a terminal" Click="ChatButton_Click"
                                 AutomationProperties.AutomationId="GetModels_Chat" />

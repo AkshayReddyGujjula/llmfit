@@ -105,6 +105,19 @@ public sealed class GetModelsSession
     /// <summary>Stores a Run (server/chat) start notice in state so queued renders never hide it.</summary>
     public void SetServerNotice(string? message) => Update(s => s with { ServerNotice = message });
 
+    /// <summary>Use the same provider report as This PC to show installation help.</summary>
+    public async Task<bool?> CheckLlamaCppRunToolsAsync(CancellationToken ct)
+    {
+        var result = await _host.Client.SystemAsync(ct: ct).ConfigureAwait(false);
+        if (!result.IsOk || result.Value?.Providers is not { } providers
+            || !providers.TryGetValue("llama.cpp", out var llamaCpp) || llamaCpp is null)
+            return null;
+
+        // The provider can be available with only one executable or with an external server.
+        return !string.IsNullOrWhiteSpace(llamaCpp.LlamaCliPath)
+            && !string.IsNullOrWhiteSpace(llamaCpp.LlamaServerPath);
+    }
+
     /// <summary>Why a new long task cannot start now, or null.</summary>
     public string? BusyReason()
     {

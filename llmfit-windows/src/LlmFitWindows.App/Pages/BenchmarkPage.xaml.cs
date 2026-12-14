@@ -1,5 +1,6 @@
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.App.Controls;
+using LlmFitWindows.Core;
 using LlmFitWindows.Core.ViewState.Benchmark;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.Wire;
@@ -155,7 +156,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
             && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
         ulong? runs = null;
-        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Counted runs (--runs)"))
+        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Number of runs"))
             return false;
         request = new BenchmarkRequest
         {
@@ -433,6 +434,11 @@ public sealed partial class BenchmarkPage : AppPageBase
     }
 
     // ---------------- actions ----------------
+
+    private void GetModelsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsToolRun) App.MainWindow?.Navigate(AppPage.GetModels);
+    }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
