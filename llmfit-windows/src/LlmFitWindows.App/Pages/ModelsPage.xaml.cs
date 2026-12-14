@@ -1,6 +1,7 @@
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.App.Pages.Models;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.Models;
 using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
@@ -118,6 +119,7 @@ public sealed partial class ModelsPage : AppPageBase
         Loaded -= OnLoaded;
         FillChoiceBoxes();
         FillPurposes();
+        FillWords();
         if (IsToolRun)
         {
             ShowState();
@@ -947,6 +949,22 @@ public sealed partial class ModelsPage : AppPageBase
             PurposePanel.Children.Insert(at++, b);
         }
         SyncPurposes();
+    }
+
+    /// <summary>Every llmfit word in the table with its plain explanation, in one place: the columns are too narrow for an
+    /// (i) each (their headings have the same text as a tooltip).</summary>
+    private void FillWords()
+    {
+        foreach (var w in PlainWords.All)
+            WordsPanel.Children.Add(new StackPanel
+            {
+                Spacing = 2,
+                Children =
+                {
+                    new TextBlock { Text = w.Term, Style = (Style)Application.Current.Resources["AppBodySmallTextStyle"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                    new TextBlock { Text = w.Text, Style = (Style)Application.Current.Resources["AppBodySmallSecondaryTextStyle"] },
+                },
+            });
     }
 
     private void Purpose_Click(object sender, RoutedEventArgs e)

@@ -155,8 +155,20 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock x:Name="TableHeading" Text="All models" Style="{StaticResource AppSubtitleTextStyle}" VerticalAlignment="Center"
-                               AutomationProperties.HeadingLevel="Level2" />
+                    <models:ModelsWrapPanel HorizontalSpacing="12" VerticalSpacing="0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TableHeading" Text="All models" Style="{StaticResource AppSubtitleTextStyle}" VerticalAlignment="Center"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <Button x:Name="WordsButton" Style="{StaticResource OverflowChipButtonStyle}" AutomationProperties.AutomationId="Models_Words"
+                                Content="What do the words mean?">
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="WordsPanel" MaxWidth="340" Spacing="12" Margin="0,0,16,0" />
+                                    </ScrollViewer>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </models:ModelsWrapPanel>
                     <SelectorBar x:Name="SourceSelector" Grid.Column="1" SelectionChanged="SourceSelector_SelectionChanged"
                                  AutomationProperties.AutomationId="Models_Source" AutomationProperties.Name="Scored for this PC, or llmfit's whole catalogue">
                         <SelectorBarItem x:Name="FitItem" Text="Fit for this PC" IsSelected="True" AutomationProperties.AutomationId="Models_SourceFit"

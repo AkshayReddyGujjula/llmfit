@@ -1,3 +1,5 @@
+using LlmFitWindows.App.Controls;
+using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -20,14 +22,14 @@ public sealed partial class ModelTableHeader : Grid
         ColumnSpacing = ModelColumns.Spacing;
         Padding = new Thickness(ModelColumns.RowPadding, 0, ModelColumns.RowPadding, 0);
         ModelColumns.Apply(this);
-        Add(Label("Fit"), 0);
+        Add(Explain.Tip(Label("Fit"), PlainWords.Fit.Text), 0);
         Add(Label("Model"), 1);
         Add(SortButton("score", "Score"), 2);
         Add(SortButton("tps", "tok/s"), 3);
-        Add(Label("Mode"), 4);
+        Add(Explain.Tip(Label("Mode"), PlainWords.Mode.Text), 4);
         Add(SortButton("mem", "Mem %"), 5);
-        Add(Label("Memory"), 6);
-        Add(Label("Quant"), 7);
+        Add(Explain.Tip(Label("Memory"), PlainWords.Memory.Text), 6);
+        Add(Explain.Tip(Label("Quant"), PlainWords.Quant.Text), 7);
         Add(SortButton("ctx", "Context"), 8);
     }
 
@@ -43,8 +45,8 @@ public sealed partial class ModelTableHeader : Grid
         foreach (var (k, (button, arrow)) in _sortable)
         {
             button.IsEnabled = CanSort(k, catalogue);
-            ToolTipService.SetToolTip(button, button.IsEnabled
-                ? $"Sort by {SortKey.Find(k).Label} (llmfit {(catalogue ? "list" : "fit")} --sort {k}). Press again to reverse."
+            Explain.Tip(button, button.IsEnabled
+                ? $"{Plain(k)}\nSort by {SortKey.Find(k).Label} (llmfit {(catalogue ? "list" : "fit")} --sort {k}). Press again to reverse."
                 : $"llmfit list cannot sort by {SortKey.Find(k).Label}.");
             var on = button.IsEnabled && string.Equals(k, key, StringComparison.OrdinalIgnoreCase);
             arrow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -55,6 +57,15 @@ public sealed partial class ModelTableHeader : Grid
                 : $"Sort by {label}");
         }
     }
+
+    /// <summary>The plain words for a column llmfit can sort by.</summary>
+    private static string Plain(string key) => key switch
+    {
+        "score" => PlainWords.Score.Text,
+        "tps" => PlainWords.Speed.Text,
+        "mem" => PlainWords.MemoryPercent.Text,
+        _ => PlainWords.Context.Text,
+    };
 
     private void Add(FrameworkElement e, int col)
     {
@@ -89,7 +100,6 @@ public sealed partial class ModelTableHeader : Grid
             HorizontalAlignment = HorizontalAlignment.Left,
         };
         AutomationProperties.SetAutomationId(b, "Models_SortBy_" + key);
-        ToolTipService.SetToolTip(b, $"Sort by {SortKey.Find(key).Label} (llmfit fit --sort {key}). Press again to reverse.");
         b.Click += (_, _) => SortRequested?.Invoke(this, key);
         _sortable[key] = (b, arrow);
         return b;
