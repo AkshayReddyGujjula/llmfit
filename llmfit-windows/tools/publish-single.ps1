@@ -38,7 +38,8 @@ if ($made.Count -ne 1) { Fail "expected one file, got: $($made.Name -join ', ')"
 $exe = Join-Path $try "$product.exe"
 Copy-Item -LiteralPath $made[0].FullName -Destination $exe
 
-# Start it twice, quietly, from a folder with a space in its name.
+# Start it twice, quietly, from a folder with a space in its name. Nothing from this shell may point it elsewhere.
+foreach ($v in 'LLMFIT_WINDOWS_ENGINE', 'LLMFITWINDOWS_DATA_DIR') { if (Test-Path "Env:$v") { Remove-Item "Env:$v" } }
 $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $unpack
 try {
     foreach ($n in 1, 2) {
@@ -57,16 +58,19 @@ finally { Remove-Item Env:DOTNET_BUNDLE_EXTRACT_BASE_DIR }
 Start-Sleep -Seconds 1
 $left = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($run, [StringComparison]::OrdinalIgnoreCase) })
 if ($left.Count) { $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Fail "left running: $($left.Name -join ', ')" }
-$log = Get-ChildItem -LiteralPath (Join-Path $try 'logs') -Filter 'app-*.log' | Select-Object -First 1
+$log = Get-ChildItem -LiteralPath (Join-Path $try 'logs') -Filter 'app-*.log' -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $log) { Fail 'no log beside the exe.' }
 $text = Get-Content -LiteralPath $log.FullName -Raw
-if ($text -notmatch 'State = Ready') { Fail "the engine did not answer. See $($log.FullName)" }
+if ([regex]::Matches($text, 'State = Ready').Count -ne 2) { Fail "the engine did not answer in both starts. See $($log.FullName)" }
+if ([regex]::Matches($text, [regex]::Escape("Data folder $try (Portable)")).Count -ne 2) { Fail "the data folder is not beside the exe. See $($log.FullName)" }
 
 $files = @(Get-ChildItem -LiteralPath $unpack -Recurse -File)
 $bad = @($files | Where-Object { $_.Extension -in '.xaml', '.md', '.pdb', '.log' -or $_.Name -eq 'settings.json' -or $_.FullName -match '\\ui-states\\' })
 if ($bad.Count) { Fail "these must not be inside: $(($bad | Select-Object -First 8 -ExpandProperty Name) -join ', ')" }
-foreach ($need in 'engine\llmfit.exe', 'engine\engine.json', 'engine\LICENSE', '\LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses\WebView2-NOTICE.txt', 'Assets\AppIcon.ico', 'resources.pri') {
-    if (-not ($files | Where-Object { $_.FullName.EndsWith($need) })) { Fail "$need is missing inside." }
+$payload = @($files | Where-Object { $_.Name -eq 'llmfit.exe' })[0].Directory.Parent.FullName
+foreach ($need in 'engine\llmfit.exe', 'engine\engine.json', 'engine\LICENSE', 'engine\vcruntime140.dll', 'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'licenses\WebView2-LICENSE.txt',
+    'licenses\WebView2-NOTICE.txt', 'licenses\WindowsAppSDK-license.txt', 'licenses\WindowsAppSDK-NOTICE.txt', 'Assets\AppIcon.ico', 'resources.pri') {
+    if (-not (Test-Path -LiteralPath (Join-Path $payload $need))) { Fail "$need is missing inside." }
 }
 $out = Join-Path $root 'publish\single'
 New-Item -ItemType Directory -Force $out | Out-Null
