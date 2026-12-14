@@ -25,7 +25,8 @@ namespace LlmFitWindows.Core.ViewState.Models;
 ///   "picks": { "system": {...}, "models": [...] },  // llmfit recommend --json
 ///   "picksOutcome": "ready",       // with no "picks" and no "picksOutcome" the Top picks section is not shown
 ///   "picksQuery": { "limit": 5, "useCase": "coding", ... },
-///   "showFilters": false, "showPickOptions": false   // open the page's option panels
+///   "showFilters": false, "showPickOptions": false,  // open the page's option panels
+///   "showPickDetails": false       // open Details on the first pick
 /// }
 /// </code>
 /// </summary>
@@ -43,6 +44,7 @@ public sealed class ModelsStateData
     public PicksQuery PicksQuery { get; init; } = PicksQuery.Default;
     public bool ShowFilters { get; init; }
     public bool ShowPickOptions { get; init; }
+    public bool ShowPickDetails { get; init; }
 
     /// <summary>llmfit's unrounded parameter counts, when the state gives a <c>list</c> with the fit view.</summary>
     public RawParams? RawParams { get; init; }
@@ -113,6 +115,7 @@ public sealed class ModelsStateData
             PicksQuery = ReadPicksQuery(d),
             ShowFilters = Bool(d, "showFilters"),
             ShowPickOptions = Bool(d, "showPickOptions"),
+            ShowPickDetails = Bool(d, "showPickDetails"),
         };
     }
 

@@ -65,7 +65,8 @@ public sealed partial class ModelsPage : AppPageBase
     private string? _hitsFor;
     private PicksLoad? _picks = PicksLoad.Loading;
     private PicksQuery? _picksFor;
-    private PicksLoad? _picksShown;
+    private PicksLoad? _picksShown, _picksLevelled;
+    private double _pickWidth = -1;
     private RawParams? _raw;
     private int _tableGen, _searchGen, _picksGen, _rawGen;
     private bool _tableRunning, _searchRunning, _picksRunning, _rawRunning;
@@ -82,6 +83,7 @@ public sealed partial class ModelsPage : AppPageBase
         InitializeComponent();
         Loaded += OnLoaded;
         PageContent.SizeChanged += (_, _) => UpdateWide();
+        PicksPanel.SizeChanged += (_, _) => LevelPickTitles();
     }
 
     // The app's one engine entry point: the user's settings reach every call through it, and the shell stops it on
@@ -194,6 +196,7 @@ public sealed partial class ModelsPage : AppPageBase
         PickOptionsToggle.IsChecked = data.ShowPickOptions;
         PickOptionsPanel.Visibility = data.ShowPickOptions ? Visibility.Visible : Visibility.Collapsed;
         Render();
+        if (data.ShowPickDetails) PicksPanel.Children.OfType<PickCard>().FirstOrDefault()?.ShowDetails(true);
         Rows.LayoutUpdated += CheckVirtualisation;
     }
 
@@ -493,33 +496,22 @@ public sealed partial class ModelsPage : AppPageBase
         for (var i = 0; i < load.Rows.Count; i++)
         {
             var cmd = i < picks.LlamaCppCommands.Count ? picks.LlamaCppCommands[i] : null;
-            PicksPanel.Children.Add(PickCard(load.Rows[i], cmd, i));
+            var card = new PickCard();
+            card.Set(load.Rows[i], cmd, i);
+            PicksPanel.Children.Add(card);
         }
+        LevelPickTitles();
     }
 
-    private static Border PickCard(ModelRowView row, string? llamaCppCommand, int index)
+    /// <summary>Gives the cards one title size and height, whenever the cards or the panel's width change.</summary>
+    private void LevelPickTitles()
     {
-        var card = new Border { Style = (Style)Application.Current.Resources["CardBorderStyle"], Padding = new Thickness(4) };
-        var stack = new StackPanel { Spacing = 4 };
-        var r = new ModelRow();
-        r.Set(row, wide: false, "Models_Pick_" + index);
-        stack.Children.Add(r);
-        if (!string.IsNullOrWhiteSpace(llamaCppCommand))
-        {
-            var cmd = new StackPanel { Spacing = 2, Margin = new Thickness(12, 0, 12, 8) };
-            cmd.Children.Add(new TextBlock { Text = "llama.cpp command", Style = (Style)Application.Current.Resources["AppCaptionTextStyle"] });
-            cmd.Children.Add(new TextBlock
-            {
-                Text = llamaCppCommand,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true,
-            });
-            stack.Children.Add(cmd);
-        }
-        card.Child = stack;
-        return card;
+        var cards = PicksPanel.Children.OfType<PickCard>().ToList();
+        var width = PicksPanel.ItemWidth;
+        if (cards.Count == 0 || width <= 0 || (Math.Abs(width - _pickWidth) < 0.5 && ReferenceEquals(_picksLevelled, _picksShown))) return;
+        _pickWidth = width;
+        _picksLevelled = _picksShown;
+        PickCard.LevelTitles(cards, width);
     }
 
     private void RenderTable()
