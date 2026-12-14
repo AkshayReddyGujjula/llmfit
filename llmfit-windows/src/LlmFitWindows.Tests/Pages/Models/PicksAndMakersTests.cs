@@ -159,7 +159,50 @@ public sealed class PicksAndMakersTests
         Assert.Null(cache.TableMatching(ModelsQuery.Default));
     }
 
+    [Fact]
+    public void The_makers_table_is_read_from_the_table_for_everyone()
+    {
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("x");
+        Assert.Null(cache.TableMatching(Makers));
+        cache.StoreTable(visit, ModelsQuery.Default, Table("""
+            {"models":[
+              {"name":"z","provider":"someone","fit_level":"Perfect","best_quant":"Q8_0"},
+              {"name":"m","provider":"meta","fit_level":"Good","best_quant":"Q4_K_M"},
+              {"name":"g","provider":"someone","fit_level":"Marginal","best_quant":"Q8_0","gguf_sources":[{"repo":"r","provider":"Google"}]}]}
+            """));
+        var makers = cache.TableMatching(Makers)!;
+        Assert.Equal(["m", "g"], makers.Rows.Select(r => r.Name));
+        Assert.Equal(new FitSummary(0, 1, 1, 0), makers.Facts!.Summary);
+        Assert.Same(makers, cache.TableMatching(Makers)); // made once
+        Assert.Equal(3, cache.TableMatching(ModelsQuery.Default)!.Rows.Count);
+        Assert.Null(cache.TableMatching(Makers with { ToolUse = true }));
+        Assert.Null(cache.TableMatching(Makers with { Providers = ["Meta"] }));
+    }
+
     // ----- against the engine -----
+
+    /// <summary>The makers table read from the table for everyone holds exactly the rows, in the order and with the
+    /// values, that <c>fit --providers</c> prints.</summary>
+    [LiveEngineFact]
+    public async Task The_makers_table_equals_llmfit_fit_providers()
+    {
+        using var runner = new LlmFitRunner(LiveEngines.Require(), TimeSpan.FromMinutes(3));
+        var client = new LlmFitClient(runner);
+        var every = await ModelsLoader.FitAsync(client, ModelsQuery.Default, null, default);
+        var asked = await ModelsLoader.FitAsync(client, Makers, null, default);
+        Assert.True(every.IsReady && asked.IsReady, every.Message + asked.Message);
+        var read = KnownMakers.From(every);
+        Assert.NotEmpty(asked.Rows);
+        Assert.Equal(asked.Rows.Select(Line), read.Rows.Select(Line));
+        Assert.Equal(asked.Facts!.Summary, read.Facts!.Summary);
+        // Every plain value of the row as the table shows it. A row llmfit plans in this PC's RAM holds the RAM that was free
+        // at that moment, which differs between any two calls: its name and level are compared.
+        static string Line(ModelRowView r) => r.Mode != "GPU" ? r.Name + " | " + r.FitText
+            : string.Join(" | ", typeof(ModelRowView).GetProperties()
+            .Where(p => p.PropertyType.IsValueType || p.PropertyType == typeof(string))
+            .Where(p => p.GetMethod is { IsStatic: false }).Select(p => p.Name + "=" + p.GetValue(r)));
+    }
 
     /// <summary>For every button, the picks read from <c>fit</c> are exactly what <c>recommend --use-case</c> prints.</summary>
     [LiveEngineFact]

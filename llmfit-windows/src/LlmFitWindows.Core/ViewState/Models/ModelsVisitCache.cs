@@ -59,7 +59,8 @@ public sealed class ModelsVisitCache
         Table is { IsReady: true } t && TableFor is { } f && f.SameCall(query) ? t
         : !IsPlain(query) ? null
         : query.Providers is null ? _everyModel
-        : KnownMakers.IsChoice(query.Providers) ? _knownMakers : null;
+        : !KnownMakers.IsChoice(query.Providers) ? null
+        : _knownMakers ??= _everyModel is { } every ? KnownMakers.From(every) : null;
 
     /// <summary>Forgets the two tables kept for the makers switch (Refresh: both would be old).</summary>
     public void ForgetKeptTables() => _everyModel = _knownMakers = null;

@@ -20,6 +20,16 @@ public static class KnownMakers
     public static bool IsChoice(IReadOnlyList<string>? providers) => providers is not null && providers.Count == Providers.Count
         && providers.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Providers);
 
+    /// <summary>The rows <c>fit --providers</c> would print for this choice, read from a finished <c>fit</c> over every
+    /// model: llmfit scores every model first, then drops the others, then ranks what is left in an order that never
+    /// varies (main.rs run_fit), so the rows and their order are the same. A live test compares the two.</summary>
+    public static ModelsLoad From(ModelsLoad every)
+    {
+        ArgumentNullException.ThrowIfNull(every);
+        var rows = every.Rows.Where(r => r.Source is { } m && Matches(m, Providers)).ToList();
+        return every with { Rows = rows, Facts = TableFacts.From(rows) };
+    }
+
     /// <summary>llmfit's own rule for <c>--providers</c> (models.rs matches_provider_filter): the model's provider or one
     /// of its GGUF providers is in the list, whatever the case.</summary>
     public static bool Matches(FitModel m, IReadOnlyList<string> providers)
