@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Benchmark: llmfit bench (JSON output) against model servers that are already running. llmfit prints its result only at
+<!-- Benchmark: llmfit bench (JSON output) against model servers that are already running, the app's own one from Get models included. llmfit prints its result only at
      the end, so the running state has no percent. Every number shown is from llmfit's JSON document. -->
 <pages:AppPageBase
     x:Class="LlmFitWindows.App.Pages.BenchmarkPage"
@@ -40,12 +40,16 @@
 
             <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="Benchmark_ServerPrerequisite">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="A model server must be running" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
-                               AutomationProperties.HeadingLevel="Level2" />
-                    <TextBlock Style="{StaticResource FieldLabelStyle}"
-                               Text="Start a server outside this app. Open Ollama with a model installed, start the local server in LM Studio with a model loaded, or run llama.cpp separately." />
-                    <Button Content="Go to Get models for llama.cpp setup" Click="GetModelsButton_Click"
-                            AutomationProperties.AutomationId="Benchmark_GetModels" />
+                    <TextBlock x:Name="ServerHeading" Text="A model server must be running" Style="{StaticResource AppSubtitleTextStyle}"
+                               TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="ServerText" Style="{StaticResource FieldLabelStyle}"
+                               Text="Start one on the Get models page, or open Ollama or LM Studio." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="UseServerButton" Content="Use this server" Click="UseServerButton_Click" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="Benchmark_UseServer" />
+                        <Button x:Name="GetModelsButton" Content="Start one on Get models" Click="GetModelsButton_Click"
+                                AutomationProperties.AutomationId="Benchmark_GetModels" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -108,6 +112,7 @@
                         <StackPanel x:Name="UrlPanel" Spacing="4">
                             <TextBlock Text="Server address (optional)" Style="{StaticResource FieldLabelStyle}" />
                             <TextBox x:Name="UrlBox" PlaceholderText="The server's default" ToolTipService.ToolTip="--url"
+                                     TextChanged="UrlBox_TextChanged"
                                      AutomationProperties.Name="Server address" AutomationProperties.AutomationId="Benchmark_Url" />
                             <TextBlock x:Name="UrlHint" Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
                                        Text="Choose a specific server above to override its address." Visibility="Collapsed" />

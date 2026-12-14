@@ -1,0 +1,19 @@
+{
+  "name": "benchmark-server-in-use",
+  "page": "Benchmark",
+  "description": "A benchmark runs on the app's own model server.",
+  "data": {
+    "phase": "Running",
+    "busy": "llmfit is busy with a benchmark. Wait for it to finish, or stop it, before starting another.",
+    "server": {
+      "ready": true,
+      "port": "8080",
+      "url": "http://127.0.0.1:8080"
+    },
+    "request": {
+      "provider": "llamacpp",
+      "url": "http://127.0.0.1:8080"
+    },
+    "commandText": "llmfit --no-dashboard bench --provider=llamacpp --url=http://127.0.0.1:8080 --json"
+  }
+}

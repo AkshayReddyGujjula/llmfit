@@ -6,12 +6,13 @@ namespace LlmFitWindows.Core.Engine;
 /// process the app starts goes through this host:
 /// <list type="bullet">
 /// <item>quick commands: one at a time per command kind, at most two at once;</item>
-/// <item>long tasks (download, run, bench, update and hf-search): one at a time in the whole app;</item>
+/// <item>long tasks (download, run, bench, update and hf-search): one at a time in the whole app, except that a
+/// bench may run beside the app's own model server (<see cref="LongTaskRules"/>);</item>
 /// <item>the version check (<c>--version</c>): once per engine file, before its first use, and again when the
 /// file changes. No command starts on an engine that is missing, broken or older than
 /// <see cref="ProductInfo.MinimumEngineVersion"/>; the call returns the check's message instead.</item>
 /// </list>
-/// So at most four llmfit processes run at once: two quick, one long task, one version check.
+/// So at most five llmfit processes run at once: two quick, one long task, the model server, one version check.
 /// <code>
 /// // App startup, once:
 /// EngineHost.Shared.UseDefaults(() => new EngineDefaults { LlamaCppPath = settings.Current.LlamaCppPath });

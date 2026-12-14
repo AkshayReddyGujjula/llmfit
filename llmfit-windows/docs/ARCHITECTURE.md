@@ -11,20 +11,20 @@ Pages reach llmfit only through `EngineHost.Shared`. They never create an `LlmFi
 
 - quick commands: one at a time per command kind, at most two at once;
 - long tasks (download, run, bench, update, and hf-search, which needs the network like a download): one at a
-  time in the whole app. `Client.HfSearchAsync` is refused with `Status = StartFailed`, `ErrorKind = "busy"` while
+  time in the whole app, except that a bench may run beside the app's own ready model server (`run --server`). `Client.HfSearchAsync` is refused with `Status = StartFailed`, `ErrorKind = "busy"` while
   another long task runs, and `Long.TryStart` is refused while an hf-search runs;
 - the version gate: `--version` runs once per engine file (path, size, write time) before that engine's first
   use, and again when the file changes. No command starts on an engine that is missing, broken or too old; the
   call returns the gate's message instead (`ErrorKind` `engine-too-old` or `engine-broken`, `Status`
   `StartFailed`; `EngineMissing` for a missing file). A broken answer is checked again on the next call.
 
-So at most four llmfit processes run at once: two quick, one long task, one version check. After `Dispose` the
+So at most five llmfit processes run at once: two quick, one long task, the model server, one version check. After `Dispose` the
 host starts nothing: calls return Cancelled and `CheckEngineAsync` returns Broken, both with "The app is closing."
 
 | Member | What it is |
 | --- | --- |
 | `EngineHost.Shared.Client` | `LlmFitClient`: one typed method per quick command (see the table below). |
-| `EngineHost.Shared.Long` | `LongCommandRunner`: download, run, bench, update. `BusyKind` / `IsBusy` (and the `BusyChanged` event) tell the shell to ask before closing: they include an hf-search holding the slot, which `IsRunning` and `Current` do not. |
+| `EngineHost.Shared.Long` | `LongCommandRunner`: download, run, bench, update. `BusyKind` / `IsBusy` (and the `BusyChanged` event) tell the shell to ask before closing: they include an hf-search holding the slot, which `IsRunning` and `Current` do not. The model server has its own slot: `Server`, `ServerStage`. |
 | `EngineHost.Shared.UseDefaults(provider)` | The app shell calls this once at startup. The provider is read on every call. |
 | `EngineHost.Shared.Defaults` | The settings the next call will get. |
 | `EngineHost.Shared.CheckEngineAsync(ct)` | The version gate's result for the engine the host uses (the shell calls it at startup, so the first long task never waits for the check). |
@@ -202,7 +202,9 @@ state, an app state a page may show beside it and before download and update.
 ## Long commands
 
 `download`, `run`, `bench` and `update` go through `LongCommandRunner`. The app holds one runner
-(`EngineHost.Shared.Long`), so only one long task (these four, or an hf-search) runs at a time app-wide.
+(`EngineHost.Shared.Long`), so only one long task (these four, or an hf-search) runs at a time app-wide, with one
+exception: `bench` may start while the app's own model server (`run --server`) is ready, because it needs a server.
+The server has a slot of its own; `LongTaskRules.BlockedBy` is the one place that says what may run together.
 
 ```csharp
 var longRunner = EngineHost.Shared.Long;          // one for the whole app
@@ -238,8 +240,10 @@ else ShowError(why);                               // another long task runs, en
   at most `LongCommandRunner.GateWaitOnStart` (100 ms) and refuses with `CheckingEngineMessage` ("Checking the
   llmfit engine. Try again in a moment."); the check goes on, so the next try works. Pages should use
   `TryStartAsync`.
-- `BusyKind` (the kind holding the one-long-task slot: the running command, or `HfSearch` while a search holds it),
-  `IsBusy` and `BusyChanged` are what the shell's close check reads. `IsRunning`, `Current` and `RunningChanged`
+- `BusyKind` is what keeps a normal long task from starting: the job (`JobKind`: the running command, or `HfSearch`
+  while a search holds the slot), else `Run` while the model server runs. A bench asks `BlockedBy(Bench)`.
+  `BusyChanged` also fires when the server says where it listens. The shell's close check asks about `JobKind` and
+  `ServerStage`, so it names both when both run, and closing ends both. `IsRunning`, `Current` and `RunningChanged`
   cover `LongCommand`s only.
 
 What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always and ignored where noted):

@@ -1,0 +1,14 @@
+{
+  "name": "benchmark-server-stopped",
+  "page": "Benchmark",
+  "description": "The app's own model server stopped while the benchmark ran: a plain sentence above llmfit's own error.",
+  "data": {
+    "phase": "Failed",
+    "problem": "ServerStopped",
+    "message": "The model server from Get models stopped before the benchmark finished, so there is no result. Start the server again, then start the benchmark.",
+    "errorLines": [
+      "Error: http://127.0.0.1:8080/v1/chat/completions request failed: io: An existing connection was forcibly closed by the remote host. (os error 10054)"
+    ],
+    "commandText": "llmfit --no-dashboard bench --provider=llamacpp --url=http://127.0.0.1:8080 --json"
+  }
+}

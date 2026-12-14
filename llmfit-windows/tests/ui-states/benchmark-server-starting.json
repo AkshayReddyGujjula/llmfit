@@ -1,0 +1,11 @@
+{
+  "name": "benchmark-server-starting",
+  "page": "Benchmark",
+  "description": "The app's own model server is still starting: Start is off and the card says why.",
+  "data": {
+    "server": {
+      "ready": false
+    },
+    "busy": "The model server from Get models is still starting. Start the benchmark when it runs."
+  }
+}

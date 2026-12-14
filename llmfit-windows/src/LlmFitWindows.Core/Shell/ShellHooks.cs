@@ -65,12 +65,16 @@ public sealed class ShellHooks
     public IDisposable WireEngine(EngineHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        var check = AddCloseCheck(() => EngineWork(host.Long.BusyKind));
+        // Two checks: a benchmark can run beside the model server, and closing stops both.
+        var check = AddCloseCheck(() => EngineWork(host.Long.JobKind));
+        var server = AddCloseCheck(() =>
+            EngineWork(host.Long.ServerStage == ServerStage.None ? null : LlmFitCommandKind.Run));
         var closing = AddCloseAccepted(() => host.Long.BeginClosing());
         var shutdown = AddShutdownStep(() => host.Dispose());
         return new Registration(() =>
         {
             check.Dispose();
+            server.Dispose();
             closing.Dispose();
             shutdown.Dispose();
         });
@@ -206,8 +210,8 @@ public sealed class ShellHooks
         }
     }
 
-    /// <summary>The sentence for what holds llmfit's one long-task slot (<c>LongCommandRunner.BusyKind</c>), or null
-    /// when it is free.</summary>
+    /// <summary>The sentence for a long task that runs (<c>LongCommandRunner.JobKind</c>, or Run for the model server),
+    /// or null when there is none.</summary>
     public static string? EngineWork(LlmFitCommandKind? busy) => busy switch
     {
         null => null,

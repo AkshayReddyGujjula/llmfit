@@ -1,0 +1,16 @@
+{
+  "name": "benchmark-server-other",
+  "page": "Benchmark",
+  "description": "The app's own model server runs, but the form points at Ollama: one button fills in the app's server.",
+  "data": {
+    "server": {
+      "ready": true,
+      "port": "8080",
+      "url": "http://127.0.0.1:8080"
+    },
+    "request": {
+      "provider": "ollama",
+      "model": "qwen2.5:0.5b"
+    }
+  }
+}

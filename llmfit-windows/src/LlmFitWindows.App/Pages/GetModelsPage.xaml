@@ -241,10 +241,10 @@
                     <Border x:Name="RunPrerequisite" Style="{StaticResource CodeSurfaceStyle}"
                             AutomationProperties.AutomationId="GetModels_RunPrerequisite">
                         <StackPanel Spacing="6">
-                            <TextBlock x:Name="RunPrerequisiteHeading" Style="{StaticResource AppBodySmallTextStyle}"
+                            <TextBlock Text="This needs llama.cpp on this PC." Style="{StaticResource AppBodySmallTextStyle}"
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock x:Name="RunPrerequisiteText" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="To install it, run this command in Terminal." Style="{StaticResource FieldLabelStyle}" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -259,6 +259,10 @@
                                            Style="{StaticResource FieldLabelStyle}" AutomationProperties.LiveSetting="Polite" />
                             </Grid>
                             <TextBlock Text="Then close and open this app again." Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Already have llama.cpp? Choose its folder in Settings." />
+                            <Button Content="Open Settings" Click="LlamaCppSettings_Click"
+                                    AutomationProperties.Name="Open Settings to choose the llama.cpp folder"
+                                    AutomationProperties.AutomationId="GetModels_LlamaCppSettings" />
                         </StackPanel>
                     </Border>
                     <StackPanel x:Name="RunButtons" Orientation="Horizontal" Spacing="8">
@@ -273,6 +277,10 @@
                                 AutomationProperties.Name="Stop the server (ends llmfit and llama-server)"
                                 AutomationProperties.AutomationId="GetModels_StopServer" />
                     </StackPanel>
+                    <TextBlock x:Name="ServerBenchmarkText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                               Text="A benchmark is running. You can still press Stop, but a benchmark that uses this server then ends without a result."
+                               Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="GetModels_ServerBenchmark" />
                     <TextBlock x:Name="ChatStatusText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                                Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
 

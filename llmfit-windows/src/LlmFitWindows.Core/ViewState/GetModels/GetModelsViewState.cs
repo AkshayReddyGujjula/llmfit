@@ -96,8 +96,9 @@ public sealed record ServerState
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
     public int? ExitCode { get; init; }
 
+    /// <summary>llmfit did not find llama-server. (Its line about llama-cli appears only in the chat's own window.)</summary>
     public bool LlamaCppMissing => Phase == ServerPhase.Failed
-        && ErrorLines.Any(line => line is "llama-server not found in PATH." or "llama-cli not found in PATH.");
+        && ErrorLines.Contains("llama-server not found in PATH.");
 }
 
 /// <summary>The last "Chat in a terminal" request.</summary>
@@ -144,6 +145,14 @@ public sealed record GetModelsViewState
 
     /// <summary>True while the server runs or starts (its Stop is on).</summary>
     public bool ServerRunning => Server.Phase is ServerPhase.Starting or ServerPhase.Running;
+
+    /// <summary>True while a benchmark runs, which may use the server on this page.</summary>
+    public bool BenchmarkRunning { get; init; }
+
+    /// <summary>Show how to install llama.cpp: only when it is known to be missing, and never beside a server that
+    /// starts or runs.</summary>
+    public bool ShowRunSetup => !ServerRunning
+        && (LlamaCppRunToolsAvailable == false || (Server.LlamaCppMissing && LlamaCppRunToolsAvailable is null));
 
     /// <summary>True while the interactive terminal chat is starting or open (its Stop chat button is on).</summary>
     public bool ChatRunning => Chat.Running;

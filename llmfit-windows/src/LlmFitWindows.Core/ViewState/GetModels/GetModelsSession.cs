@@ -24,7 +24,7 @@ public sealed record ChatStart(bool Opened, string? Reason);
 /// and Cancel, <c>run --server</c> with Stop, and contained "Chat in a terminal" with Stop. It lives for the whole
 /// app (<see cref="Shared"/>), so a download, server or chat keeps showing after the user leaves the page and comes
 /// back. Long commands and held tasks go through the host's one <see cref="LongCommandRunner"/>, so only one runs
-/// app-wide; while any runs, <see cref="GetModelsViewState.Busy"/> says why the start buttons are off.
+/// app-wide (a benchmark may run beside the server); while any runs, <see cref="GetModelsViewState.Busy"/> says why the start buttons are off.
 /// <see cref="Changed"/> is raised on a background thread: marshal before touching controls, then read
 /// <see cref="State"/>.
 /// </summary>
@@ -75,7 +75,13 @@ public sealed class GetModelsSession
         {
             GetModelsViewState s;
             lock (_gate) s = _state;
-            return s with { Busy = BusyReason(), NetworkAvailable = _network.IsAvailable };
+            return s with
+            {
+                Busy = BusyReason(),
+                BenchmarkRunning = _host.Long.JobKind == LlmFitCommandKind.Bench,
+                LlamaCppRunToolsAvailable = KnownRunTools(),
+                NetworkAvailable = _network.IsAvailable,
+            };
         }
     }
 
@@ -104,6 +110,29 @@ public sealed class GetModelsSession
 
     /// <summary>Stores a Run (server/chat) start notice in state so queued renders never hide it.</summary>
     public void SetServerNotice(string? message) => Update(s => s with { ServerNotice = message });
+
+    private (string Stamp, bool? Available) _runTools = ("", null);
+
+    /// <summary>What the last check of llama.cpp found with the engine and llama.cpp folder in use now. Null when it
+    /// was not checked yet, or llmfit gave no answer.</summary>
+    private bool? KnownRunTools()
+    {
+        var stamp = RunToolsStamp();
+        lock (_gate) return _runTools.Stamp == stamp ? _runTools.Available : null;
+    }
+
+    private string RunToolsStamp() => _host.ExePath + "|" + _host.Defaults.LlamaCppPath;
+
+    /// <summary>Checks llama.cpp and keeps the answer between visits to the page. Once both programs were found it
+    /// does not ask again until the engine or the llama.cpp folder in Settings changes.</summary>
+    public async Task RefreshRunToolsAsync(CancellationToken ct)
+    {
+        var stamp = RunToolsStamp();
+        if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return;
+        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return;
+        lock (_gate) _runTools = (stamp, available);
+        RaiseChanged();
+    }
 
     /// <summary>Use the same provider report as This PC to show installation help.</summary>
     public async Task<bool?> CheckLlamaCppRunToolsAsync(CancellationToken ct)

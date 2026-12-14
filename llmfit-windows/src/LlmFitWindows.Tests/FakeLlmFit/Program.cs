@@ -22,6 +22,7 @@ using System.Text.Json;
 //      ],
 //      "exit": 0                    // exit code at the end
 //    }
+//    or {"by_command": {"run": {...}, "bench": {...}}}: one such object per llmfit command, for tests where two run.
 //
 // 2. Fixture playback (no scenario): FAKE_LLMFIT_FIXTURES names a folder; every manifest.json under it is read
 //    (the real fixtures' {"fixtures":[...]} and the modelled fixtures' bare array). The fake plays the entry named
@@ -66,6 +67,16 @@ if (args.Contains("--version") && !answersVersion)
 if (scenarioDoc is not null)
 {
     var root = scenarioDoc.RootElement;
+    if (root.TryGetProperty("by_command", out var byCommand))
+    {
+        var command = byCommand.EnumerateObject().FirstOrDefault(c => args.Contains(c.Name));
+        if (command.Value.ValueKind != JsonValueKind.Object)
+        {
+            Out(stderr, Encoding.UTF8.GetBytes($"Error: fake llmfit: no by_command entry for: {string.Join(" ", args)}\n"));
+            return 1;
+        }
+        root = command.Value;
+    }
     string? log = root.TryGetProperty("log", out var l) ? l.GetString() : null;
     if (log is not null)
         File.AppendAllText(log, $"ARGS {string.Join("|", args)}{Environment.NewLine}PID {Environment.ProcessId}{Environment.NewLine}");

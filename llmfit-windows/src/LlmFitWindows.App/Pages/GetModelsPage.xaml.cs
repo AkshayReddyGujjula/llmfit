@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using LlmFitWindows.App.Pages.GetModels;
+using LlmFitWindows.Core;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.ViewState.ModelDetail;
 using Microsoft.UI.Xaml;
@@ -19,10 +20,13 @@ namespace LlmFitWindows.App.Pages;
 /// </summary>
 public sealed partial class GetModelsPage : AppPageBase
 {
-    private const string InstallCommand = "winget install llama.cpp";
+    private const string InstallCommand = "winget install --id ggml.llamacpp --exact";
+
+    /// <summary>Set by a page that sends the user here for llama.cpp: the next visit opens at "Run with llama.cpp".</summary>
+    internal static bool OpenAtRunCard { get; set; }
+
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
-    private bool? _runToolsAvailable;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -59,7 +63,6 @@ public sealed partial class GetModelsPage : AppPageBase
             if (IsToolRun)
             {
                 var state = GetModelsStateData.FromJson(StateData);
-                _runToolsAvailable = state.LlamaCppRunToolsAvailable;
                 Prefill(state, handoff: null);
                 var showRunSetup = StateData is { } data && data.ValueKind == System.Text.Json.JsonValueKind.Object
                     && data.TryGetProperty("showRunSetup", out var show) && show.ValueKind == System.Text.Json.JsonValueKind.True;
@@ -72,10 +75,14 @@ public sealed partial class GetModelsPage : AppPageBase
             }
             _session = GetModelsSession.Shared;
             _session.Changed += OnSessionChanged;
-            _runToolsAvailable = null;
             var live = _session.State;
             Prefill(live, ModelDetailHandoff.Take());
             Render(live);
+            if (OpenAtRunCard)
+            {
+                OpenAtRunCard = false;
+                ScrollTo(ServerCard, after: null);
+            }
             _ = CheckRunToolsAsync(_session);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -100,10 +107,7 @@ public sealed partial class GetModelsPage : AppPageBase
         _runToolsCheck = check;
         try
         {
-            var available = await session.CheckLlamaCppRunToolsAsync(check.Token);
-            if (check.IsCancellationRequested) return;
-            _runToolsAvailable = available;
-            RenderRunPrerequisite(session.State.Server);
+            await session.RefreshRunToolsAsync(check.Token);
         }
         catch (OperationCanceledException) when (check.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -218,7 +222,8 @@ public sealed partial class GetModelsPage : AppPageBase
 
         RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
-        RenderRunPrerequisite(s.Server);
+        RunPrerequisite.Visibility = Vis(s.ShowRunSetup);
+        ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
         RenderServer(s.Server, s.ServerNotice);
 
         ChatStatusText.Text = s.Chat.Message ?? "";
@@ -229,7 +234,7 @@ public sealed partial class GetModelsPage : AppPageBase
         var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
         var serverKey = s.Server.Phase == ServerPhase.Idle ? null : s.Server.Phase.ToString();
         FrameworkElement? target = null;
-        if (serverKey is not null && serverKey != _serverKey) target = s.Server.LlamaCppMissing ? RunPrerequisite : RunButtons;
+        if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
         _downloadKey = downloadKey;
@@ -451,12 +456,9 @@ public sealed partial class GetModelsPage : AppPageBase
         }
     }
 
-    private void RenderRunPrerequisite(ServerState server)
+    private void LlamaCppSettings_Click(object sender, RoutedEventArgs e)
     {
-        var missing = server.LlamaCppMissing || _runToolsAvailable == false;
-        RunPrerequisite.Visibility = Vis(missing || _runToolsAvailable is null);
-        RunPrerequisiteHeading.Text = missing ? "This needs llama.cpp on this PC." : "Run and chat need llama.cpp.";
-        RunPrerequisiteText.Text = missing ? "To install it, run this command in Terminal." : "If needed, install it in Terminal.";
+        if (!IsToolRun) App.MainWindow?.Navigate(AppPage.Settings);
     }
 
     private void CopyInstallCommand_Click(object sender, RoutedEventArgs e)

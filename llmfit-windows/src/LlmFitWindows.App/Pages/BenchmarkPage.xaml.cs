@@ -14,7 +14,7 @@ namespace LlmFitWindows.App.Pages;
 
 /// <summary>
 /// The Benchmark page: <c>llmfit bench --json</c> (speed, quality by role with the routing matrix, or the tool-call
-/// probe) against servers that already run, with Cancel. llmfit prints its document only at the end, so the running
+/// probe) against servers that already run (the app's own one from Get models included), with Cancel. llmfit prints its document only at the end, so the running
 /// state shows indeterminate progress. The work lives in <see cref="BenchmarkSession.Shared"/>.
 /// In UI walk runs the page draws <see cref="AppPageBase.StateData"/> and never runs llmfit.
 /// </summary>
@@ -26,6 +26,8 @@ public sealed partial class BenchmarkPage : AppPageBase
     private bool _prefilled;
     private int _renderQueued;
     private int _tileColumns;
+    /// <summary>The app's server whose address the form was given, so it is filled in once and taken out when it ends.</summary>
+    private BenchServer? _filled;
 
     public BenchmarkPage()
     {
@@ -43,7 +45,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             if (IsToolRun)
             {
                 var state = BenchmarkStateData.FromJson(StateData);
-                Prefill(state.Request);
+                Prefill(state.Request with { Model = state.Request.Model ?? Route?.Parameter }, state.Server);
                 Render(state);
                 IsReady = true;
                 return;
@@ -51,7 +53,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             _session = BenchmarkSession.Shared;
             _session.Changed += OnSessionChanged;
             var live = _session.State;
-            Prefill(live.Request);
+            Prefill(_session.FormFor(Route?.Parameter), live.Server);
             Render(live);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -90,17 +92,15 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     // ---------------- form ----------------
 
-    private void Prefill(BenchmarkRequest r)
+    private void Prefill(BenchmarkRequest r, BenchServer? server)
     {
         if (_prefilled) return;
         _prefilled = true;
-        var routeModel = Route?.Parameter;
+        if (server?.IsUsedBy(r) == true) _filled = server;
         ModeButtons.SelectedIndex = (int)r.Mode;
         AllBox.IsChecked = r.All;
-        ModelBox.Text = r.Model ?? routeModel ?? "";
-        var providers = ProviderBox.Items.OfType<string>().ToList();
-        var idx = r.Provider is null ? 0 : providers.FindIndex(p => p.Equals(r.Provider, StringComparison.OrdinalIgnoreCase));
-        ProviderBox.SelectedIndex = idx < 0 ? 0 : idx;
+        ModelBox.Text = r.Model ?? "";
+        SelectProvider(r.Provider);
         UrlBox.Text = r.Url ?? "";
         RunsBox.Text = r.RunsU32?.ToString(System.Globalization.CultureInfo.InvariantCulture)
             ?? r.Runs?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
@@ -111,6 +111,71 @@ public sealed partial class BenchmarkPage : AppPageBase
         RoutingBox.IsChecked = r.Routing;
         UpdateFormFor();
     }
+
+    private void SelectProvider(string? provider)
+    {
+        var idx = provider is null ? 0
+            : ProviderBox.Items.OfType<string>().ToList().FindIndex(p => p.Equals(provider, StringComparison.OrdinalIgnoreCase));
+        ProviderBox.SelectedIndex = idx < 0 ? 0 : idx;
+    }
+
+    /// <summary>True when the form points at the app's own server.</summary>
+    private bool FormUses(BenchServer server) => server.IsUsedBy(new BenchmarkRequest
+    {
+        Mode = Mode, All = AllBox.IsChecked == true, Provider = ProviderBox.SelectedItem as string, Url = UrlBox.Text,
+    });
+
+    private void FillServer(BenchServer server)
+    {
+        _filled = server;
+        AllBox.IsChecked = false;
+        SelectProvider(BenchServer.Provider);
+        UrlBox.Text = server.Url ?? "";
+        ModelBox.Text = "";
+    }
+
+    /// <summary>When the app's server becomes ready while this page is open, its address goes in (unless the user
+    /// chose another server); when it ends, the address comes out again if it is still there.</summary>
+    private void FollowServer(BenchmarkViewState s)
+    {
+        if (IsToolRun || s.Phase == BenchPhase.Running) return;
+        if (s.Server is { Ready: true } server)
+        {
+            if (_filled == server) return;
+            if (ProviderBox.SelectedIndex <= 0 && AllBox.IsChecked != true) FillServer(server);
+            else _filled = server;
+        }
+        else if (_filled is { } old)
+        {
+            _filled = null;
+            if (!FormUses(old)) return;
+            SelectProvider(null);
+            UrlBox.Text = "";
+        }
+    }
+
+    private void RenderServerCard(BenchServer? server)
+    {
+        var ready = server is { Ready: true };
+        var uses = ready && FormUses(server!);
+        ServerHeading.Text = server is null ? "A model server must be running"
+            : !ready ? "The model server from Get models is starting"
+            : server.Port is null ? "The model server from Get models is running"
+            : $"The model server from Get models is running on port {server.Port}";
+        ServerText.Text = server is null ? "Start one on the Get models page, or open Ollama or LM Studio."
+            : !ready ? "You can start the benchmark when the server runs."
+            : uses ? "The server and its address are filled in below. You can leave the model empty: llmfit asks the server which model it runs."
+            : "The options below do not point at it. Choose Use this server to measure it.";
+        UseServerButton.Visibility = Vis(ready && !uses);
+        GetModelsButton.Content = server is null ? "Start one on Get models" : "Show it on Get models";
+    }
+
+    private void UseServerButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!IsToolRun && _last.Server is { Ready: true } server) FillServer(server);
+    }
+
+    private void UrlBox_TextChanged(object sender, TextChangedEventArgs e) { if (_prefilled) RenderServerCard(_last.Server); }
 
     private BenchMode Mode => ModeButtons.SelectedIndex switch { 1 => BenchMode.Quality, 2 => BenchMode.ToolCalls, _ => BenchMode.Throughput };
 
@@ -134,6 +199,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         RoutingBox.Visibility = Vis(mode == BenchMode.Quality);
         SkipPanel.Visibility = Vis(all && mode == BenchMode.Quality);
         StorePanel.Visibility = Vis(mode == BenchMode.Throughput);
+        RenderServerCard(_last.Server);
         Relayout(PageColumn.ActualWidth);
     }
 
@@ -197,8 +263,11 @@ public sealed partial class BenchmarkPage : AppPageBase
     {
         _last = s;
         var running = s.Phase == BenchPhase.Running;
+        FollowServer(s);
+        RenderServerCard(s.Server);
         // Only this page starts bench, so a running bench is this page's; any other busy reason is another page's task.
-        if (s.Busy is not null && !running) BusyBar.Show(NoticeKind.Info, "One task at a time", s.Busy);
+        // The card above says it when the server is still starting.
+        if (s.Busy is not null && !running && s.Server is not { Ready: false }) BusyBar.Show(NoticeKind.Info, "One task at a time", s.Busy);
         else BusyBar.Hide();
         StartButton.IsEnabled = s.Busy is null;
         ToolTipService.SetToolTip(StartButton, s.Busy);
@@ -240,11 +309,13 @@ public sealed partial class BenchmarkPage : AppPageBase
             BenchProblem.ModelNotFound => ("\uE721", "The server does not have that model"),
             BenchProblem.BadOptions => ("\uE783", "llmfit did not accept these options"),
             BenchProblem.NoResults => ("\uE9D9", "llmfit returned no results"),
+            BenchProblem.ServerStopped => ("\uE774", "The model server stopped"),
             _ => ("\uE783", "The benchmark did not finish"),
         };
-        ProblemView.Body = s.Problem == BenchProblem.NoResults ? s.Message ?? "" : "llmfit said:";
+        var ours = s.Problem is BenchProblem.NoResults or BenchProblem.ServerStopped; // the app's own sentence
+        ProblemView.Body = ours ? s.Message ?? "" : "llmfit said:";
         ProblemView.Visibility = Visibility.Visible;
-        var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : s.Problem == BenchProblem.NoResults ? "" : s.Message ?? "";
+        var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : ours ? "" : s.Message ?? "";
         ProblemText.Text = lines;
         ProblemSurface.Visibility = Vis(lines.Length > 0);
     }
@@ -437,7 +508,9 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     private void GetModelsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsToolRun) App.MainWindow?.Navigate(AppPage.GetModels);
+        if (IsToolRun) return;
+        GetModelsPage.OpenAtRunCard = true;
+        App.MainWindow?.Navigate(AppPage.GetModels);
     }
 
     private async void StartButton_Click(object sender, RoutedEventArgs e)

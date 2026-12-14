@@ -248,9 +248,37 @@ public sealed record LongStart(bool Started, LongCommand? Command, string? Reaso
     internal static LongStart Refused(string reason) => new(false, null, reason);
 }
 
+/// <summary>Where the app's own model server (<c>run --server</c>) stands.</summary>
+public enum ServerStage
+{
+    /// <summary>No server runs.</summary>
+    None,
+    /// <summary>The start is decided or llmfit runs, but llama-server has not said where it listens yet.</summary>
+    Starting,
+    /// <summary>llama-server printed its "listening on" line.</summary>
+    Ready,
+}
+
+/// <summary>The one place that says which long tasks may run together. One job at a time (download, chat, bench,
+/// update, hf-search), and the app's own model server counts as one too, with one exception: <c>bench</c> may start
+/// while the server is ready, because a benchmark needs a running server.</summary>
+public static class LongTaskRules
+{
+    /// <summary>What stops <paramref name="next"/> from starting now, or null when it may start.</summary>
+    /// <param name="next">The command that wants to start. Run means a chat or the server: both need a free app.</param>
+    /// <param name="job">The job that runs or is about to, not counting the server.</param>
+    /// <param name="server">The app's own model server.</param>
+    public static LlmFitCommandKind? BlockedBy(LlmFitCommandKind next, LlmFitCommandKind? job, ServerStage server)
+    {
+        if (job is not null) return job;
+        if (server == ServerStage.None) return null;
+        return next == LlmFitCommandKind.Bench && server == ServerStage.Ready ? null : LlmFitCommandKind.Run;
+    }
+}
+
 /// <summary>
-/// Runs llmfit's long commands: download, run, bench and update. Only one runs at a time app-wide (the app holds
-/// one runner). Output is streamed as lines while llmfit prints it; Cancel kills the whole process tree; every
+/// Runs llmfit's long commands: download, run, bench and update. Only one job runs at a time app-wide (the app holds
+/// one runner); the model server has a slot of its own, so a bench can use it (<see cref="LongTaskRules"/>). Output is streamed as lines while llmfit prints it; Cancel kills the whole process tree; every
 /// command ends in exactly one of Done, Failed or Cancelled. <see cref="IsRunning"/> tells the app to ask before
 /// closing. Disposing the runner cancels the running command.
 /// <code>
@@ -270,12 +298,29 @@ public sealed class LongCommandRunner : IDisposable
     private readonly Func<string> _exePath;
     private readonly Func<EngineDefaults>? _defaults;
     private readonly Lock _gate = new();
-    private LongCommand? _current;
-    private LlmFitCommandKind? _held;
-    private Action? _heldCancel;
-    private object? _reservation;
+    private readonly Slot _job = new();
+    private readonly Slot _server = new();
     private bool _closing;
     private bool _disposed;
+
+    /// <summary>What one slot holds: the command that runs (or ran last), or a task that reserved it. Read and
+    /// changed under the runner's lock.</summary>
+    private sealed class Slot
+    {
+        public LongCommand? Command;
+        public LlmFitCommandKind? Held;
+        public Action? HeldCancel;
+        public object? Reservation;
+
+        public LlmFitCommandKind? BusyKind => Command is { IsRunning: true } running ? running.Kind : Held;
+
+        public void Release()
+        {
+            Held = null;
+            HeldCancel = null;
+            Reservation = null;
+        }
+    }
 
     public LongCommandRunner(string? exePath = null)
         : this(exePath is null ? () => EngineLocator.Resolve() : () => exePath) { }
@@ -291,32 +336,60 @@ public sealed class LongCommandRunner : IDisposable
     /// <summary>The version gate, set by <see cref="EngineHost"/>. Null (a runner made directly) means no gate.</summary>
     internal Func<string, CancellationToken, Task<EngineStatus>>? EngineCheck { get; set; }
 
-    /// <summary>The command running now, or the last one (check its <see cref="LongCommand.State"/>).</summary>
+    /// <summary>The job running now, or the last one (check its <see cref="LongCommand.State"/>). The model server is
+    /// not a job: see <see cref="Server"/>.</summary>
     public LongCommand? Current
     {
-        get { lock (_gate) return _current; }
+        get { lock (_gate) return _job.Command; }
+    }
+
+    /// <summary>The app's own model server (<c>run --server</c>), running or the last one. Null when none was started.</summary>
+    public LongCommand? Server
+    {
+        get { lock (_gate) return _server.Command; }
+    }
+
+    /// <summary>Where the app's own model server stands, including a start that still waits for the version check.</summary>
+    public ServerStage ServerStage
+    {
+        get { lock (_gate) return Stage(); }
     }
 
     /// <summary>True while a <see cref="LongCommand"/> (download, run, bench, update) runs. An hf-search holding the
     /// slot does not count here; use <see cref="IsBusy"/> for the app's close check.</summary>
-    public bool IsRunning => Current?.IsRunning == true;
+    public bool IsRunning => Current?.IsRunning == true || Server?.IsRunning == true;
 
-    /// <summary>The kind of whatever holds the one-long-task slot now: the running command (download, run, bench,
-    /// update) or a held task (hf-search). Null when the slot is free. The app's close check reads this.</summary>
-    public LlmFitCommandKind? BusyKind
+    /// <summary>The kind of the job that runs or is about to (download, chat, bench, update, hf-search), not counting
+    /// the model server. Null when there is none.</summary>
+    public LlmFitCommandKind? JobKind
     {
-        get
-        {
-            lock (_gate)
-            {
-                if (_current is { IsRunning: true } running) return running.Kind;
-                return _held;
-            }
-        }
+        get { lock (_gate) return _job.BusyKind; }
     }
 
-    /// <summary>True while anything holds the one-long-task slot (<see cref="BusyKind"/> is not null).</summary>
+    /// <summary>The kind of whatever keeps a normal long task from starting now: the job (<see cref="JobKind"/>), else
+    /// Run while the model server runs. Null when nothing runs. A bench asks <see cref="BlockedBy"/> instead.</summary>
+    public LlmFitCommandKind? BusyKind
+    {
+        get { lock (_gate) return _job.BusyKind ?? _server.BusyKind; }
+    }
+
+    /// <summary>True while any long task runs (<see cref="BusyKind"/> is not null).</summary>
     public bool IsBusy => BusyKind is not null;
+
+    /// <summary>What stops <paramref name="next"/> from starting now (<see cref="LongTaskRules"/>), or null.</summary>
+    public LlmFitCommandKind? BlockedBy(LlmFitCommandKind next)
+    {
+        lock (_gate) return LongTaskRules.BlockedBy(next, _job.BusyKind, Stage());
+    }
+
+    /// <summary>Call under the lock.</summary>
+    private ServerStage Stage() =>
+        _server.BusyKind is null ? ServerStage.None
+        : _server.Command is { IsRunning: true, RunInfo.ListeningLine: not null } ? ServerStage.Ready
+        : ServerStage.Starting;
+
+    private static bool IsServer(LlmFitInvocation invocation, IReadOnlyList<string> args) =>
+        invocation.Kind == LlmFitCommandKind.Run && args.Contains("--server");
 
     /// <summary>The words for a kind as llmfit names the command ("download", "hf-search").</summary>
     public static string CommandWord(LlmFitCommandKind kind) => Word(kind);
@@ -324,8 +397,8 @@ public sealed class LongCommandRunner : IDisposable
     /// <summary>Raised when a command starts and when it ends (on a background thread).</summary>
     public event Action<LongCommand>? RunningChanged;
 
-    /// <summary>Raised whenever <see cref="BusyKind"/> may have changed: a command starts or ends, or a held task
-    /// (hf-search) takes or frees the slot. On a background thread or the caller's thread.</summary>
+    /// <summary>Raised whenever <see cref="BusyKind"/> or <see cref="ServerStage"/> may have changed: a command starts
+    /// or ends, the model server says where it listens, or a held task (hf-search) takes or frees the slot. On a background thread or the caller's thread.</summary>
     public event Action? BusyChanged;
 
     /// <summary>How long <see cref="TryStart(LlmFitInvocation, out LongCommand?, out string?)"/> waits for a version
@@ -390,7 +463,7 @@ public sealed class LongCommandRunner : IDisposable
     }
 
     /// <summary>Starts a long command, waiting (without blocking) for the engine's version check when it has not
-    /// finished. Reserves the one-long-task slot before awaiting the version check, so the app's close check sees
+    /// finished. Reserves the slot before awaiting the version check, so the app's close check sees
     /// the pending start immediately and concurrent starts are refused. <paramref name="ct"/> stops the wait only;
     /// once started, the command is stopped with <see cref="LongCommand.Cancel"/>.
     /// <code>
@@ -403,16 +476,17 @@ public sealed class LongCommandRunner : IDisposable
         ct.ThrowIfCancellationRequested();
         if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
 
+        var slot = IsServer(invocation, args) ? _server : _job;
         var reservation = new object();
         using var pendingCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (_gate)
         {
             ct.ThrowIfCancellationRequested();
-            reason = Refusal();
+            reason = Refusal(invocation.Kind);
             if (reason is not null) return LongStart.Refused(reason);
-            _held = invocation.Kind;
-            _reservation = reservation;
-            _heldCancel = () =>
+            slot.Held = invocation.Kind;
+            slot.Reservation = reservation;
+            slot.HeldCancel = () =>
             {
                 try { pendingCts.Cancel(); } catch (ObjectDisposedException) { }
             };
@@ -449,11 +523,9 @@ public sealed class LongCommandRunner : IDisposable
                 var released = false;
                 lock (_gate)
                 {
-                    if (ReferenceEquals(_reservation, reservation))
+                    if (ReferenceEquals(slot.Reservation, reservation))
                     {
-                        _held = null;
-                        _heldCancel = null;
-                        _reservation = null;
+                        slot.Release();
                         released = true;
                     }
                 }
@@ -478,7 +550,7 @@ public sealed class LongCommandRunner : IDisposable
         if (reason is not null) return false;
         lock (_gate)
         {
-            reason = Refusal();
+            reason = Refusal(invocation.Kind);
             if (reason is not null) return false;
         }
         exe = EngineLocator.SafeCall(_exePath);
@@ -496,6 +568,8 @@ public sealed class LongCommandRunner : IDisposable
         CancellationToken ct = default, object? reservation = null)
     {
         command = null;
+        var server = IsServer(invocation, args);
+        var slot = server ? _server : _job;
         lock (_gate)
         {
             ct.ThrowIfCancellationRequested();
@@ -506,36 +580,33 @@ public sealed class LongCommandRunner : IDisposable
             }
             if (reservation is null)
             {
-                reason = Refusal();
+                reason = Refusal(invocation.Kind);
                 if (reason is not null) return false;
             }
-            else if (!ReferenceEquals(_reservation, reservation))
+            else if (!ReferenceEquals(slot.Reservation, reservation))
             {
                 reason = LlmFitMessages.Cancelled;
                 return false;
             }
-            else if (_current is { IsRunning: true } running)
+            else if (slot.Command is { IsRunning: true } running)
             {
                 reason = LlmFitMessages.Busy(Word(running.Kind));
                 return false;
             }
             var created = new LongCommand(invocation, args);
             if (onEvent is not null) created.Event += onEvent;
+            // A bench may start once the server listens, so the pages must hear about it.
+            if (server) created.Event += e => { if (e is RunStartedEvent) RaiseBusyChanged(); };
             var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
             if (proc is null)
             {
                 reason = failure ?? "llmfit did not start.";
                 return false;
             }
-            if (reservation is not null)
-            {
-                _held = null;
-                _heldCancel = null;
-                _reservation = null;
-            }
+            if (reservation is not null) slot.Release();
             created.StartDelivery();
             command = created;
-            _current = command;
+            slot.Command = command;
             var cmd = command;
             _ = Task.Run(() => WatchAsync(cmd, proc));
         }
@@ -543,7 +614,8 @@ public sealed class LongCommandRunner : IDisposable
         reason = null;
         return true;
     }
-    /// <summary>Takes the one-long-task slot for a task that is not a <see cref="LongCommand"/> (hf-search or
+
+    /// <summary>Takes the job slot for a task that is not a <see cref="LongCommand"/> (hf-search or
     /// interactive chat). Null, with the reason, when a long task is running or the app is closing. Dispose the
     /// result to free the slot.</summary>
     internal IDisposable? TryHold(LlmFitCommandKind kind, out string? reason) =>
@@ -555,10 +627,10 @@ public sealed class LongCommandRunner : IDisposable
     {
         lock (_gate)
         {
-            reason = Refusal();
+            reason = Refusal(kind);
             if (reason is not null) return null;
-            _held = kind;
-            _heldCancel = onCancel;
+            _job.Held = kind;
+            _job.HeldCancel = onCancel;
         }
         RaiseBusyChanged();
         return new Hold(this);
@@ -571,50 +643,39 @@ public sealed class LongCommandRunner : IDisposable
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _released, 1) != 0) return;
-            lock (owner._gate)
-            {
-                owner._held = null;
-                owner._heldCancel = null;
-            }
+            lock (owner._gate) owner._job.Release();
             owner.RaiseBusyChanged();
         }
     }
 
-    /// <summary>Why a new long task cannot start now, or null. Call under the lock.</summary>
-    private string? Refusal()
+    /// <summary>Why <paramref name="next"/> cannot start now, or null. Call under the lock.</summary>
+    private string? Refusal(LlmFitCommandKind next)
     {
         if (_disposed || _closing) return LlmFitMessages.Closing;
-        if (_current is { IsRunning: true } running) return LlmFitMessages.Busy(Word(running.Kind));
-        if (_held is { } held) return LlmFitMessages.Busy(Word(held));
-        return null;
+        return LongTaskRules.BlockedBy(next, _job.BusyKind, Stage()) is { } blocker ? LlmFitMessages.Busy(Word(blocker)) : null;
     }
 
-    /// <summary>Cancels the running command or held task, if any.</summary>
+    /// <summary>Cancels everything that runs or is about to: the job, a held task and the model server.</summary>
     public void CancelCurrent()
     {
-        LongCommand? running;
-        Action? heldCancel;
-        lock (_gate)
+        foreach (var slot in new[] { _job, _server })
         {
-            running = _current;
-            heldCancel = _heldCancel;
+            LongCommand? running;
+            Action? heldCancel;
+            lock (_gate)
+            {
+                running = slot.Command;
+                heldCancel = slot.HeldCancel;
+            }
+            running?.Cancel();
+            InvokeHeldCancel(heldCancel);
         }
-        running?.Cancel();
-        InvokeHeldCancel(heldCancel);
     }
 
     public void Dispose()
     {
-        LongCommand? running;
-        Action? heldCancel;
-        lock (_gate)
-        {
-            _disposed = true;
-            running = _current;
-            heldCancel = _heldCancel;
-        }
-        running?.Cancel();
-        InvokeHeldCancel(heldCancel);
+        lock (_gate) _disposed = true; // nothing starts after this, so both slots can only empty
+        CancelCurrent();
     }
 
     private static void InvokeHeldCancel(Action? onCancel)

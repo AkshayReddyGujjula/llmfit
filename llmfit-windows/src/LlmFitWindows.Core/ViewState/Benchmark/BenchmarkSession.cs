@@ -90,6 +90,8 @@ public enum BenchProblem
     BadOptions,
     /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that failed.</summary>
     NoResults,
+    /// <summary>The app's own model server ended while the benchmark ran.</summary>
+    ServerStopped,
     Other,
 }
 
@@ -112,6 +114,8 @@ public sealed record BenchmarkViewState
     public string? Busy { get; init; }
     /// <summary>Start refusal or option error, kept in state so queued renders never hide it.</summary>
     public string? StartNotice { get; init; }
+    /// <summary>The app's own model server from Get models, or null when it does not run.</summary>
+    public BenchServer? Server { get; init; }
 }
 
 /// <summary>
@@ -129,6 +133,11 @@ public sealed class BenchmarkSession
     private LongCommand? _cmd;
     private CancellationTokenSource? _startCts;
     private object? _benchOp;
+    /// <summary>The app's server that was ready when the last benchmark started, and whether that benchmark named it.</summary>
+    private LongCommand? _server;
+    private bool _usesServer;
+    /// <summary>The benchmark this session stopped because its server had ended.</summary>
+    private object? _lostServerOp;
 
     public static BenchmarkSession Shared => s_shared.Value;
 
@@ -146,7 +155,23 @@ public sealed class BenchmarkSession
         {
             BenchmarkViewState s;
             lock (_gate) s = _state;
-            return s with { Busy = BusyReason() };
+            return s with { Busy = BusyReason(), Server = BenchServer.From(_host.Long) };
+        }
+    }
+
+    /// <summary>What the form shows when the page opens: the app's own server when it became ready after the last
+    /// benchmark started, else what the last benchmark asked for (without the address of a server that has ended).</summary>
+    public BenchmarkRequest FormFor(string? routeModel)
+    {
+        var server = BenchServer.From(_host.Long);
+        var command = _host.Long.Server;
+        lock (_gate)
+        {
+            var last = _state.Request;
+            if (server is { Ready: true } && !ReferenceEquals(command, _server)) return server.Fill(last);
+            if (_usesServer && server is { Ready: true }) return last;
+            if (_usesServer) last = last with { Provider = null, Url = null };
+            return last with { Model = last.Model ?? routeModel };
         }
     }
 
@@ -160,17 +185,26 @@ public sealed class BenchmarkSession
     public string? BusyReason()
     {
         if (Volatile.Read(ref _starting) == 1) return GetModelsSession.StartingMessage;
-        if (_host.Long.BusyKind is not { } kind) return null;
+        if (_host.Long.BlockedBy(LlmFitCommandKind.Bench) is not { } kind) return null;
+        if (_host.Long is { JobKind: null, ServerStage: ServerStage.Starting }) return ServerStartingMessage;
         return $"llmfit is busy with a {GetModelsSession.Word(kind)}. Wait for it to finish, or stop it, before starting another.";
     }
 
+    public const string ServerStartingMessage =
+        "The model server from Get models is still starting. Start the benchmark when it runs.";
+
+    public const string ServerStoppedMessage =
+        "The model server from Get models stopped before the benchmark finished, so there is no result. Start the server again, then start the benchmark.";
+
     /// <summary>Starts <c>bench --json</c>, waiting (without blocking) for the engine's version check. Refused with
-    /// a reason when another long task runs or the engine is missing.</summary>
+    /// a reason when another long task runs or the engine is missing. The app's own model server may run: when it ends
+    /// during a benchmark that uses it, the benchmark ends too, as <see cref="BenchProblem.ServerStopped"/>.</summary>
     public async Task<LongStart> StartAsync(BenchmarkRequest r, CancellationToken ct = default)
     {
-        if (_host.Long.BusyKind is { } busyKind)
+        if (_host.Long.BlockedBy(LlmFitCommandKind.Bench) is { } busyKind)
         {
-            var why = LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind));
+            var why = _host.Long.JobKind is null ? ServerStartingMessage
+                : LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind));
             SetStartNotice(why);
             return new LongStart(false, null, why);
         }
@@ -185,6 +219,10 @@ public sealed class BenchmarkSession
         try
         {
             var inv = r.ToInvocation();
+            var serverCommand = _host.Long.Server;
+            var server = BenchServer.From(_host.Long);
+            if (server is not { Ready: true }) serverCommand = null;
+            var usesServer = server?.IsUsedBy(r) == true;
             var running = new BenchmarkViewState
             {
                 Phase = BenchPhase.Running,
@@ -193,11 +231,14 @@ public sealed class BenchmarkSession
             };
             BenchmarkViewState before;
             object? prevOp;
+            (LongCommand?, bool) prevServer;
             lock (_gate)
             {
                 before = _state;
                 prevOp = _benchOp;
+                prevServer = (_server, _usesServer);
                 _benchOp = op;
+                (_server, _usesServer) = (serverCommand, usesServer);
                 _startCts = startCts;
                 _state = running;
             }
@@ -237,6 +278,7 @@ public sealed class BenchmarkSession
                     if (ReferenceEquals(_startCts, startCts)) _startCts = null;
                 }
                 if (cancelNow) start.Command!.Cancel();
+                else if (usesServer && serverCommand is not null) _ = StopWithServerAsync(op, start.Command!, serverCommand);
             }
             else
             {
@@ -247,6 +289,7 @@ public sealed class BenchmarkSession
                     if (ReferenceEquals(_benchOp, op))
                     {
                         _benchOp = prevOp;
+                        (_server, _usesServer) = prevServer;
                         _state = before with { StartNotice = start.Reason };
                         updated = true;
                     }
@@ -278,15 +321,57 @@ public sealed class BenchmarkSession
         if (c is { IsRunning: true }) c.Cancel();
     }
 
+    /// <summary>Ends a benchmark whose server has ended, so it never waits for a server that is gone.</summary>
+    private async Task StopWithServerAsync(object op, LongCommand bench, LongCommand server)
+    {
+        await Task.WhenAny(bench.Completion, server.Completion).ConfigureAwait(false);
+        if (!bench.IsRunning) return;
+        lock (_gate) _lostServerOp = op;
+        bench.Cancel();
+    }
+
+    /// <summary>True when the benchmark has no good result because the app's server ended. llmfit can notice the lost
+    /// connection a moment before the app sees the server end, so this waits for that (on the event thread).</summary>
+    private bool LostServer(object op, LongCommandOutcome o)
+    {
+        LongCommand? server;
+        bool uses;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_benchOp, op)) return false;
+            if (ReferenceEquals(_lostServerOp, op) && o.State != LongCommandState.Done) return true;
+            server = BenchServer.MayBeUsedBy(_state.Request) ? _server : null;
+            uses = _usesServer;
+        }
+        if (server is null) return false;
+        // A quality run goes on after a failed request and reports the error per test.
+        var failed = o.State switch
+        {
+            LongCommandState.Failed => Classify(o.ExitCode, GetModelsSession.ErrorLinesOf(o)) is BenchProblem.ProviderNotRunning or BenchProblem.Other,
+            LongCommandState.Done => uses && o.Bench?.QualityResults?.Any(q => q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true) == true,
+            _ => false,
+        };
+        return failed && server.Completion.Wait(TimeSpan.FromSeconds(1));
+    }
+
     private void OnEvent(object op, LongCommandEvent e)
     {
         if (e is not EndedEvent { Outcome: var o }) return;
+        var lostServer = LostServer(op, o);
         var updated = false;
         lock (_gate)
         {
             if (ReferenceEquals(_benchOp, op))
             {
-                _state = Finish(_state, o);
+                _state = lostServer
+                    ? _state with
+                    {
+                        Phase = BenchPhase.Failed,
+                        Problem = BenchProblem.ServerStopped,
+                        Message = ServerStoppedMessage,
+                        ErrorLines = o.State == LongCommandState.Failed ? GetModelsSession.ErrorLinesOf(o) : [],
+                    }
+                    : Finish(_state, o);
                 updated = true;
             }
         }

@@ -1,0 +1,16 @@
+{
+  "name": "benchmark-server-running",
+  "page": "Benchmark",
+  "description": "The app's own model server from Get models runs: its port is said and the server and its address are filled in.",
+  "data": {
+    "server": {
+      "ready": true,
+      "port": "8080",
+      "url": "http://127.0.0.1:8080"
+    },
+    "request": {
+      "provider": "llamacpp",
+      "url": "http://127.0.0.1:8080"
+    }
+  }
+}

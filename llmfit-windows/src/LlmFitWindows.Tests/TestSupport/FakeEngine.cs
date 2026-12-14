@@ -56,6 +56,23 @@ public sealed class FakeEngine : IDisposable
         return this;
     }
 
+    /// <summary>Plays a scenario per llmfit command at once: <c>run --server</c> prints what llmfit and llama-server
+    /// print and keeps running (with a child, as llmfit has llama-server), <c>bench</c> plays <paramref name="bench"/>.</summary>
+    public FakeEngine ServerAndBench(object bench, int port = 8080, int listenAfterMs = 0, int? serverEndsAfterMs = null)
+    {
+        var steps = new List<object>
+        {
+            new { @out = $"Starting llama-server on port {port} with C:\\models\\a.gguf...\n" },
+            new { sleep_ms = listenAfterMs },
+            new { err = $"main: server is listening on http://127.0.0.1:{port} - starting the main loop\n" },
+        };
+        steps.Add(serverEndsAfterMs is { } ms ? new { sleep_ms = ms } : new { hang = true });
+        return Scenario(new
+        {
+            by_command = new { run = new { log = LogFile, spawn_child = serverEndsAfterMs is null, steps, exit = serverEndsAfterMs is null ? 0 : 1 }, bench },
+        });
+    }
+
     /// <summary>Plays fixtures from the manifests under Fixtures\ (the default).</summary>
     public FakeEngine Fixtures()
     {

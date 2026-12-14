@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Tests.TestSupport;
 
@@ -26,7 +27,7 @@ public sealed class GetModelsRunPrerequisiteTests
 
     [Theory]
     [InlineData("llama-server not found in PATH.", true)]
-    [InlineData("llama-cli not found in PATH.", true)]
+    [InlineData("llama-cli not found in PATH.", false)] // only the chat's own window ever prints this
     [InlineData("Model 'qwen2.5' not found.", false)]
     public void RunFailure_OnlyMissingLlamaCppShowsInstallHelp(string error, bool expected)
     {
@@ -37,9 +38,62 @@ public sealed class GetModelsRunPrerequisiteTests
     }
 
     [Theory]
+    // While the check is pending (null) nothing is said, and never beside a server that starts or runs.
+    [InlineData(null, ServerPhase.Idle, false, false)]
+    [InlineData(false, ServerPhase.Idle, false, true)]
+    [InlineData(true, ServerPhase.Idle, false, false)]
+    [InlineData(false, ServerPhase.Starting, false, false)]
+    [InlineData(false, ServerPhase.Running, false, false)]
+    [InlineData(null, ServerPhase.Failed, true, true)]
+    [InlineData(null, ServerPhase.Failed, false, false)]
+    [InlineData(true, ServerPhase.Failed, true, false)] // found since: the user chose the folder in Settings
+    public void InstallNote_ShowsOnlyWhenLlamaCppIsKnownToBeMissing(bool? available, ServerPhase phase, bool missing, bool shown)
+    {
+        var state = new GetModelsViewState
+        {
+            LlamaCppRunToolsAvailable = available,
+            Server = new ServerState { Phase = phase, ErrorLines = missing ? ["llama-server not found in PATH."] : [] },
+        };
+        Assert.Equal(shown, state.ShowRunSetup);
+    }
+
+    [Fact]
+    public async Task RunToolsCheck_IsKeptBetweenVisits_UntilTheSettingsFolderChanges()
+    {
+        using var fake = new FakeEngine();
+        FakeEngine System(string llamaCpp) => fake.Scenario(new
+        {
+            log = fake.LogFile,
+            steps = new[] { new { @out = $$$"""{"system":{},"providers":{"llama.cpp":{{{llamaCpp}}}}}""" } },
+            exit = 0,
+        });
+        int Runs() => fake.LogLines().Count(l => l.StartsWith("ARGS", StringComparison.Ordinal));
+        var folder = "";
+        System("""{"available":false}""");
+        using var host = fake.Host(() => new EngineDefaults { LlamaCppPath = folder });
+        var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+
+        Assert.Null(session.State.LlamaCppRunToolsAvailable);
+        Assert.False(session.State.ShowRunSetup);
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.True(session.State.ShowRunSetup);
+
+        folder = @"C:\llama";
+        Assert.Null(session.State.LlamaCppRunToolsAvailable); // another folder: the old answer no longer counts
+        System("""{"available":true,"llama_cli_path":"c.exe","llama_server_path":"s.exe"}""");
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.True(session.State.LlamaCppRunToolsAvailable);
+        var runs = Runs();
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.Equal(runs, Runs());
+    }
+
+    [Theory]
     [InlineData("get-models-run-setup", false, false)]
     [InlineData("get-models-server-running", true, false)]
     [InlineData("get-models-llamacpp-missing", null, true)]
+    [InlineData("get-models-chat-open", true, false)]
+    [InlineData("get-models-server-benchmark", true, false)]
     public void WalkStates_ExercisePrerequisiteCases(string name, bool? available, bool failed)
     {
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ui-states", name + ".json")));
@@ -47,5 +101,7 @@ public sealed class GetModelsRunPrerequisiteTests
 
         Assert.Equal(available, state.LlamaCppRunToolsAvailable);
         Assert.Equal(failed, state.Server.LlamaCppMissing);
+        if (name == "get-models-chat-open") Assert.True(state.ChatRunning && !string.IsNullOrEmpty(state.Chat.Message));
+        if (name == "get-models-server-benchmark") Assert.True(state.ServerRunning && state.BenchmarkRunning);
     }
 }
