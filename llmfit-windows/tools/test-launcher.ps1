@@ -333,11 +333,13 @@ function Shared-Cases([string]$payload, [string]$prefix) {
         param($c)
         Set-Hook 'SHOTS' (Join-Path $shots "$prefix")
         Set-Hook 'THEME' 'light'
-        $p = Start-It $c
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $p = Start-It $c # a fresh copy of the exe, so this includes the antivirus scan before Windows starts it
+        $seen = Until { Window $p } 20
+        $ms = [int]$sw.ElapsedMilliseconds
         $w = Expect-App $c $p
         $log = Log-Of $c
-        $ms = if ($log -match 'Loading window drawn (\d+) ms') { [int]$Matches[1] } else { 99999 }
-        Check "loading window within 1 second ($ms ms)" ($ms -lt 1000)
+        Check "loading window within 1 second of the double-click ($ms ms)" ($seen -and $ms -lt 1000)
         Check 'the bundled program answered' ($log -match 'answered "')
         $f = Finished-Folder $c
         Check 'one finished folder' ($f -and @(Get-ChildItem -LiteralPath $c.Root -Force).Count -eq 1)
