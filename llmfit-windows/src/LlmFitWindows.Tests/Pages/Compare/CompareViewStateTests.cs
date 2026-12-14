@@ -327,6 +327,10 @@ public class CompareLoaderTests
         var v = await ModelPicker.SearchAsync(host.Client, "Qwen2.5-7B");
         Assert.Null(v.Problem);
         Assert.NotEmpty(v.Items);
+        // Compare offers only the models llmfit can score on this PC: diff knows no others.
+        var one = v.Items[^1].Name;
+        var only = await ModelPicker.SearchAsync(host.Client, "Qwen2.5-7B", only: new HashSet<string> { one });
+        Assert.Equal([one], only.Items.Select(i => i.Name));
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "zzzz-no-such-model-zzzz")).Items);
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "  ")).Items);
     }

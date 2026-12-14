@@ -147,7 +147,7 @@ public sealed partial class ModelDetailPage : AppPageBase
     // ---- Actions ----
 
     private void BackButton_Click(object sender, RoutedEventArgs e) =>
-        App.MainWindow?.Navigate(AppPage.Models);
+        App.MainWindow?.BackTo(AppPage.Models);
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
@@ -207,7 +207,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         if (_state is null) return;
         if (_state.Kind is ModelDetailStateKind.NoModelSelected or ModelDetailStateKind.NotFound or ModelDetailStateKind.Ambiguous)
         {
-            App.MainWindow?.Navigate(AppPage.Models);
+            App.MainWindow?.BackTo(AppPage.Models);
             return;
         }
         if (!IsToolRun) _ = StartLoadAsync();

@@ -48,8 +48,12 @@ public sealed partial class ModelsPage : AppPageBase
         public static bool OptionsComplete;
         /// <summary>The fit counts of the last <c>fit</c> over every model (no flag that narrows its rows).</summary>
         public static FitSummary? FullSummary;
+        public static IReadOnlySet<string>? ScoredNames;
         public static string? FitSortBeforeCatalogue;
         public static string? EngineStamp;
+        /// <summary>Where the page was scrolled to, and whether More filters was open, when the user left it: Back returns to it.</summary>
+        public static double ScrollPlace;
+        public static bool FiltersOpen;
         public static CancellationTokenSource? TableCts, SearchCts, PicksCts, RawCts, SystemCts;
 
         public static void CancelAll()
@@ -58,6 +62,9 @@ public sealed partial class ModelsPage : AppPageBase
         }
 
     }
+
+    /// <summary>The names of the models llmfit scored for this PC, or null until it has done so with the settings of now.</summary>
+    internal static IReadOnlySet<string>? ScoredNames => Session.EngineStamp == CurrentEngineStamp() ? Session.ScoredNames : null;
 
     private ModelsQuery _query = ModelsQuery.Default;
     private PicksQuery _picksQuery = PicksQuery.Default;
@@ -138,6 +145,7 @@ public sealed partial class ModelsPage : AppPageBase
             Session.QuantOptions = [];
             Session.OptionsComplete = false;
             Session.FullSummary = null;
+            Session.ScoredNames = null;
         }
         Session.EngineStamp = stamp;
         _visit = Session.Cache.Begin(stamp);
@@ -173,8 +181,43 @@ public sealed partial class ModelsPage : AppPageBase
             else StartSearch();
         }
         EnsureRawParams();
+        if (_cameBack) FiltersToggle.IsChecked = Session.FiltersOpen;
         Render();
+        if (_cameBack && Session.ScrollPlace > 0) ReturnTo(Session.ScrollPlace);
         IsReady = true;
+    }
+
+    private bool _cameBack;
+
+    protected override void OnNavigatedTo(NavigationEventArgs e)
+    {
+        base.OnNavigatedTo(e);
+        _cameBack = e.NavigationMode == NavigationMode.Back;
+    }
+
+    protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
+    {
+        base.OnNavigatingFrom(e);
+        Session.ScrollPlace = Scroller.VerticalOffset;
+        Session.FiltersOpen = FiltersToggle.IsChecked == true;
+    }
+
+    /// <summary>Scrolls to the place the user left. The page is as long as that only after its rows are laid out, so it is
+    /// tried after each layout until it fits, for two seconds at most, and never after the user has scrolled.</summary>
+    private void ReturnTo(double place)
+    {
+        var tries = 0;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(50);
+        var reached = 0.0;
+        timer.Tick += (t, _) =>
+        {
+            var now = Scroller.VerticalOffset;
+            if (!IsLoaded || ++tries > 40 || Math.Abs(now - place) < 1 || now + 1 < reached || now > place + 1) { t.Stop(); return; }
+            reached = now;
+            if (Scroller.ScrollableHeight >= place || Scroller.ScrollableHeight > now + 1) Scroller.ChangeView(null, Math.Min(place, Scroller.ScrollableHeight), null, true);
+        };
+        timer.Start();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -362,7 +405,7 @@ public sealed partial class ModelsPage : AppPageBase
                     if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
                     if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
                     if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
-                    if (query.IsUnrestrictedFit) Session.FullSummary = facts.Summary;
+                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; }
                     FillQuantBoxes();
                 }
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
@@ -1192,6 +1235,7 @@ public sealed partial class ModelsPage : AppPageBase
     {
         if (_syncing) return;
         var limit = double.IsNaN(sender.Value) || sender.Value < 1 ? (int?)null : (int)Math.Round(sender.Value);
+        if (limit is null && !double.IsNaN(sender.Value)) { _syncing = true; try { sender.Value = double.NaN; } finally { _syncing = false; } } // 0 means no limit
         if (limit != _query.Limit) SetQuery(_query with { Limit = limit });
     }
 

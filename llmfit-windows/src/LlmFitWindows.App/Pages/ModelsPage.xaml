@@ -262,7 +262,7 @@
                                 </DropDownButton>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="Limit" VerticalAlignment="Center" Style="{StaticResource AppBodySmallSecondaryTextStyle}" />
-                                    <NumberBox x:Name="LimitBox" Width="110" Minimum="1" SpinButtonPlacementMode="Compact" PlaceholderText="All"
+                                    <NumberBox x:Name="LimitBox" Width="110" Minimum="0" SpinButtonPlacementMode="Compact" PlaceholderText="All"
                                                ValueChanged="LimitBox_ValueChanged" VerticalAlignment="Center"
                                                AutomationProperties.AutomationId="Models_Limit" AutomationProperties.Name="Limit (llmfit fit --limit)" />
                                 </StackPanel>

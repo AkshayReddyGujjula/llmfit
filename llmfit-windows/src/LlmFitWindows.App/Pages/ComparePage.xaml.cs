@@ -202,7 +202,8 @@ public sealed partial class ComparePage : AppPageBase
                 : "Choose two models to compare, or switch to llmfit's top models.";
             InputHint.Visibility = Visibility.Visible;
             // A rejected input replaces the request still running: its result must not appear under this hint.
-            if (_cts is not null)
+            // So must the message of an earlier run that failed.
+            if (_cts is not null || _state.Kind == CompareStateKind.Problem)
             {
                 CancelRun();
                 Apply(CompareViewState.Idle(r));
@@ -272,7 +273,7 @@ public sealed partial class ComparePage : AppPageBase
             var query = box.Text;
             try
             {
-                var v = await ModelPicker.SearchAsync(EngineHost.Shared.Client, query, ct: cts.Token);
+                var v = await ModelPicker.SearchAsync(EngineHost.Shared.Client, query, ct: cts.Token, only: ModelsPage.ScoredNames);
                 if (!_loaded || cts.IsCancellationRequested || box.Text != query) return;
                 box.ItemsSource = v.Problem is null ? v.Items : null;
             }

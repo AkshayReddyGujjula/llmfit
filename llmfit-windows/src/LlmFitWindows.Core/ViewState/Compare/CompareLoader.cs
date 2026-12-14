@@ -27,22 +27,25 @@ public static class ModelPicker
     /// <summary>The most suggestions a picker lists at once (presentation only; llmfit's order is kept).</summary>
     public const int MaxShown = 30;
 
-    /// <summary>Runs <c>llmfit search</c>. An empty query gives no suggestions and runs nothing.</summary>
-    public static async Task<ModelSearchView> SearchAsync(LlmFitClient client, string query, GlobalOptions? g = null, CancellationToken ct = default)
+    /// <summary>Runs <c>llmfit search</c>. An empty query gives no suggestions and runs nothing.
+    /// <para><paramref name="only"/>: the models llmfit can score on this PC, when the page needs that. <c>search</c> looks in
+    /// the whole catalogue, but <c>diff</c> answers "No model found" for the ones it cannot score here.</para></summary>
+    public static async Task<ModelSearchView> SearchAsync(LlmFitClient client, string query, GlobalOptions? g = null,
+        IReadOnlySet<string>? only = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(client);
         var q = query?.Trim() ?? "";
         if (q.Length == 0) return new ModelSearchView { Query = q };
         var r = await client.SearchAsync(q, g, ct).ConfigureAwait(false);
-        return FromResult(q, r);
+        return FromResult(q, r, only);
     }
 
-    public static ModelSearchView FromResult(string query, LlmFitResult<IReadOnlyList<CatalogModel>> r) =>
-        r.IsOk ? FromCatalog(query, r.Value ?? []) : new ModelSearchView { Query = query, Problem = LlmFitProblem.From(r, "Search") };
+    public static ModelSearchView FromResult(string query, LlmFitResult<IReadOnlyList<CatalogModel>> r, IReadOnlySet<string>? only = null) =>
+        r.IsOk ? FromCatalog(query, r.Value ?? [], only) : new ModelSearchView { Query = query, Problem = LlmFitProblem.From(r, "Search") };
 
-    public static ModelSearchView FromCatalog(string query, IReadOnlyList<CatalogModel> rows)
+    public static ModelSearchView FromCatalog(string query, IReadOnlyList<CatalogModel> rows, IReadOnlySet<string>? only = null)
     {
-        var named = rows.Where(m => !string.IsNullOrWhiteSpace(m.Name)).ToList();
+        var named = rows.Where(m => !string.IsNullOrWhiteSpace(m.Name) && only?.Contains(m.Name) != false).ToList();
         return new ModelSearchView
         {
             Query = query,

@@ -102,6 +102,13 @@ public sealed partial class MainWindow : Window
         ContentFrame.Navigate(args.Def.PageType, args);
     }
 
+    /// <summary>Goes one step back when that is <paramref name="page"/>, so it opens where the user left it; else opens it.</summary>
+    public void BackTo(AppPage page)
+    {
+        if (ContentFrame.CanGoBack && ContentFrame.BackStack[^1].Parameter is RouteArgs last && last.Def.Page == page) ContentFrame.GoBack();
+        else Navigate(page);
+    }
+
     // ---- Menu ----
 
     private void BuildMenu()
