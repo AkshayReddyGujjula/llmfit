@@ -102,7 +102,8 @@ public sealed partial class MainWindow : Window
 
     public void Navigate(RouteArgs args)
     {
-        if (CurrentRoute is { } cur && cur.Route == args.Route) return;
+        // Also the menu item of a page that was opened with a model: it would only empty the boxes.
+        if (CurrentRoute is { } cur && (cur.Route == args.Route || (cur.Def.Page == args.Def.Page && args.Parameter is null))) return;
         ContentFrame.Navigate(args.Def.PageType, args);
     }
 

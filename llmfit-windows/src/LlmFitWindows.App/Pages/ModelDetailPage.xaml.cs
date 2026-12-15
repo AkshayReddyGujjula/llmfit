@@ -43,6 +43,7 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loaded = true;
+        if (!IsToolRun) BackButton.Focus(FocusState.Programmatic); // the row that opened the page is gone
         _ = StartLoadAsync();
     }
 

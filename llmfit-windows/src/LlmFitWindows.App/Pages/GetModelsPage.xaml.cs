@@ -32,6 +32,9 @@ public sealed partial class GetModelsPage : AppPageBase
     private string _filledModel = "";
     /// <summary>What the app itself put in the Model file box when the page opened: the model just downloaded replaces it.</summary>
     private string _suggestedModel = "";
+    /// <summary>What the boxes held when the page was last left: they hold it again on the next visit. No model when the
+    /// name in Model file came from the app: that is worked out again.</summary>
+    private static (string Repo, string Quant, string Budget, string OutputDir, string? Model, string Port, string Ngl, string Ctx)? _form;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -101,6 +104,10 @@ public sealed partial class GetModelsPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        if (Live is not null)
+            _form = (DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text,
+                RunModelBox.Text == _filledModel || RunModelBox.Text == _suggestedModel ? null : RunModelBox.Text,
+                PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _session?.CancelSearch();
@@ -169,6 +176,7 @@ public sealed partial class GetModelsPage : AppPageBase
         if (_prefilled) return;
         _prefilled = true;
         var routeModel = Route?.Parameter;
+        var form = Live is null ? null : _form;
 
         if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
@@ -176,26 +184,26 @@ public sealed partial class GetModelsPage : AppPageBase
 
         DownloadModelBox.Text = handoff is not null
             ? handoff.Repo ?? handoff.ModelName
-            : Live?.LastRepo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
+            : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
         if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
-        else if (s.Download.Quant is { } quant) QuantBox.Text = quant;
-        BudgetBox.Text = s.Download.Budget ?? "";
-        if (s.Download.OutputDir is { } od) OutputDirBox.Text = od;
+        else QuantBox.Text = form?.Quant ?? s.Download.Quant ?? "";
+        BudgetBox.Text = form?.Budget ?? s.Download.Budget ?? "";
+        OutputDirBox.Text = form?.OutputDir ?? s.Download.OutputDir ?? "";
         ModelsDirBox.Text = s.ModelsDir ?? "";
 
         // llmfit run matches part of a GGUF file name, so the catalogue name's last part is a good start.
-        var run = Live?.LastRun;
-        string? runModel = run?.Model ?? (s.Server.Model.Length > 0 ? s.Server.Model : null);
+        string? runModel = form?.Model ?? (s.Server.Model.Length > 0 ? s.Server.Model : null);
+        var used = runModel is not null || handoff is { Action: ModelHandoffAction.Run };
         if (handoff is { Action: ModelHandoffAction.Run }) runModel = LastPart(handoff.ModelName);
         else if (runModel is null && s.Download is { Phase: TaskPhase.Done })
             runModel = s.Download.RunTarget
                 ?? (!s.Download.IsSharded && s.Download.SavedTo is { } saved && !Directory.Exists(saved) ? saved : null);
         else if (runModel is null && routeModel is not null) runModel = LastPart(routeModel);
         RunModelBox.Text = runModel ?? "";
-        if (run is null && handoff is not { Action: ModelHandoffAction.Run }) _suggestedModel = RunModelBox.Text;
-        PortBox.Text = s.Server.Port ?? "";
-        NglBox.Text = run?.Ngl?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
-        CtxBox.Text = run?.CtxSizeU32?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        if (!used) _suggestedModel = RunModelBox.Text;
+        PortBox.Text = form is { Port.Length: > 0 } ? form.Value.Port : s.Server.Port ?? "";
+        NglBox.Text = form?.Ngl ?? "";
+        CtxBox.Text = form?.Ctx ?? "";
 
         if (handoff is { Action: ModelHandoffAction.Download }) DownloadButton.StartBringIntoView();
         else if (handoff is { Action: ModelHandoffAction.Run }) ScrollTo(ServerCard, after: null);

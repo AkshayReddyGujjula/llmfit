@@ -150,6 +150,26 @@ public sealed class BenchmarkServerTests
     }
 
     [Fact]
+    public async Task TheBoxes_HoldWhatTheyHeld_UnlessTheAppsServerStartedMeanwhile()
+    {
+        using var fake = new FakeEngine();
+        fake.ServerAndBench(new { steps = new object[] { new { out_file = Doc } }, exit = 0 }, 8085);
+        using var host = fake.Host();
+        var early = new BenchmarkSession(host);
+        early.KeepForm(new BenchmarkRequest { Provider = "ollama", Model = "qwen2.5:7b", RunsU32 = 5 });
+        Assert.Equal(("ollama", "qwen2.5:7b", 5u), (early.FormFor("x").Provider, early.FormFor("x").Model, early.FormFor("x").RunsU32));
+
+        var (_, bench) = await WithServer(host);
+        Assert.Equal(("llamacpp", Url, 5u), (early.FormFor("x").Provider, early.FormFor("x").Url, early.FormFor("x").RunsU32));
+
+        // Left while the server runs: another choice stays, and the server's own address is not kept for later.
+        bench.KeepForm(new BenchmarkRequest { Provider = "ollama", Model = "qwen2.5:7b" });
+        Assert.Equal("ollama", bench.FormFor("x").Provider);
+        bench.KeepForm(new BenchmarkRequest { Provider = "llamacpp", Url = Url, Model = "" });
+        Assert.Equal((null, null, "x"), (bench.FormFor("x").Provider, bench.FormFor("x").Url, bench.FormFor("x").Model));
+    }
+
+    [Fact]
     public async Task Cancel_StopsOnlyTheBenchmark()
     {
         using var fake = new FakeEngine();

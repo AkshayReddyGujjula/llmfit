@@ -67,7 +67,11 @@ public sealed partial class BenchmarkPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        if (_session is not null) _session.Changed -= OnSessionChanged;
+        if (_session is not null)
+        {
+            _session.Changed -= OnSessionChanged;
+            if (_session.State.Phase != BenchPhase.Running && TryBuildRequest(out var form, out _)) _session.KeepForm(form!);
+        }
         _session = null;
     }
 

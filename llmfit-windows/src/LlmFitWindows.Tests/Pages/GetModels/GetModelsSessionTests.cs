@@ -515,7 +515,6 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             await Started(session.ListFilesAsync("qwen2.5"));
-            Assert.Equal("qwen2.5", session.LastRepo); // what the box shows again on the next visit
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Done, session.State.Files.Phase);
             Assert.Equal(Repo, session.State.Files.Repo);
@@ -587,7 +586,6 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
-            Assert.Equal("a", session.LastRun?.Model);
             await Wait.UntilAsync(() => session.State.Server.StartLine is not null);
             Assert.Equal(ServerPhase.Starting, session.State.Server.Phase);
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running);
@@ -844,10 +842,8 @@ public sealed class GetModelsSessionTests
         var (session, host, _, term) = Make(fake);
         using (host)
         {
-            var request = new RunRequest { Model = ModelFile, Ngl = 20, CtxSizeU32 = 8192 };
-            var started = await session.OpenChatAsync(request);
+            var started = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
             Assert.True(started.Opened, started.Reason);
-            Assert.Equal(request, session.LastRun); // what the boxes show again on the next visit
             Assert.Single(term.Opened);
             Assert.True(session.State.Chat.Opened);
             Assert.True(session.State.ChatRunning);

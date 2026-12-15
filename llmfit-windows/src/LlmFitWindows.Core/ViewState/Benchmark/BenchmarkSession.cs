@@ -163,18 +163,31 @@ public sealed class BenchmarkSession
         }
     }
 
-    /// <summary>What the form shows when the page opens: the app's own server when it became ready after the last
-    /// benchmark started, else what the last benchmark asked for (without the address of a server that has ended).</summary>
+    /// <summary>Keeps what the page's boxes hold when it is left, until the next benchmark starts.</summary>
+    public void KeepForm(BenchmarkRequest form)
+    {
+        var command = _host.Long.Server;
+        // The address of the app's own server is filled in again while that server runs.
+        if (BenchServer.From(_host.Long)?.IsUsedBy(form) == true) form = form with { Provider = null, Url = null };
+        lock (_gate) _form = (form with { Model = string.IsNullOrWhiteSpace(form.Model) ? null : form.Model }, command);
+    }
+
+    private (BenchmarkRequest Request, LongCommand? Server)? _form;
+
+    /// <summary>What the form shows when the page opens: the app's own server when it became ready after the page was
+    /// left or the last benchmark started, else what the boxes held then or the last benchmark asked for (without the
+    /// address of a server that has ended).</summary>
     public BenchmarkRequest FormFor(string? routeModel)
     {
         var server = BenchServer.From(_host.Long);
         var command = _host.Long.Server;
         lock (_gate)
         {
-            var last = _state.Request;
-            if (server is { Ready: true } && !ReferenceEquals(command, _server)) return server.Fill(last);
-            if (_usesServer && server is { Ready: true }) return last;
-            if (_usesServer) last = last with { Provider = null, Url = null };
+            var (last, seen) = _form ?? (_state.Request, _server);
+            var uses = _form is null && _usesServer;
+            if (server is { Ready: true } && !ReferenceEquals(command, seen)) return server.Fill(last);
+            if (uses && server is { Ready: true }) return last;
+            if (uses) last = last with { Provider = null, Url = null };
             return last with { Model = last.Model ?? routeModel };
         }
     }
@@ -245,6 +258,7 @@ public sealed class BenchmarkSession
                 (_server, _usesServer) = (serverCommand, usesServer);
                 _startCts = startCts;
                 _state = running;
+                _form = null;
             }
             RaiseChanged();
             LongStart start;
