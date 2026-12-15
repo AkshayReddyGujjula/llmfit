@@ -30,6 +30,9 @@ public sealed partial class PlanPage : AppPageBase
     /// <summary>The requests the last Apply or Reset started (the fit and the visible section), so Escape stops both.</summary>
     private (PlanTab Tab, CancellationTokenSource Cts)[] _applyRuns = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
+    /// <summary>What the page held when it was left, and whether a plan was on screen: a visit without a model of its own
+    /// (the menu) goes on from there.</summary>
+    private static (PlanPageState Inputs, bool Planned)? _lastVisit;
 
     public PlanPage()
     {
@@ -59,6 +62,13 @@ public sealed partial class PlanPage : AppPageBase
         ProfileBox.SelectionChanged += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited); // the text follows the choice
         ProfileBox.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited);
         ProfileBox.LostFocus += (_, _) => OnWhatIfEdited();
+        ProfileBox.RegisterPropertyChangedCallback(ComboBox.TextProperty, (_, _) =>
+        {
+            // An emptied box means this PC. With the old choice still selected, its name would come back on leaving the box.
+            if (_filling || ProfileBox.Text.Length > 0 || ProfileBox.SelectedItem is null) return;
+            ProfileBox.SelectedItem = null;
+            OnWhatIfEdited();
+        });
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -76,15 +86,17 @@ public sealed partial class PlanPage : AppPageBase
             IsReady = true;
             return;
         }
-        _state = new PlanPageState
+        var last = routeModel is null ? _lastVisit : null;
+        _state = last?.Inputs ?? new PlanPageState
         {
             Model = routeModel,
             PlanRequest = new PlanRequest { Model = routeModel },
             SessionsRequest = new ConcurrencyRequest { Model = routeModel },
         };
         FillInputs(_state);
-        SelectTab(PlanTab.Plan);
+        SelectTab(_state.Tab);
         DrawAll();
+        if (last?.Planned == true) Run(PlanTab.Plan);
         IsReady = true;
         _ = LoadProfilesAsync();
     }
@@ -92,6 +104,17 @@ public sealed partial class PlanPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        if (!IsToolRun)
+            _lastVisit = (new PlanPageState
+            {
+                Model = Blank(ModelBox.Text),
+                WhatIf = _state.WhatIf,
+                Tab = CurrentTab,
+                PlanRequest = PlanFromInputs(strict: false),
+                SessionsRequest = SessionsFromInputs(strict: false),
+                StorageRequest = StorageFromInputs(strict: false),
+                WhatIfLimit = LimitFromInputs(strict: false) ?? PlanLoader.DefaultWhatIfLimit,
+            }, _state.Plan.Kind == SectionKind.Ready);
         _runs.ChangeHardware();
         for (var i = 0; i < _cts.Length; i++) Cancel((PlanTab)i);
         _searchCts?.Cancel();
@@ -191,9 +214,9 @@ public sealed partial class PlanPage : AppPageBase
 
     private static double? Num(NumberBox b) => double.IsNaN(b.Value) ? null : b.Value;
 
-    private static CliInteger? ReadInteger(string text, string label, ulong minimum, ulong maximum)
+    private static CliInteger? ReadInteger(string text, string label, ulong minimum, ulong maximum, bool strict = true)
     {
-        if (CliInteger.TryRead(text, minimum, maximum, out var integer)) return integer;
+        if (CliInteger.TryRead(text, minimum, maximum, out var integer) || !strict) return integer;
         throw new FormatException($"Enter a whole number from {minimum} to {maximum} for {label}.");
     }
 
@@ -489,6 +512,47 @@ public sealed partial class PlanPage : AppPageBase
         DrawSection(PlanTab.Sessions);
     }
 
+    // The four requests from the boxes. Strict: a wrong number throws, with the sentence to show.
+
+    private PlanRequest PlanFromInputs(bool strict = true)
+    {
+        var inputs = ReadPlanInputs();
+        return new PlanRequest
+        {
+            Model = inputs.Model,
+            Context = ReadInteger(inputs.Context, "hardware plan context", 1, CliInteger.Int32Max, strict),
+            Quant = inputs.Quant,
+            KvQuant = inputs.KvQuant,
+            TargetTps = inputs.TargetTps,
+        };
+    }
+
+    private ConcurrencyRequest SessionsFromInputs(bool strict = true)
+    {
+        var inputs = ReadSessionsInputs();
+        return new ConcurrencyRequest
+        {
+            Model = inputs.Model,
+            Context = ReadInteger(inputs.Context, "sessions context", 1, CliInteger.Int32Max, strict),
+            Users = ReadInteger(inputs.Users, "users", 1, CliInteger.Int32Max, strict),
+            Quant = inputs.Quant,
+            KvQuant = inputs.KvQuant,
+        };
+    }
+
+    private StorageRequest StorageFromInputs(bool strict = true) => new()
+    {
+        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, CliInteger.Int32Max, strict),
+        Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
+        OsReserve = Blank(OsReserveBox.Text),
+        Scratch = Blank(ScratchBox.Text),
+        Headroom = ReadInteger(HeadroomBox.Text, "free percent", 0, 99, strict),
+        Perfect = PerfectBox.IsChecked == true,
+        Search = Blank(StorageSearchBox.Text),
+    };
+
+    private CliInteger? LimitFromInputs(bool strict = true) => ReadInteger(LimitBox.Text, "models on this hardware", 1, 200, strict);
+
     private void Run(PlanTab tab)
     {
         if (!_loaded || IsToolRun) return;
@@ -499,52 +563,27 @@ public sealed partial class PlanPage : AppPageBase
             switch (tab)
             {
                 case PlanTab.Plan:
-                    var planInputs = ReadPlanInputs();
-                    var plan = new PlanRequest
-                    {
-                        Model = planInputs.Model,
-                        Context = ReadInteger(planInputs.Context, "hardware plan context", 1, CliInteger.Int32Max),
-                        Quant = planInputs.Quant,
-                        KvQuant = planInputs.KvQuant,
-                        TargetTps = planInputs.TargetTps,
-                    };
+                    var plan = PlanFromInputs();
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadPlanAsync(client, plan, hardware, ct),
-                        v => _state = _state with { Plan = v }, planInputs);
+                        v => _state = _state with { Plan = v }, InputsOf(tab));
                     break;
 
                 case PlanTab.Sessions:
-                    var inputs = ReadSessionsInputs();
-                    var sessions = new ConcurrencyRequest
-                    {
-                        Model = inputs.Model,
-                        Context = ReadInteger(inputs.Context, "sessions context", 1, CliInteger.Int32Max),
-                        Users = ReadInteger(inputs.Users, "users", 1, CliInteger.Int32Max),
-                        Quant = inputs.Quant,
-                        KvQuant = inputs.KvQuant,
-                    };
+                    var sessions = SessionsFromInputs();
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadSessionsAsync(client, sessions, hardware, ct),
-                        v => _state = _state with { Sessions = v }, inputs);
+                        v => _state = _state with { Sessions = v }, InputsOf(tab));
                     break;
 
                 case PlanTab.Storage:
-                    var storage = new StorageRequest
-                    {
-                        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, CliInteger.Int32Max),
-                        Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
-                        OsReserve = Blank(OsReserveBox.Text),
-                        Scratch = Blank(ScratchBox.Text),
-                        Headroom = ReadInteger(HeadroomBox.Text, "free percent", 0, 99),
-                        Perfect = PerfectBox.IsChecked == true,
-                        Search = Blank(StorageSearchBox.Text),
-                    };
+                    var storage = StorageFromInputs();
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadStorageAsync(client, storage, hardware, ct),
-                        v => _state = _state with { Storage = v }, ReadStorageInputs());
+                        v => _state = _state with { Storage = v }, InputsOf(tab));
                     break;
 
                 default:
-                    var limit = ReadInteger(LimitBox.Text, "models on this hardware", 1, 200);
+                    var limit = LimitFromInputs();
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadWhatIfAsync(client, hardware, limit, ct),
-                        v => _state = _state with { WhatIfModels = v }, LimitBox.Text);
+                        v => _state = _state with { WhatIfModels = v }, InputsOf(tab));
                     break;
             }
         }

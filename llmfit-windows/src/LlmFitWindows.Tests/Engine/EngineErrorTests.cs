@@ -132,4 +132,18 @@ public sealed class EngineErrorTests
         Assert.DoesNotContain("LineNumber", outcome.Message);
         Assert.Contains("LineNumber", outcome.Detail);
     }
+
+    [Theory]
+    [InlineData("""{"results":[null]}""", "$.results[0]")]
+    [InlineData("""{"quality_results":[{"model":"m","roles":[null]}]}""", "$.quality_results[0].roles[0]")]
+    public async Task ABenchResultWithAnEmptyEntry_IsBadOutput_NotAResult(string json, string at)
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { @out = json + "\n" } }, exit = 0 });
+        using var runner = fake.LongRunner();
+        Assert.True(runner.TryStart(LlmFitCommands.Bench(), out var cmd, out var why), why);
+        var outcome = await cmd!.Completion.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(LongCommandState.Failed, outcome.State);
+        Assert.Contains(at, outcome.Message);
+    }
 }
