@@ -38,7 +38,7 @@
                            AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="Benchmark_Title" />
             </StackPanel>
 
-            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="Benchmark_ServerPrerequisite">
+            <Border x:Name="ServerCard" Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="Benchmark_ServerPrerequisite">
                 <StackPanel Spacing="8">
                     <TextBlock x:Name="ServerHeading" Text="A model server must be running" Style="{StaticResource AppSubtitleTextStyle}"
                                TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" AutomationProperties.LiveSetting="Polite" />

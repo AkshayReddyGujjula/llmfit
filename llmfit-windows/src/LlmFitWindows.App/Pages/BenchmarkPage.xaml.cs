@@ -268,6 +268,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         _last = s;
         var running = s.Phase == BenchPhase.Running;
         FollowServer(s);
+        ServerCard.Visibility = Vis(s.ShowServerNote);
         RenderServerCard(s.Server);
         // Only this page starts bench, so a running bench is this page's; any other busy reason is another page's task.
         // The card above says it when the server is still starting.

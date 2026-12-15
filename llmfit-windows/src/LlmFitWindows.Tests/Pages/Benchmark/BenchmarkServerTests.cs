@@ -10,6 +10,16 @@ namespace LlmFitWindows.Tests.Pages.Benchmark;
 [Collection(ProcessCollection.Name)]
 public sealed class BenchmarkServerTests
 {
+    [Theory]
+    [InlineData(BenchPhase.Idle, BenchProblem.None, true)]
+    [InlineData(BenchPhase.Running, BenchProblem.None, false)] // on Ollama, for example
+    [InlineData(BenchPhase.Done, BenchProblem.None, false)]
+    [InlineData(BenchPhase.Done, BenchProblem.NoResults, true)]
+    [InlineData(BenchPhase.Failed, BenchProblem.ProviderNotRunning, true)]
+    [InlineData(BenchPhase.Cancelled, BenchProblem.None, true)]
+    public void TheServerNote_GoesAway_WhenABenchmarkRunsOrHasAResultOnAnotherServer(BenchPhase phase, BenchProblem problem, bool shown) =>
+        Assert.Equal(shown, new BenchmarkViewState { Phase = phase, Problem = problem }.ShowServerNote);
+
     private const string Url = "http://127.0.0.1:8085";
     private static readonly string Doc = Path.Combine(TestPaths.ModelledFixtures, "bench", "success-llamacpp.stdout.json");
 

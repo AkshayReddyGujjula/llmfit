@@ -116,6 +116,10 @@ public sealed record BenchmarkViewState
     public string? StartNotice { get; init; }
     /// <summary>The app's own model server from Get models, or null when it does not run.</summary>
     public BenchServer? Server { get; init; }
+    /// <summary>Show the note about the model server. Not while a benchmark runs on another server (Ollama, for
+    /// example) or has a result from it: that server is clearly running.</summary>
+    public bool ShowServerNote => Server is not null
+        || !(Phase == BenchPhase.Running || (Phase == BenchPhase.Done && Problem == BenchProblem.None));
 }
 
 /// <summary>
