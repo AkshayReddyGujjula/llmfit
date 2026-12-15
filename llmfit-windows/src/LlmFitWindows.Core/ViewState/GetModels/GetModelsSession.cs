@@ -124,12 +124,13 @@ public sealed class GetModelsSession
     private string RunToolsStamp() => _host.ExePath + "|" + _host.Defaults.LlamaCppPath;
 
     /// <summary>Checks llama.cpp and keeps the answer between visits to the page. Once both programs were found it
-    /// does not ask again until the engine or the llama.cpp folder in Settings changes.</summary>
-    public async Task RefreshRunToolsAsync(CancellationToken ct)
+    /// does not ask again until the engine or the llama.cpp folder in Settings changes. False when llmfit gave no
+    /// answer: what was known stays.</summary>
+    public async Task<bool> RefreshRunToolsAsync(CancellationToken ct)
     {
         var stamp = RunToolsStamp();
-        if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return;
-        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return;
+        if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return true;
+        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return false;
         lock (_gate)
         {
             _runTools = (stamp, available);
@@ -137,6 +138,7 @@ public sealed class GetModelsSession
             if (available && _state.Server.LlamaCppMissing) _state = _state with { Server = new ServerState { Model = _state.Server.Model } };
         }
         RaiseChanged();
+        return true;
     }
 
     /// <summary>Use the same provider report as This PC to show installation help.</summary>

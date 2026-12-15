@@ -105,13 +105,14 @@ public sealed partial class GetModelsPage : AppPageBase
         _session = null;
     }
 
-    private async Task CheckRunToolsAsync(GetModelsSession session)
+    /// <summary>False when llmfit gave no answer.</summary>
+    private async Task<bool> CheckRunToolsAsync(GetModelsSession session)
     {
         using var check = new CancellationTokenSource();
         _runToolsCheck = check;
         try
         {
-            await session.RefreshRunToolsAsync(check.Token);
+            return await session.RefreshRunToolsAsync(check.Token);
         }
         catch (OperationCanceledException) when (check.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -122,6 +123,7 @@ public sealed partial class GetModelsPage : AppPageBase
         {
             if (ReferenceEquals(_runToolsCheck, check)) _runToolsCheck = null;
         }
+        return false;
     }
 
     private void OnSessionChanged()
@@ -487,8 +489,8 @@ public sealed partial class GetModelsPage : AppPageBase
         const string checking = "Checking...";
         if (Live is not { } s || InstallStatus.Text == checking) return;
         InstallStatus.Text = checking;
-        await CheckRunToolsAsync(s);
-        InstallStatus.Text = s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
+        InstallStatus.Text = !await CheckRunToolsAsync(s) ? "llmfit gave no answer. Try again."
+            : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
     private void RenderServer(ServerState s, string? serverNotice)
@@ -673,14 +675,17 @@ public sealed partial class GetModelsPage : AppPageBase
         RunModelBox.IsSuggestionListOpen = true;
     }
 
+    /// <summary>Opens the files that fit a part of a name in the box, else the whole list.</summary>
     private async Task OpenModelListAsync()
     {
         if (Live is not { } s) return;
         await LoadModelFilesAsync(s, fill: false);
-        ShowModelFiles("");
+        var text = RunModelBox.Text;
+        var fits = ModelFiles.Find(_modelFiles, text);
+        ShowModelFiles(fits.Count == 0 || fits.Any(file => file.Name == text) ? "" : text);
     }
 
-    /// <summary>A click in the box opens the whole list. Tab only moves through: there Enter opens it.</summary>
+    /// <summary>A click in the box opens the list. Tab only moves through: there Enter opens it.</summary>
     private void RunModelBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if ((e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
@@ -691,7 +696,7 @@ public sealed partial class GetModelsPage : AppPageBase
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowModelFiles(sender.Text);
     }
 
-    /// <summary>The arrow in the box, or Enter: open the whole list.</summary>
+    /// <summary>The arrow in the box, or Enter.</summary>
     private void RunModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is null) _ = OpenModelListAsync();

@@ -22,6 +22,7 @@
          neutral internal name. -->
     <Product Condition="'$(Product)' == ''">LlmFitWindows</Product>
     <AssemblyTitle Condition="'$(AssemblyTitle)' == ''">$(Product)</AssemblyTitle>
+    <Copyright>Community app. Not part of the llmfit project. MIT licence.</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

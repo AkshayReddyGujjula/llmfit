@@ -111,8 +111,12 @@ public sealed class GetModelsRunPrerequisiteTests
         Assert.True(session.State.ShowRunSetup); // still not there
         Assert.True(session.State.Server.LlamaCppMissing);
 
+        System("null"); // llmfit gives no answer: not the same as "not found"
+        Assert.False(await session.RefreshRunToolsAsync(CancellationToken.None));
+        Assert.True(session.State.ShowRunSetup);
+
         System("""{"available":true,"llama_cli_path":"c.exe","llama_server_path":"s.exe"}""");
-        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.True(await session.RefreshRunToolsAsync(CancellationToken.None));
         Assert.False(session.State.ShowRunSetup);
         Assert.Equal((ServerPhase.Idle, "a"), (session.State.Server.Phase, session.State.Server.Model));
     }

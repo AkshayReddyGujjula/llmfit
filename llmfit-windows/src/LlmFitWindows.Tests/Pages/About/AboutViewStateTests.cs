@@ -258,6 +258,7 @@ public sealed class AboutViewStateTests : IDisposable
     [Theory]
     [InlineData(@"src\Launcher\launcher.ini")]
     [InlineData(@"src\LlmFitWindows.App\THIRD-PARTY-NOTICES.txt")]
+    [InlineData(@"src\LlmFitWindows.App\LlmFitWindows.App.csproj")]
     [InlineData("README.md")]
     public void Community_notice_is_the_same_everywhere(string file) =>
         Assert.Contains(ProductInfo.CommunityNotice, File.ReadAllText(Path.Combine(TestPaths.AppRoot, file)));

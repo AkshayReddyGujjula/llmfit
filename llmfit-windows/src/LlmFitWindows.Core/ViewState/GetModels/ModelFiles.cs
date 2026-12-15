@@ -74,8 +74,8 @@ public static partial class ModelFiles
 
     private static string Stem(ModelFile file) => Path.GetFileNameWithoutExtension(file.Name);
 
-    /// <summary>A GGUF file that can be run: not "mmproj-...", and of "...-00001-of-00003.gguf" only the first.</summary>
-    [GeneratedRegex(@"^(?!mmproj-)(?!.*-(?!0*1-)\d+-of-\d+\.gguf$).*\.gguf$", RegexOptions.IgnoreCase)]
+    /// <summary>A GGUF file that can be run: not a "mmproj" one, and of "...-00001-of-00003.gguf" only the first.</summary>
+    [GeneratedRegex(@"^(?!.*mmproj)(?!.*-(?!0*1-)\d+-of-\d+\.gguf$).*\.gguf$", RegexOptions.IgnoreCase)]
     private static partial Regex ModelPattern();
 
     [GeneratedRegex(@"([-_.]gguf)+$", RegexOptions.IgnoreCase)]

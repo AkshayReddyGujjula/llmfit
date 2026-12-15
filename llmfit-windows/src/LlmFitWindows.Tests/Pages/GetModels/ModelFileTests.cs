@@ -97,6 +97,7 @@ public sealed class ModelFileTests : IDisposable
         Add("b.GGUF");
         Add(@"Qwen\Qwen3.5-2B\a-Q4_K_M.gguf");
         Add(@"Qwen\Qwen3.5-2B\mmproj-a.gguf"); // the image part of a model
+        Add("gemma-3-4b-it.mmproj-f16.gguf");
         Add("big-00001-of-00012.gguf");
         Add("big-00002-of-00012.gguf");
         Add("big-00011-of-00012.gguf");
