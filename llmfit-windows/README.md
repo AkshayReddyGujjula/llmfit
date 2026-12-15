@@ -66,6 +66,25 @@ The product name lives in `ProductInfo.ProductName` (Core), in the `$ProductName
 The sentence "Community app. Not part of the llmfit project." lives in `ProductInfo.CommunityNotice`. A test checks that
 the launcher, the notices file and this README say the same.
 
+## Package for the Microsoft Store
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1
+```
+
+`publish-store.ps1` packs the app folder of `publish.ps1` as an MSIX package in `llmfit-windows\publish\store\`
+(git-ignored), with its `.sha256`. It is the same app as the one exe, without the launcher. It needs no certificate: the
+Store signs the package after the upload. Nothing is uploaded.
+
+- **The names** are in `tools\store-identity.json`, for now with test values. The real ones come from Partner Center
+  (Product management, Product identity). The manifest is `tools\store\AppxManifest.template.xml`, the pictures are in
+  `tools\store\Images\`. The version is the app's own, with a 0 as the fourth number.
+- **To try it** on a PC with developer mode on: `Add-AppxPackage -Register <folder>\layout\AppxManifest.xml`, then start it
+  from the Start menu. A direct start of the exe in that folder runs it as a normal app, not as a package. Remove it with
+  `Get-AppxPackage LLMFitWindows.StoreTest | Remove-AppxPackage`.
+- **Private folders:** Windows keeps a new folder that a packaged app makes under `AppData` private to the app and deletes
+  it with the app. Programs outside the package, such as llama.cpp, cannot read it.
+
 ## Where the app keeps its settings
 
 The app's own settings are the light or dark theme and the engine options on the Settings page: the llama.cpp folder and

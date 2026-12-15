@@ -1,0 +1,8 @@
+{
+  "note": "Test values. Before an upload, put in the values of the reserved app from Partner Center, Product management, Product identity (capitals and spaces count), and set test to false.",
+  "test": true,
+  "name": "LLMFitWindows.StoreTest",
+  "publisher": "CN=LLMFitWindows-StoreTest",
+  "publisherDisplayName": "Store test",
+  "displayName": "LLMFit for Windows (Store test)"
+}
