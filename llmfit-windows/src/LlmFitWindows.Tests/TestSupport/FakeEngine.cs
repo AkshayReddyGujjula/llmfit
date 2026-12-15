@@ -23,6 +23,7 @@ public sealed class FakeEngine : IDisposable
     private readonly string? _oldScenario = Environment.GetEnvironmentVariable("FAKE_LLMFIT_SCENARIO");
     private readonly string? _oldFixtures = Environment.GetEnvironmentVariable("FAKE_LLMFIT_FIXTURES");
     private readonly string? _oldVersion = Environment.GetEnvironmentVariable("FAKE_LLMFIT_VERSION");
+    private readonly string? _oldModels = Environment.GetEnvironmentVariable("LLMFIT_MODELS_DIR");
 
     public string Dir { get; } = Path.Combine(TestPaths.Scratch, "fake-" + Guid.NewGuid().ToString("N")[..8]);
 
@@ -34,6 +35,7 @@ public sealed class FakeEngine : IDisposable
         AssertIsFake(TestPaths.FakeExe);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_SCENARIO", null);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_FIXTURES", TestPaths.Fixtures);
+        Environment.SetEnvironmentVariable("LLMFIT_MODELS_DIR", Dir); // never the models of the PC the tests run on
         ClearFixtureModeVariables();
     }
 
@@ -237,6 +239,7 @@ public sealed class FakeEngine : IDisposable
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_SCENARIO", _oldScenario);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_FIXTURES", _oldFixtures);
         Environment.SetEnvironmentVariable("FAKE_LLMFIT_VERSION", _oldVersion);
+        Environment.SetEnvironmentVariable("LLMFIT_MODELS_DIR", _oldModels);
         ClearFixtureModeVariables();
     }
 

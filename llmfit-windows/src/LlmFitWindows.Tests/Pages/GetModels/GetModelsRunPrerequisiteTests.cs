@@ -88,6 +88,35 @@ public sealed class GetModelsRunPrerequisiteTests
         Assert.Equal(runs, Runs());
     }
 
+    [Fact]
+    public async Task CheckAgain_AfterAnInstall_HidesTheNote_AndTheLastRunsError()
+    {
+        using var fake = new FakeEngine();
+        FakeEngine System(string llamaCpp) => fake.Scenario(new
+        {
+            by_command = new
+            {
+                run = new { steps = new[] { new { err = "llama-server not found in PATH.\n" } }, exit = 1 },
+                system = new { steps = new[] { new { @out = $$$"""{"system":{},"providers":{"llama.cpp":{{{llamaCpp}}}}}""" } }, exit = 0 },
+            },
+        });
+        System("""{"available":false}""");
+        using var host = fake.Host();
+        var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        await Wait.Started(session.StartServerAsync(new RunRequest { Model = "a" }));
+        await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Failed);
+
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.True(session.State.ShowRunSetup); // still not there
+        Assert.True(session.State.Server.LlamaCppMissing);
+
+        System("""{"available":true,"llama_cli_path":"c.exe","llama_server_path":"s.exe"}""");
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        Assert.False(session.State.ShowRunSetup);
+        Assert.Equal((ServerPhase.Idle, "a"), (session.State.Server.Phase, session.State.Server.Model));
+    }
+
     [Theory]
     [InlineData("get-models-run-setup", false, false)]
     [InlineData("get-models-server-running", true, false)]

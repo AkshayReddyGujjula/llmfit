@@ -1,0 +1,11 @@
+{
+  "name": "get-models-several-files",
+  "page": "GetModels",
+  "description": "The typed name fits more than one downloaded model file: nothing starts, and the page says to choose one.",
+  "data": {
+    "showRunSetup": true,
+    "llamaCppRunToolsAvailable": true,
+    "server": { "model": "Qwen2.5-0.5B-Instruct-GGUF" },
+    "serverNotice": "Several of your model files fit this name. Choose one in Model file."
+  }
+}

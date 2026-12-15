@@ -1,0 +1,83 @@
+using System.IO.Enumeration;
+using System.Text.RegularExpressions;
+
+namespace LlmFitWindows.Core.ViewState.GetModels;
+
+/// <summary>A downloaded model. <see cref="Name"/> is its path inside the models folder: just the file name for a
+/// file llmfit downloaded.</summary>
+public sealed record ModelFile(string Path, string Name);
+
+/// <summary>
+/// The GGUF files in llmfit's models folder, and the one a typed name means. llmfit only takes a path or a part of the
+/// file name without ".gguf", so the name of a download ("owner/Model-GGUF") and the full file name both fail there.
+/// The app finds the file itself and gives llmfit the full path.
+/// </summary>
+public static partial class ModelFiles
+{
+    /// <summary>The models folder llmfit uses: the page's, else <c>LLMFIT_MODELS_DIR</c>, else its own default.</summary>
+    public static string Folder(string? modelsDir)
+    {
+        if (!string.IsNullOrWhiteSpace(modelsDir)) return modelsDir.Trim();
+        return Environment.GetEnvironmentVariable("LLMFIT_MODELS_DIR")
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "llmfit", "models");
+    }
+
+    /// <summary>The models in the folder and two levels below it, where llmfit looks too, by name. Without the later
+    /// parts of a model in several files and without "mmproj" files, which cannot run on their own. A folder that is
+    /// missing or cannot be read gives an empty list.</summary>
+    public static IReadOnlyList<ModelFile> List(string? modelsDir)
+    {
+        var folder = Folder(modelsDir);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = 0 };
+        try
+        {
+            return new FileSystemEnumerable<string>(folder, (ref FileSystemEntry e) => e.ToFullPath(), options)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && ModelPattern().IsMatch(e.FileName),
+                    ShouldRecursePredicate = (ref FileSystemEntry e) => e.ToFileSystemInfo().LinkTarget is null,
+                }
+                .Select(path => new ModelFile(path, Path.GetRelativePath(folder, path)))
+                .OrderBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The files a typed text can mean: the one with exactly that name, else every file whose name holds it.
+    /// The owner ("bartowski/") and the ending ("-GGUF", ".gguf") of a download name do not count.</summary>
+    public static IReadOnlyList<ModelFile> Find(IReadOnlyList<ModelFile> files, string text)
+    {
+        text = Clean(text);
+        var exact = files.Where(file => text.Equals(file.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (exact.Count > 0) return exact;
+        var name = GgufEnding().Replace(text[(text.LastIndexOf('/') + 1)..], "");
+        var hits = files.Where(file => Stem(file).Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        exact = hits.Where(file => Stem(file).Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return exact.Count > 0 ? exact : hits;
+    }
+
+    /// <summary>What llmfit gets for the typed text: the full path of the file it means. A path, or a text that fits no
+    /// file, stays as typed (llmfit then says what it found). Null when it fits several files.</summary>
+    public static string? Resolve(string text, string? modelsDir)
+    {
+        text = Clean(text);
+        if (Path.IsPathFullyQualified(text) && Path.Exists(text)) return text;
+        var found = Find(List(modelsDir), text);
+        return found.Count switch { 0 => text, 1 => found[0].Path, _ => null };
+    }
+
+    /// <summary>Without the quotes that "Copy as path" in File Explorer puts around a path.</summary>
+    private static string Clean(string text) => text.Trim().Trim('"');
+
+    private static string Stem(ModelFile file) => Path.GetFileNameWithoutExtension(file.Name);
+
+    /// <summary>A GGUF file that can be run: not "mmproj-...", and of "...-00001-of-00003.gguf" only the first.</summary>
+    [GeneratedRegex(@"^(?!mmproj-)(?!.*-(?!0*1-)\d+-of-\d+\.gguf$).*\.gguf$", RegexOptions.IgnoreCase)]
+    private static partial Regex ModelPattern();
+
+    [GeneratedRegex(@"([-_.]gguf)+$", RegexOptions.IgnoreCase)]
+    private static partial Regex GgufEnding();
+}

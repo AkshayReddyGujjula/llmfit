@@ -130,7 +130,12 @@ public sealed class GetModelsSession
         var stamp = RunToolsStamp();
         if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return;
         if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return;
-        lock (_gate) _runTools = (stamp, available);
+        lock (_gate)
+        {
+            _runTools = (stamp, available);
+            // Found since: the last run's "not found" is no longer true.
+            if (available && _state.Server.LlamaCppMissing) _state = _state with { Server = new ServerState { Model = _state.Server.Model } };
+        }
         RaiseChanged();
     }
 
@@ -522,7 +527,7 @@ public sealed class GetModelsSession
                     _state = _state with { Download = _state.Download with { PercentText = p.PercentText, Percent = p.Percent, Status = p.Status } };
                     updated = true;
                     break;
-                case OutputLineEvent { FromStderr: false, Text: var t } when !DownloadText.IsProgressLine(t):
+                case OutputLineEvent { FromStderr: false, Text: var t } when !DownloadText.IsProgressLine(t) && !IsHomebrewHint(t):
                     var log = Append(_state.Download.Log, t);
                     var chosen = t.TrimStart().StartsWith("Using first result: ", StringComparison.Ordinal)
                         ? DownloadText.ChosenRepo([t]) : _state.Download.ChosenRepo;
@@ -591,7 +596,8 @@ public sealed class GetModelsSession
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var inv = r.ToInvocation(server: true, ModelsDir);
+            if (await FindModelAsync(model).ConfigureAwait(false) is not { } file) return RefuseServer(SeveralFiles);
+            var inv = (r with { Model = file }).ToInvocation(server: true, ModelsDir);
             lock (_gate)
             {
                 _serverOp = op;
@@ -698,7 +704,7 @@ public sealed class GetModelsSession
                     };
                     updated = true;
                     break;
-                case OutputLineEvent { Text: var t }:
+                case OutputLineEvent { Text: var t } when !IsHomebrewHint(t):
                     _state = _state with { Server = _state.Server with { Log = Append(_state.Server.Log, t) } };
                     updated = true;
                     break;
@@ -786,7 +792,13 @@ public sealed class GetModelsSession
                 return new ChatStart(false, LlmFitMessages.Closing);
             }
 
-            var startInfo = ChatTerminal.Build(status.ExePath, _host.Defaults, r, ModelsDir, out var buildWhy);
+            if (await FindModelAsync(model).ConfigureAwait(false) is not { } file)
+            {
+                FinishChatRefused(model, SeveralFiles, startCts);
+                return new ChatStart(false, SeveralFiles);
+            }
+
+            var startInfo = ChatTerminal.Build(status.ExePath, _host.Defaults, r with { Model = file }, ModelsDir, out var buildWhy);
             if (startInfo is null)
             {
                 var why = buildWhy ?? "Chat could not start.";
@@ -942,6 +954,16 @@ public sealed class GetModelsSession
     /// <summary>Shown while this page waits for llmfit to start (the engine check can take a moment).</summary>
     public const string StartingMessage = "Starting llmfit...";
 
+    /// <summary>Why a run was refused: the page then opens the list of the files that fit.</summary>
+    public const string SeveralFiles = "Several of your model files fit this name. Choose one in Model file.";
+
+    /// <summary><see cref="ModelFiles.Resolve"/> away from the UI thread: the models folder can be on a slow drive.</summary>
+    private Task<string?> FindModelAsync(string text)
+    {
+        var folder = ModelsDir;
+        return Task.Run(() => ModelFiles.Resolve(text, folder));
+    }
+
     private int _starting;
 
     /// <summary>One start at a time on this page: a second click while the first waits is refused.</summary>
@@ -986,11 +1008,15 @@ public sealed class GetModelsSession
                 },
             };
 
+    /// <summary>llmfit's line for installing llama.cpp with Homebrew, which Windows does not have. The page leaves it
+    /// out and shows the winget command instead.</summary>
+    private static bool IsHomebrewHint(string line) => line.Contains("brew install llama.cpp", StringComparison.Ordinal);
+
     /// <summary>What a page shows as llmfit's own words: its stderr lines, blank edges trimmed (all lines: the
     /// "Model not found" list must stay whole). When stderr is empty, the last stdout lines.</summary>
     public static IReadOnlyList<string> ErrorLinesOf(LongCommandOutcome o)
     {
-        var err = TrimBlank(o.StderrLines);
+        var err = TrimBlank(o.StderrLines.Where(l => !IsHomebrewHint(l)).ToList());
         if (err.Count > 0) return err.Count > 60 ? err.TakeLast(60).ToList() : err;
         return o.State == LongCommandState.Failed ? TrimBlank(o.StdoutLines.TakeLast(6).ToList()) : [];
     }

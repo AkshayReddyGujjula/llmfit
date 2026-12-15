@@ -204,12 +204,18 @@
                         <TextBlock Text="Run with llama.cpp" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Style="{StaticResource FieldLabelStyle}"
-                                   Text="llmfit run starts your installed llama.cpp on a downloaded GGUF file. Type a path, or part of a file name in llmfit's models folder. The llama.cpp folder comes from Settings." />
+                                   Text="llmfit run starts your installed llama.cpp on a GGUF file. Choose a model you downloaded, or type its name or full path. The llama.cpp folder comes from Settings." />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock Text="Model file" Style="{StaticResource FieldLabelStyle}" />
-                        <TextBox x:Name="RunModelBox" PlaceholderText="For example: Qwen2.5-7B-Instruct-Q4_K_M"
-                                 AutomationProperties.Name="Model file name or path" AutomationProperties.AutomationId="GetModels_RunModel" />
+                        <AutoSuggestBox x:Name="RunModelBox" PlaceholderText="Choose a model or type its name"
+                                        GotFocus="RunModelBox_GotFocus" TextChanged="RunModelBox_TextChanged"
+                                        QuerySubmitted="RunModelBox_QuerySubmitted"
+                                        AutomationProperties.Name="Model file name or path" AutomationProperties.AutomationId="GetModels_RunModel">
+                            <AutoSuggestBox.QueryIcon>
+                                <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                            </AutoSuggestBox.QueryIcon>
+                        </AutoSuggestBox>
                     </StackPanel>
                     <Grid x:Name="RunOptionsGrid" ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -244,16 +250,18 @@
                             <TextBlock Text="This needs llama.cpp on this PC." Style="{StaticResource AppBodySmallTextStyle}"
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="To install it, run this command in Terminal." Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="To install it, run this command in Terminal. Then choose Check again." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock x:Name="InstallCommandText" Style="{StaticResource CodeTextStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Copy" Click="CopyInstallCommand_Click"
                                         AutomationProperties.Name="Copy the llama.cpp install command"
                                         AutomationProperties.AutomationId="GetModels_CopyInstallCommand" />
-                                <TextBlock x:Name="InstallCopyStatus" VerticalAlignment="Center"
+                                <Button Content="Check again" Click="CheckAgain_Click"
+                                        AutomationProperties.Name="Check again for llama.cpp"
+                                        AutomationProperties.AutomationId="GetModels_CheckAgain" />
+                                <TextBlock x:Name="InstallStatus" VerticalAlignment="Center"
                                            Style="{StaticResource FieldLabelStyle}" AutomationProperties.LiveSetting="Polite" />
                             </StackPanel>
-                            <TextBlock Text="Then close and open this app again." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Already have llama.cpp? Choose its folder in Settings." />
                             <Button Content="Open Settings" Click="LlamaCppSettings_Click"
                                     AutomationProperties.Name="Open Settings to choose the llama.cpp folder"

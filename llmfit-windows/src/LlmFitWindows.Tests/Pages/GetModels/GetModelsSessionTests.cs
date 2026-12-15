@@ -245,6 +245,8 @@ public sealed class GetModelsSessionTests
             lock (percents) Assert.Contains("50.2", percents);
             Assert.Contains(d.Log, l => l.StartsWith("Downloading Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) to ", StringComparison.Ordinal));
             Assert.DoesNotContain(d.Log, l => l.Contains("% - ", StringComparison.Ordinal));
+            Assert.DoesNotContain(d.Log, l => l.Contains("brew", StringComparison.Ordinal));
+            Assert.Contains("  Install llama.cpp to run this model:", d.Log);
             Assert.Null(session.State.Busy);
         }
     }
@@ -636,7 +638,9 @@ public sealed class GetModelsSessionTests
             Assert.Equal(ServerPhase.Failed, s.Phase);
             Assert.Equal(firstLine, s.ErrorLines[0]);
             var expected = File.ReadAllLines(Path.Combine(TestPaths.ModelledFixtures, caseId + ".stderr.txt"));
-            Assert.Equal(expected.Where(l => l.Length > 0), s.ErrorLines.Where(l => l.Length > 0));
+            // Every line except llmfit's hint for Homebrew, which Windows does not have.
+            Assert.Equal(expected.Where(l => l.Length > 0 && !l.Contains("brew", StringComparison.Ordinal)), s.ErrorLines.Where(l => l.Length > 0));
+            Assert.DoesNotContain(s.Log, l => l.Contains("brew", StringComparison.Ordinal));
         }
     }
 

@@ -28,6 +28,8 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
+    private IReadOnlyList<ModelFile> _modelFiles = [];
+    private string _filledModel = "";
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -85,6 +87,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 ScrollTo(ServerCard, after: null);
             }
             _ = CheckRunToolsAsync(_session);
+            _ = LoadModelFilesAsync(_session, fill: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -238,6 +241,8 @@ public sealed partial class GetModelsPage : AppPageBase
         if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
+        if (s.Download.Phase == TaskPhase.Done && _downloadKey is not null && downloadKey != _downloadKey && Live is { } live)
+            _ = LoadModelFilesAsync(live, fill: true);
         _downloadKey = downloadKey;
         _serverKey = serverKey;
         if (target is not null) ScrollTo(target, onScrolled);
@@ -469,12 +474,21 @@ public sealed partial class GetModelsPage : AppPageBase
             package.SetText(InstallCommand);
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            InstallCopyStatus.Text = "Command copied.";
+            InstallStatus.Text = "Command copied.";
         }
         catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
         {
-            InstallCopyStatus.Text = "Could not copy the command.";
+            InstallStatus.Text = "Could not copy the command.";
         }
+    }
+
+    private async void CheckAgain_Click(object sender, RoutedEventArgs e)
+    {
+        const string checking = "Checking...";
+        if (Live is not { } s || InstallStatus.Text == checking) return;
+        InstallStatus.Text = checking;
+        await CheckRunToolsAsync(s);
+        InstallStatus.Text = s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
     private void RenderServer(ServerState s, string? serverNotice)
@@ -637,6 +651,62 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void CancelDownloadButton_Click(object sender, RoutedEventArgs e) => Live?.CancelDownload();
 
+    // ---------------- model file ----------------
+
+    /// <summary>Reads the models folder again. With <paramref name="fill"/>, an empty Model file box gets the model
+    /// just downloaded, or the only one there is.</summary>
+    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
+    {
+        var folder = s.ModelsDir;
+        var files = await Task.Run(() => ModelFiles.List(folder));
+        if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
+        _modelFiles = files;
+        RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+        if (!fill || RunModelBox.Text.Length > 0) return;
+        _filledModel = s.State.Download.RunTarget ?? (files.Count == 1 ? files[0].Name : "");
+        RunModelBox.Text = _filledModel;
+    }
+
+    private void ShowModelFiles(string text)
+    {
+        RunModelBox.ItemsSource = ModelFiles.Find(_modelFiles, text).Select(file => file.Name).ToList();
+        RunModelBox.IsSuggestionListOpen = true;
+    }
+
+    private async Task OpenModelListAsync()
+    {
+        if (Live is not { } s) return;
+        await LoadModelFilesAsync(s, fill: false);
+        ShowModelFiles("");
+    }
+
+    /// <summary>A click in the box opens the whole list. Tab only moves through: there Enter opens it.</summary>
+    private void RunModelBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if ((e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
+    }
+
+    private void RunModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowModelFiles(sender.Text);
+    }
+
+    /// <summary>The arrow in the box, or Enter: open the whole list.</summary>
+    private void RunModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is null) _ = OpenModelListAsync();
+    }
+
+    /// <summary>After a start from this card: llama.cpp may have been installed since the note was shown, and a name
+    /// that fits several files needs a choice.</summary>
+    private void AfterRunStart(GetModelsSession s, string? refusal)
+    {
+        if (s.State.LlamaCppRunToolsAvailable == false) _ = CheckRunToolsAsync(s);
+        if (refusal != GetModelsSession.SeveralFiles) return;
+        RunModelBox.Focus(FocusState.Programmatic);
+        ShowModelFiles(RunModelBox.Text);
+    }
+
     private bool TryBuildRunRequest(bool server, out RunRequest? request, out string? error)
     {
         request = null;
@@ -667,7 +737,7 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { await s.StartServerAsync(request!); }
+        try { AfterRunStart(s, (await s.StartServerAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
@@ -682,15 +752,22 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { await s.OpenChatAsync(request!); }
+        try { AfterRunStart(s, (await s.OpenChatAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: chat"); }
     }
 
     private void StopChatButton_Click(object sender, RoutedEventArgs e) => Live?.StopChat();
 
-    private void ModelsDirBox_LostFocus(object sender, RoutedEventArgs e)
+    private void ModelsDirBox_LostFocus(object sender, RoutedEventArgs e) => UseModelsDir();
+
+    private void UseModelsDir()
     {
-        if (Live is { } s) s.ModelsDir = ModelsDirBox.Text;
+        if (Live is not { } s) return;
+        var before = s.ModelsDir;
+        s.ModelsDir = ModelsDirBox.Text;
+        if (s.ModelsDir == before) return;
+        if (RunModelBox.Text == _filledModel) RunModelBox.Text = ""; // filled in from the other folder, not typed
+        _ = LoadModelFilesAsync(s, fill: true);
     }
 
     private async void OutputDirBrowse_Click(object sender, RoutedEventArgs e)
@@ -708,7 +785,7 @@ public sealed partial class GetModelsPage : AppPageBase
             if (await PickFolderAsync() is { } p)
             {
                 ModelsDirBox.Text = p;
-                if (Live is { } s) s.ModelsDir = p;
+                UseModelsDir();
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: choose folder"); }

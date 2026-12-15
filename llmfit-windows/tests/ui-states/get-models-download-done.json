@@ -29,7 +29,6 @@
         "  Saved to: C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
         "",
         "  Install llama.cpp to run this model:",
-        "    brew install llama.cpp",
         "    # or build from source:",
         "    git clone https://github.com/ggml-org/llama.cpp && cd llama.cpp",
         "    cmake -B build && cmake --build build --config Release",
