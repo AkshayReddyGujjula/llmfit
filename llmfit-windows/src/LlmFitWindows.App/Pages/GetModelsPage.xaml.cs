@@ -293,13 +293,7 @@ public sealed partial class GetModelsPage : AppPageBase
         CancelSearchButton.Visibility = Vis(searching);
         SearchLoading.Visibility = Vis(searching);
 
-        var changed = _lastSearch is null
-            || _lastSearch.Phase != s.Phase
-            || !string.Equals(_lastSearch.Query, s.Query, StringComparison.Ordinal)
-            || !string.Equals(_lastSearch.Message, s.Message, StringComparison.Ordinal)
-            || !ReferenceEquals(_lastSearch.Rows, s.Rows);
-
-        if (changed)
+        if (!ReferenceEquals(_lastSearch, s)) // every search step makes a new one
         {
             _lastSearch = s;
             _searchRowButtons.Clear();
@@ -603,7 +597,7 @@ public sealed partial class GetModelsPage : AppPageBase
         var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
         if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
-            _lastSearch = null;
+            _lastSearch = s.State.Search; // its rows stay hidden until the next search
             SearchResults.Visibility = Visibility.Collapsed;
             SearchLoading.Visibility = Visibility.Collapsed;
             SearchEmpty.Glyph = "\uE783";
