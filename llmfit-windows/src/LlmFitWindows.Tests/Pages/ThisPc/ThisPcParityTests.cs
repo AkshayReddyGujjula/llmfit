@@ -374,7 +374,7 @@ public sealed class ThisPcParityTests
     }
 
     private static string? RawString(JsonElement obj, string prop) =>
-        obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
 
     private static string RawNumber(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetRawText() : LlmNumber.Missing;
