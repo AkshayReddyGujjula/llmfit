@@ -62,7 +62,7 @@ public static class SettingsViewStateBuilder
         string? notice = null)
     {
         var fallbackNote = dataFolder.Kind == DataFolderKind.PerUser
-            ? $"The app folder is not writable. Settings are saved in {dataFolder.Path}."
+            ? $"Settings cannot stay beside the app here. They are saved in {dataFolder.Path}."
             : null;
 
         return new SettingsViewState
@@ -113,7 +113,7 @@ public static class SettingsViewStateBuilder
         var storagePath = GetString(root, "storagePath") ?? "portable";
         var fallbackNote = GetString(root, "storageFallbackNote")
             ?? (kind == DataFolderKind.PerUser
-                ? $"The app folder is not writable. Settings are saved in {storagePath}."
+                ? $"Settings cannot stay beside the app here. They are saved in {storagePath}."
                 : null);
 
         EngineOptions options = EngineOptions.Default;

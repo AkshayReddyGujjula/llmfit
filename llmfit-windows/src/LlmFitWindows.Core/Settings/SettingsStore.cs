@@ -30,6 +30,8 @@ public sealed class JsonSettingsStore : ISettingsStore
     private readonly object _gate = new();
     private readonly ISecretProtector _protector;
     private AppSettings _current;
+    /// <summary>True when the last save failed: the same save again then tries once more.</summary>
+    private bool _unsaved;
 
     public JsonSettingsStore(string filePath)
         : this(filePath, DpapiSecretProtector.Instance)
@@ -60,10 +62,11 @@ public sealed class JsonSettingsStore : ISettingsStore
         lock (_gate)
         {
             var proposed = change(_current) ?? _current;
-            if (proposed == _current) return;
+            if (proposed == _current && !_unsaved) return;
             next = PrepareSecretForSave(_current, proposed, _protector, out var protectProblem);
             _current = next;
             Problem = protectProblem ?? Save(FilePath, next, _protector);
+            _unsaved = protectProblem is null && Problem is not null;
         }
         Changed?.Invoke(this, next);
     }

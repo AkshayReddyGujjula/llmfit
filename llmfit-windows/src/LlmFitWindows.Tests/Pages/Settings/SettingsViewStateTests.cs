@@ -187,6 +187,23 @@ public sealed class SettingsViewStateTests : IDisposable
     }
 
     [Fact]
+    public void The_same_save_again_is_tried_again_after_it_failed()
+    {
+        var path = Path.Combine(_tempDir, "read-only", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{}");
+        var store = new JsonSettingsStore(path);
+        static AppSettings Change(AppSettings s) => s with { OllamaHost = "http://localhost:11434" };
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        store.Update(Change);
+        Assert.NotNull(store.Problem);
+        File.SetAttributes(path, FileAttributes.Normal);
+        store.Update(Change);
+        Assert.Null(store.Problem);
+        Assert.Equal("http://localhost:11434", new JsonSettingsStore(path).Current.OllamaHost);
+    }
+
+    [Fact]
     public void DataFolder_resolve_falls_back_to_per_user_when_exe_folder_is_not_writable()
     {
         var exeDir = Path.Combine(_tempDir, "exe");
