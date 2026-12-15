@@ -1,7 +1,7 @@
 THIRD-PARTY NOTICES
 
 This app is a Windows interface for llmfit. It bundles the llmfit program and the libraries listed below.
-This is not an official llmfit project.
+Community app. Not part of the llmfit project.
 
 ------------------------------------------------------------------------------
 llmfit

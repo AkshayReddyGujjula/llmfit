@@ -145,6 +145,7 @@ namespace AppLauncher
                                 288, y - 2, 200, 22, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
                     }
                     Bar(g, t, S(32), S(234), client.Width - S(64), S(6), v.Bar, v.Turn);
+                    Write(Config.Get("text.community", ""), fonts.Regular(12), t.Text2, 32, 252, 456, 18);
                 }
             }
             if (!ownBorder && !t.Contrast) return;

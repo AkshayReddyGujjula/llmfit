@@ -55,9 +55,9 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.False(state.IsLoading);
         Assert.Equal(ProductInfo.ProductName, state.ProductName);
         Assert.Equal("1.0.0", state.AppVersion);
-        Assert.Equal("llmfit by Alex Jones", state.AuthorCredit);
+        Assert.Equal("Built on llmfit by Alex Jones", state.AuthorCredit);
         Assert.Equal(ProductInfo.LlmFitRepoUrl, state.RepoUrl);
-        Assert.Contains("not an official llmfit project", state.UnofficialNotice, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Community app. Not part of the llmfit project.", state.UnofficialNotice);
 
         Assert.Equal(EngineState.Ready, state.Engine.ProbeState);
         Assert.False(state.Engine.VersionsDisagree);
@@ -162,7 +162,7 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.NotNull(state.Engine.ProbeMessage);
         Assert.True(state.License.IsAvailable);
         Assert.True(state.ThirdPartyNotices.IsAvailable);
-        Assert.Equal("This is not an official llmfit project.", state.UnofficialNotice);
+        Assert.Equal("Community app. Not part of the llmfit project.", state.UnofficialNotice);
     }
 
     [Fact]
@@ -212,7 +212,7 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.Equal("1.0.0", failed.AppVersion);
         Assert.Equal(EngineState.Broken, failed.Engine.ProbeState);
         Assert.Equal("Unexpected I/O error.", failed.Engine.ProbeMessage);
-        Assert.Equal("llmfit by Alex Jones", failed.AuthorCredit);
+        Assert.Equal("Built on llmfit by Alex Jones", failed.AuthorCredit);
         Assert.Equal(ProductInfo.LlmFitRepoUrl, failed.RepoUrl);
     }
 
@@ -254,6 +254,14 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.Equal(own.VersionSummary, none.VersionSummary);
     }
 
+    /// <summary>The loading window, the notices file and the README say it in the app's own words.</summary>
+    [Theory]
+    [InlineData(@"src\Launcher\launcher.ini")]
+    [InlineData(@"src\LlmFitWindows.App\THIRD-PARTY-NOTICES.txt")]
+    [InlineData("README.md")]
+    public void Community_notice_is_the_same_everywhere(string file) =>
+        Assert.Contains(ProductInfo.CommunityNotice, File.ReadAllText(Path.Combine(TestPaths.AppRoot, file)));
+
     /// <summary>The committed engine.json is the release tools\fetch-official-engine.ps1 pins, and the app accepts it.</summary>
     [Fact]
     public void Committed_engine_json_is_the_pinned_official_release()
@@ -289,7 +297,7 @@ public sealed class AboutViewStateTests : IDisposable
             var data = doc.RootElement.GetProperty("data");
             var state = AboutViewStateBuilder.FromStateData(data);
             Assert.Equal(ProductInfo.ProductName, state.ProductName);
-            Assert.Equal("llmfit by Alex Jones", state.AuthorCredit);
+            Assert.Equal("Built on llmfit by Alex Jones", state.AuthorCredit);
             Assert.Equal(ProductInfo.LlmFitRepoUrl, state.RepoUrl);
             Assert.Equal(repoLicense, state.License.Text?.Replace("\r\n", "\n").Trim());
             if (name == "about-filled.json")

@@ -10,7 +10,7 @@
 
 LLMFit for Windows looks at your processor, memory and graphics, checks more than 15,000 AI models against them, and shows which ones fit, how fast they should be and how much memory they need. It is one file, with nothing to install.
 
-> **This is a community app. It is not an official llmfit project.** It is built on [llmfit](https://github.com/AlexsJones/llmfit) by Alex Jones, and every score and number comes from llmfit. If you want the command line tool, go to [his repository](https://github.com/AlexsJones/llmfit).
+> **Community app. Not part of the llmfit project.** It is built on [llmfit](https://github.com/AlexsJones/llmfit) by Alex Jones, and every score and number comes from llmfit. If you want the command line tool, go to [his repository](https://github.com/AlexsJones/llmfit).
 
 ## Start it
 

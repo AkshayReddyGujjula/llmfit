@@ -5,9 +5,9 @@ llmfit detects a computer's hardware and scores which local AI models will run o
 child process, reads its JSON output and shows it. Every feature, number and verdict comes from llmfit itself; the app
 adds nothing llmfit does not do.
 
-**This is not an official llmfit project.** llmfit is by Alex Jones and is licensed under the MIT License (see the
-`LICENSE` file at the root of this repository). The app ships llmfit's licence beside the engine and lists its other
-third-party parts in `THIRD-PARTY-NOTICES.txt`.
+**Community app. Not part of the llmfit project.** It is built on llmfit by Alex Jones, which is licensed under the MIT
+License (see the `LICENSE` file at the root of this repository). The app ships llmfit's licence beside the engine and
+lists its other third-party parts in `THIRD-PARTY-NOTICES.txt`.
 
 ## What is in this folder
 
@@ -62,6 +62,8 @@ loading screen. Windows cannot load the app from a very long folder path (239 ch
 
 The product name lives in `ProductInfo.ProductName` (Core), in the `$ProductName` variable at the top of
 `tools\publish.ps1`, in `src\Launcher\launcher.ini` and in this README. Renaming the app changes those places only.
+The sentence "Community app. Not part of the llmfit project." lives in `ProductInfo.CommunityNotice`. A test checks that
+the launcher, the notices file and this README say the same.
 
 ## Where the app keeps its settings
 

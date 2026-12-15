@@ -48,9 +48,7 @@ public sealed record AboutEngineInfo
 /// <summary>Immutable view state for the About page.</summary>
 public sealed record AboutViewState
 {
-    public const string AuthorCreditLine = "llmfit by Alex Jones";
-    public const string UnofficialNoticeLine = "This is not an official llmfit project.";
-    public const string AppDescriptionLine = "A native Windows interface for llmfit.";
+    public const string AuthorCreditLine = "Built on llmfit by Alex Jones";
 
     public required bool IsLoading { get; init; }
     public required string ProductName { get; init; }
@@ -76,7 +74,7 @@ public static class AboutViewStateBuilder
         AppVersion = NormalizeVersion(appVersion),
         AuthorCredit = AboutViewState.AuthorCreditLine,
         RepoUrl = ProductInfo.LlmFitRepoUrl,
-        UnofficialNotice = AboutViewState.UnofficialNoticeLine,
+        UnofficialNotice = ProductInfo.CommunityNotice,
         Engine = new AboutEngineInfo
         {
             ProbeState = EngineState.Missing,
@@ -93,7 +91,7 @@ public static class AboutViewStateBuilder
         AppVersion = NormalizeVersion(appVersion),
         AuthorCredit = AboutViewState.AuthorCreditLine,
         RepoUrl = ProductInfo.LlmFitRepoUrl,
-        UnofficialNotice = AboutViewState.UnofficialNoticeLine,
+        UnofficialNotice = ProductInfo.CommunityNotice,
         Engine = new AboutEngineInfo
         {
             ProbeState = EngineState.Broken,
@@ -130,7 +128,7 @@ public static class AboutViewStateBuilder
             AppVersion = NormalizeVersion(appVersion),
             AuthorCredit = AboutViewState.AuthorCreditLine,
             RepoUrl = ProductInfo.LlmFitRepoUrl,
-            UnofficialNotice = AboutViewState.UnofficialNoticeLine,
+            UnofficialNotice = ProductInfo.CommunityNotice,
             Engine = engine,
             License = license,
             ThirdPartyNotices = notices,
@@ -321,7 +319,7 @@ public static class AboutViewStateBuilder
         var notices = new AboutDocumentInfo
         {
             Title = "Third-party notices",
-            Text = "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. This is not an official llmfit project.",
+            Text = "THIRD-PARTY NOTICES\n\nThis app is a Windows interface for llmfit. " + ProductInfo.CommunityNotice,
             SourcePath = "THIRD-PARTY-NOTICES.txt",
         };
         return Build(appVersion, probe, manifest, license, notices, PackageDocumentsFromStateData(default));

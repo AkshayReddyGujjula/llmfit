@@ -73,7 +73,8 @@ internal static class LayoutCheck
             if ((IsClipped(t) ?? CutByParent(t, Bounds(t, frame), frame, stopAt: null, sidesOnly: true)) is { } why)
                 clipped.Add($"caption '{Short(TextOf(t))}' in {OwnerName(t)} {why}");
         }
-        if (IsClipped(window.TitleTextBlock) is { } titleWhy) clipped.Add($"title bar '{Short(window.TitleTextBlock.Text)}' {titleWhy}");
+        foreach (var t in new[] { window.TitleTextBlock, window.TitleNoticeBlock })
+            if (IsClipped(t) is { } titleWhy) clipped.Add($"title bar '{Short(t.Text)}' {titleWhy}");
         var menuTexts = 0;
         if (!window.IsMenuCollapsed)
         {

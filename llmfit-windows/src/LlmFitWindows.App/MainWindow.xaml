@@ -3,7 +3,7 @@
     x:Class="LlmFitWindows.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- A plain solid title bar (no backdrop): icon and the product name (set in code from ProductInfo). -->
+    <!-- A plain solid title bar (no backdrop): icon, the product name and the community notice (set in code from ProductInfo). -->
     <Grid x:Name="RootGrid" Background="{ThemeResource ContentLayerBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="40" />
@@ -24,6 +24,10 @@
                            Foreground="{ThemeResource TextPrimaryBrush}" />
             </StackPanel>
             <Border x:Name="TitleDragFill" Grid.Column="1" Background="Transparent" />
+            <!-- The right margin keeps it clear of the window's own buttons. -->
+            <TextBlock x:Name="TitleNotice" Grid.Column="1" Margin="0,0,150,0" VerticalAlignment="Center" FontSize="12"
+                       TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextSecondaryBrush}"
+                       AutomationProperties.AutomationId="Shell_CommunityNotice" />
         </Grid>
 
         <NavigationView

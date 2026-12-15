@@ -62,6 +62,7 @@ namespace AppLauncher
             }
             Primary.Visible = Second.Visible = problem != null;
             AccessibleName = Config.Name + ". " + View.Status + (problem == null ? "" : ". " + problem.Text);
+            AccessibleDescription = Config.Get("text.community", "");
         }
 
         protected override void OnPaint(PaintEventArgs e) => Painter.Paint(e.Graphics, ClientSize, View, _theme, _fonts, _scale, OwnBorder);

@@ -37,6 +37,8 @@ param(
 
 # The product name, in one place for this script (the app's own copy is ProductInfo.ProductName in Core).
 $ProductName = 'LLMFit for Windows'
+# What Windows shows in the exe's details, the taskbar and Task Manager (the launcher's copy is in launcher.ini).
+$Description = "$ProductName (community app)"
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path          # llmfit-windows
@@ -86,7 +88,7 @@ foreach ($d in $staging, $stagingZip, $old, $oldZip) {
 }
 $sw = [Diagnostics.Stopwatch]::StartNew()
 # No debug information in the published build: a pdb and the dll's debug entry would carry this PC's build path.
-& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" "-p:AssemblyTitle=$ProductName" -p:DebugType=none -p:DebugSymbols=false -nodeReuse:false -nologo -v:q -o $staging
+& dotnet publish $project -c Release -r win-x64 -p:Platform=x64 "-p:Product=$ProductName" "-p:AssemblyTitle=$Description" -p:DebugType=none -p:DebugSymbols=false -nodeReuse:false -nologo -v:q -o $staging
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed. The published app was not changed.' }
 Write-Host ("publish: dotnet publish took {0:N1} s" -f $sw.Elapsed.TotalSeconds)
 
@@ -148,7 +150,7 @@ $stagedExePath = Join-Path $staging $exeName
 if (Test-Path -LiteralPath $stagedExePath) {
     $vi = (Get-Item -LiteralPath $stagedExePath).VersionInfo
     if ($vi.ProductName -ne $ProductName) { $problems.Add("$exeName ProductName is '$($vi.ProductName)' (expected '$ProductName')") }
-    if ($vi.FileDescription -ne $ProductName) { $problems.Add("$exeName FileDescription is '$($vi.FileDescription)' (expected '$ProductName')") }
+    if ($vi.FileDescription -ne $Description) { $problems.Add("$exeName FileDescription is '$($vi.FileDescription)' (expected '$Description')") }
 }
 if ($problems.Count -gt 0) {
     Fail ("the new build is incomplete; the published app was not changed. Problems:`n  - " + ($problems -join "`n  - "))
