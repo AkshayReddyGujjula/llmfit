@@ -33,7 +33,7 @@ public sealed partial class ComparePage : AppPageBase
 
     /// <summary>What the page held when it was left, and whether a comparison was on screen: a visit without models of
     /// its own (the menu, Back) goes on from there.</summary>
-    private static (CompareRequest Request, bool Compared)? _lastVisit;
+    private static (CompareRequest Request, string Limit, bool Compared)? _lastVisit;
 
     public ComparePage()
     {
@@ -65,8 +65,10 @@ public sealed partial class ComparePage : AppPageBase
             return;
         }
         var run = routed.IsComplete;
-        if (string.IsNullOrWhiteSpace(Route?.Parameter) && _lastVisit is { } last) (routed, run) = last;
+        var visit = string.IsNullOrWhiteSpace(Route?.Parameter) ? _lastVisit : null;
+        if (visit is { } last) (routed, run) = (last.Request, last.Compared);
         FillInputs(routed);
+        if (visit is not null) LimitBox.Text = visit.Value.Limit; // as typed: an empty box means llmfit's default
         if (run) _ = RunAsync(routed);
         else
         {
@@ -78,7 +80,7 @@ public sealed partial class ComparePage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        if (!IsToolRun) _lastVisit = (RequestFromInputs() ?? new(), _state.Kind == CompareStateKind.Ready);
+        if (!IsToolRun) _lastVisit = (RequestFromInputs() ?? TopRequest(limit: null), LimitBox.Text, _state.Kind == CompareStateKind.Ready);
         CancelRun();
         _searchCts?.Cancel();
         _searchTimer?.Stop();
@@ -131,19 +133,23 @@ public sealed partial class ComparePage : AppPageBase
     {
         if (ModeChoice.SelectedIndex == 1)
         {
-            if (!CliInteger.TryRead(LimitBox.Text, 2, 20, out var limit)) return null;
-            var fit = FitBox.SelectedItem as string;
-            var sort = SortBox.SelectedItem as string;
             // An empty limit uses llmfit's default. Keep an entered limit as typed.
-            return new CompareRequest
-            {
-                Auto = true,
-                Limit = limit,
-                Fit = fit == CompareRequest.FitChoices[0] ? null : fit,
-                Sort = sort == CompareRequest.SortChoices[0] ? null : sort,
-            };
+            return CliInteger.TryRead(LimitBox.Text, 2, 20, out var limit) ? TopRequest(limit) : null;
         }
         return new CompareRequest { ModelA = Blank(ModelABox.Text), ModelB = Blank(ModelBBox.Text) };
+    }
+
+    private CompareRequest TopRequest(CliInteger? limit)
+    {
+        var fit = FitBox.SelectedItem as string;
+        var sort = SortBox.SelectedItem as string;
+        return new CompareRequest
+        {
+            Auto = true,
+            Limit = limit,
+            Fit = fit == CompareRequest.FitChoices[0] ? null : fit,
+            Sort = sort == CompareRequest.SortChoices[0] ? null : sort,
+        };
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
