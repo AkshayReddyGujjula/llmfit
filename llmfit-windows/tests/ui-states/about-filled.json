@@ -4,7 +4,7 @@
   "parameter": null,
   "description": "About page with matching engine version and all six licence and notice entries.",
   "data": {
-    "appVersion": "1.0.0",
+    "appVersion": "1.0.1",
     "probeState": "Ready",
     "probedVersion": "1.1.24",
     "probedVersionRaw": "llmfit 1.1.24",

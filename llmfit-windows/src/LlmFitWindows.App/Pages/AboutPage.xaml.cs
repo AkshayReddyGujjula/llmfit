@@ -274,6 +274,6 @@ public sealed partial class AboutPage : AppPageBase
             var plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "1.0.0";
+        return asm.GetName().Version?.ToString(3) ?? "1.0.1";
     }
 }

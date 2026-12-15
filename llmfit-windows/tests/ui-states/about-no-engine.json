@@ -4,7 +4,7 @@
   "parameter": null,
   "description": "About page when llmfit.exe is missing: still shows app version, author credit, full MIT licence and third-party notices.",
   "data": {
-    "appVersion": "1.0.0",
+    "appVersion": "1.0.1",
     "probeState": "Missing",
     "probeMessage": "The llmfit engine was not found. Expected it at C:\\Apps\\LlmFitWindows\\engine\\llmfit.exe.",
     "manifestProblem": "Engine metadata file was not found at C:\\Apps\\LlmFitWindows\\engine\\engine.json.",

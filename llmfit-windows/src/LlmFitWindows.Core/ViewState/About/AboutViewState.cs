@@ -202,7 +202,7 @@ public static class AboutViewStateBuilder
 
     /// <summary>Builds a deterministic state for UI walk JSON files. Null data produces
     /// a valid filled fallback state so the page renders cleanly without running llmfit.</summary>
-    public static AboutViewState FromStateData(JsonElement? data, string defaultAppVersion = "1.0.0")
+    public static AboutViewState FromStateData(JsonElement? data, string defaultAppVersion = "1.0.1")
     {
         if (data is null || data.Value.ValueKind != JsonValueKind.Object)
         {
