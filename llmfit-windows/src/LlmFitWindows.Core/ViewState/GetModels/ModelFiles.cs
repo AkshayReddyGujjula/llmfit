@@ -46,17 +46,19 @@ public static partial class ModelFiles
         }
     }
 
-    /// <summary>The files a typed text can mean: the one with exactly that name, else every file whose name holds it.
-    /// The owner ("bartowski/") and the ending ("-GGUF", ".gguf") of a download name do not count.</summary>
+    /// <summary>The files a typed text can mean: the one with exactly that name, else every file whose name holds it,
+    /// else whose folder holds it. The owner ("bartowski/") and the ending ("-GGUF", ".gguf") of a download name do not
+    /// count, and "-", "_" and "." are the same: "X-i1-GGUF" holds "X.i1-Q4_K_M.gguf".</summary>
     public static IReadOnlyList<ModelFile> Find(IReadOnlyList<ModelFile> files, string text)
     {
         text = Clean(text);
         var exact = files.Where(file => text.Equals(file.Name, StringComparison.OrdinalIgnoreCase)).ToList();
         if (exact.Count > 0) return exact;
-        var name = GgufEnding().Replace(text[(text.LastIndexOf('/') + 1)..], "");
+        var name = OneSign(GgufEnding().Replace(text[(text.LastIndexOf('/') + 1)..], ""));
         var hits = files.Where(file => Stem(file).Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
         exact = hits.Where(file => Stem(file).Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
-        return exact.Count > 0 ? exact : hits;
+        if (exact.Count > 0) return exact;
+        return hits.Count > 0 ? hits : files.Where(file => OneSign(file.Name).Contains(name, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     /// <summary>What llmfit gets for the typed text: the full path of the file it means. A path, or a text that fits no
@@ -64,7 +66,7 @@ public static partial class ModelFiles
     public static string? Resolve(string text, string? modelsDir)
     {
         text = Clean(text);
-        if (Path.IsPathFullyQualified(text) && Path.Exists(text)) return text;
+        if (Path.IsPathFullyQualified(text)) return text;
         var found = Find(List(modelsDir), text);
         return found.Count switch { 0 => text, 1 => found[0].Path, _ => null };
     }
@@ -72,7 +74,9 @@ public static partial class ModelFiles
     /// <summary>Without the quotes that "Copy as path" in File Explorer puts around a path.</summary>
     private static string Clean(string text) => text.Trim().Trim('"');
 
-    private static string Stem(ModelFile file) => Path.GetFileNameWithoutExtension(file.Name);
+    private static string Stem(ModelFile file) => OneSign(Path.GetFileNameWithoutExtension(file.Name));
+
+    private static string OneSign(string name) => name.Replace('_', '-').Replace('.', '-');
 
     /// <summary>A GGUF file that can be run: not a "mmproj" one, and of "...-00001-of-00003.gguf" only the first.</summary>
     [GeneratedRegex(@"^(?!.*mmproj)(?!.*-(?!0*1-)\d+-of-\d+\.gguf$).*\.gguf$", RegexOptions.IgnoreCase)]

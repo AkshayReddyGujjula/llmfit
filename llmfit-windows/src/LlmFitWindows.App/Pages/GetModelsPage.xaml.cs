@@ -87,7 +87,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 ScrollTo(ServerCard, after: null);
             }
             _ = CheckRunToolsAsync(_session);
-            _ = LoadModelFilesAsync(_session, fill: true);
+            _ = LoadModelFilesAsync(_session, fill: true, _session.State.Download.RunTarget);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -243,8 +243,8 @@ public sealed partial class GetModelsPage : AppPageBase
         if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
-        if (s.Download.Phase == TaskPhase.Done && _downloadKey is not null && downloadKey != _downloadKey && Live is { } live)
-            _ = LoadModelFilesAsync(live, fill: true);
+        if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
+            _ = LoadModelFilesAsync(live, fill: true, s.Download.RunTarget);
         _downloadKey = downloadKey;
         _serverKey = serverKey;
         if (target is not null) ScrollTo(target, onScrolled);
@@ -656,8 +656,8 @@ public sealed partial class GetModelsPage : AppPageBase
     // ---------------- model file ----------------
 
     /// <summary>Reads the models folder again. With <paramref name="fill"/>, an empty Model file box gets the model
-    /// just downloaded, or the only one there is.</summary>
-    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
+    /// just <paramref name="downloaded"/>, or the only one there is.</summary>
+    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill, string? downloaded = null)
     {
         var folder = s.ModelsDir;
         var files = await Task.Run(() => ModelFiles.List(folder));
@@ -665,7 +665,7 @@ public sealed partial class GetModelsPage : AppPageBase
         _modelFiles = files;
         RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
         if (!fill || RunModelBox.Text.Length > 0) return;
-        _filledModel = s.State.Download.RunTarget ?? (files.Count == 1 ? files[0].Name : "");
+        _filledModel = downloaded ?? (files.Count == 1 ? files[0].Name : "");
         RunModelBox.Text = _filledModel;
     }
 
@@ -675,17 +675,14 @@ public sealed partial class GetModelsPage : AppPageBase
         RunModelBox.IsSuggestionListOpen = true;
     }
 
-    /// <summary>Opens the files that fit a part of a name in the box, else the whole list.</summary>
     private async Task OpenModelListAsync()
     {
         if (Live is not { } s) return;
         await LoadModelFilesAsync(s, fill: false);
-        var text = RunModelBox.Text;
-        var fits = ModelFiles.Find(_modelFiles, text);
-        ShowModelFiles(fits.Count == 0 || fits.Any(file => file.Name == text) ? "" : text);
+        ShowModelFiles("");
     }
 
-    /// <summary>A click in the box opens the list. Tab only moves through: there Enter opens it.</summary>
+    /// <summary>A click in the box opens the whole list. Tab only moves through: there Enter opens it.</summary>
     private void RunModelBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if ((e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
@@ -696,7 +693,7 @@ public sealed partial class GetModelsPage : AppPageBase
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowModelFiles(sender.Text);
     }
 
-    /// <summary>The arrow in the box, or Enter.</summary>
+    /// <summary>The arrow in the box, or Enter: open the whole list.</summary>
     private void RunModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is null) _ = OpenModelListAsync();

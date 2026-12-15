@@ -57,7 +57,7 @@ public sealed class ChildPathTests
             ["LLAMA_CPP_PATH"] = @"C:\llama",
             ["PATH"] = @"C:\a;;C:\B\; ;""C:\c d"";C:\LLAMA\",
         };
-        ChildPath.Set(env, t => t == EnvironmentVariableTarget.Machine ? @"c:\A\;C:\machine" : @"C:\b;C:\c d;C:\user;C:\machine");
+        ChildPath.Set(env, (_, t) => t == EnvironmentVariableTarget.Machine ? @"c:\A\;C:\machine" : @"C:\b;C:\c d;C:\user;C:\machine");
         Assert.Equal(@"C:\llama;C:\a;C:\B\;""C:\c d"";C:\machine;C:\user", env["PATH"]);
     }
 
@@ -65,8 +65,17 @@ public sealed class ChildPathTests
     public void WithNoFolderAndNoPathFromWindows_TheAppsOwnPathStays()
     {
         var env = new Dictionary<string, string?> { ["PATH"] = @"C:\a;C:\b" };
-        ChildPath.Set(env, _ => null);
+        ChildPath.Set(env, (_, _) => null);
         Assert.Equal(@"C:\a;C:\b", env["PATH"]);
+    }
+
+    /// <summary>Set in Windows while the app was open, as llmfit's hint on This PC says.</summary>
+    [Fact]
+    public void LlamaCppPathSetInWindowsMeanwhile_IsFirst()
+    {
+        var env = new Dictionary<string, string?> { ["PATH"] = @"C:\a" };
+        ChildPath.Set(env, (name, t) => name == "LLAMA_CPP_PATH" && t == EnvironmentVariableTarget.User ? @"C:\llama" : null);
+        Assert.Equal(@"C:\llama;C:\a", env["PATH"]);
     }
 
     [Fact]

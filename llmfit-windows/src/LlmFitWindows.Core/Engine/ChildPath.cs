@@ -11,23 +11,26 @@ namespace LlmFitWindows.Core.Engine;
 internal static class ChildPath
 {
     /// <summary>Sets PATH in a child's environment.</summary>
-    public static void Set(IDictionary<string, string?> env) => Set(env, PathOfWindows);
+    public static void Set(IDictionary<string, string?> env) => Set(env, OfWindows);
 
-    internal static void Set(IDictionary<string, string?> env, Func<EnvironmentVariableTarget, string?> pathOfWindows)
+    internal static void Set(IDictionary<string, string?> env, Func<string, EnvironmentVariableTarget, string?> ofWindows)
     {
         env.TryGetValue("LLAMA_CPP_PATH", out var llamaCpp);
+        if (string.IsNullOrWhiteSpace(llamaCpp))
+            llamaCpp = ofWindows("LLAMA_CPP_PATH", EnvironmentVariableTarget.User) ?? ofWindows("LLAMA_CPP_PATH", EnvironmentVariableTarget.Machine);
         env.TryGetValue("PATH", out var own);
-        string?[] paths = [llamaCpp, own, pathOfWindows(EnvironmentVariableTarget.Machine), pathOfWindows(EnvironmentVariableTarget.User)];
+        string?[] paths = [llamaCpp, own, ofWindows("PATH", EnvironmentVariableTarget.Machine), ofWindows("PATH", EnvironmentVariableTarget.User)];
         env["PATH"] = string.Join(';', paths
             .SelectMany(p => (p ?? "").Split(';'))
             .Where(folder => !string.IsNullOrWhiteSpace(folder))
             .DistinctBy(folder => folder.Trim().Trim('"').TrimEnd('\\'), StringComparer.OrdinalIgnoreCase));
     }
 
-    /// <summary>PATH as Windows keeps it for new programs, with its %VARIABLES% filled in, or null when it cannot be read.</summary>
-    private static string? PathOfWindows(EnvironmentVariableTarget target)
+    /// <summary>The variable as Windows keeps it for new programs, with its %VARIABLES% filled in. Null when there is none
+    /// or it cannot be read.</summary>
+    private static string? OfWindows(string name, EnvironmentVariableTarget target)
     {
-        try { return Environment.GetEnvironmentVariable("PATH", target); }
+        try { return Environment.GetEnvironmentVariable(name, target); }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException) { return null; }
     }
 }

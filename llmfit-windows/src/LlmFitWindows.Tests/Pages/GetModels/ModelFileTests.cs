@@ -89,6 +89,7 @@ public sealed class ModelFileTests : IDisposable
         var (server, chat, _) = await RunBothAsync($"\"{elsewhere}\"");
         Assert.Equal(elsewhere, server);
         Assert.Equal(elsewhere, chat);
+        Assert.Equal("D:/gone/a.gguf", ModelFiles.Resolve("D:/gone/a.gguf", _models)); // not the file here with the same name
     }
 
     [Fact]
@@ -127,7 +128,7 @@ public sealed class ModelFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", 4)]
+    [InlineData("", 5)]
     [InlineData("qwen", 3)]
     [InlineData("QWEN3-8B-Q", 1)]
     [InlineData("3-8b", 2)]
@@ -135,10 +136,12 @@ public sealed class ModelFileTests : IDisposable
     [InlineData("unsloth/Qwen3-8B-GGUF", 1)]
     [InlineData("unsloth/Qwen2-GGUF", 1)]
     [InlineData(@"x\qwen2.gguf", 1)]
+    [InlineData(@"x\qw", 1)]
+    [InlineData("mradermacher/Big-7B-i1-GGUF", 1)] // a dot where the download has a dash
     [InlineData("llama", 0)]
     public void TypingMakesTheListShorter(string typed, int expected)
     {
-        ModelFile[] files = [.. new[] { "qwen3-8b.gguf", "Qwen3-8B-Q4_K_M.gguf", @"x\qwen2.gguf", "phi.gguf" }.Select(n => new ModelFile(@"C:\m\" + n, n))];
+        ModelFile[] files = [.. new[] { "qwen3-8b.gguf", "Qwen3-8B-Q4_K_M.gguf", @"x\qwen2.gguf", "phi.gguf", "Big-7B.i1-Q4_K_M.gguf" }.Select(n => new ModelFile(@"C:\m\" + n, n))];
         Assert.Equal(expected, ModelFiles.Find(files, typed).Count);
     }
 }
