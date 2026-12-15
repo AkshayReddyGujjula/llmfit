@@ -346,17 +346,18 @@ public sealed class BenchmarkSession
             if (ReferenceEquals(_lostServerOp, op) && o.State != LongCommandState.Done) return true;
             server = BenchServer.MayBeUsedBy(_state.Request) ? _server : null;
             uses = _usesServer;
-            picked = !_state.Request.All && string.IsNullOrWhiteSpace(_state.Request.Url); // llmfit chose the server itself
+            picked = _state.Request.All || string.IsNullOrWhiteSpace(_state.Request.Url); // llmfit chose the server itself
         }
         if (server is null) return false;
         // A quality run goes on after a failed request and reports the error per test.
         var failed = o.State switch
         {
             LongCommandState.Failed => Classify(o.ExitCode, GetModelsSession.ErrorLinesOf(o)) is BenchProblem.ProviderNotRunning or BenchProblem.Other,
-            LongCommandState.Done => o.Bench?.QualityResults?.Any(q =>
+            // With --all, what the other servers answered is still a result.
+            LongCommandState.Done => o.Bench?.QualityResults is { Count: > 0 } results && results.All(q =>
                 // A quality run prints "llama.cpp", a speed run "llamacpp" (llmfit-tui/src/main.rs, target_info).
                 (uses || (picked && q.Provider?.Trim().ToLowerInvariant() is "llama.cpp" or BenchServer.Provider))
-                && q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true) == true,
+                && q.TestResults?.Any(t => !string.IsNullOrEmpty(t.Error)) == true),
             _ => false,
         };
         return failed && server.Completion.Wait(TimeSpan.FromSeconds(1));
@@ -430,7 +431,7 @@ public sealed class BenchmarkSession
             || Has("Connection refused") || Has("did not identify as")
             || Has("error sending request") || Has("os error 10061"))
             return BenchProblem.ProviderNotRunning;
-        if ((Has("Model '") && Has("not found")) || Has("No models installed") || Has("model name required"))
+        if ((Has("Model '") && Has("not found")) || Has("No models installed"))
             return BenchProblem.ModelNotFound;
         return BenchProblem.Other;
     }

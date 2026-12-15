@@ -75,11 +75,12 @@ public sealed class HomeStripTests
         var doc = Doc("""
             {"models":[
               {"name":"a","provider":"Meta","best_quant":"Q8_0","fit_level":"Good","gguf_sources":[{"repo":"x/a","provider":"unsloth"}]},
-              {"name":"b","provider":"Meta","best_quant":"Q4_K_M","fit_level":"Good"},
+              {"name":"b","provider":"Meta","best_quant":"Q4_K_M","fit_level":"Good","installed":true},
               {"name":"c","provider":"Google","best_quant":"Q8_0","fit_level":"Perfect"}]}
             """);
         var rows = ModelsLoad.FitRows(doc);
         var facts = TableFacts.From(rows);
+        Assert.Equal(["b"], facts.Installed); // Model detail's mark: llmfit info never looks for installed models
         var view = ModelsView.Build(ModelsQuery.Default, rows, null);
         Assert.Equal(view.ProviderOptions, facts.ProviderOptions);
         Assert.Equal(view.QuantOptions, facts.QuantOptions);

@@ -45,14 +45,18 @@ public sealed partial class PlanPage : AppPageBase
         SelectionBox.Items.Add("largest");
         SelectionBox.SelectedIndex = 0;
 
-        foreach (var box in new[] { MemoryBox, RamBox, OllamaContextBox, DdrBox }) box.TextChanged += (_, _) => OnWhatIfEdited();
+        foreach (var box in new[] { MemoryBox, RamBox, CoresBox, MaxContextBox, OllamaContextBox, DdrBox }) box.TextChanged += (_, _) => OnWhatIfEdited();
         foreach (var nb in new[] { MemoryPercentBox, RamPercentBox }) nb.ValueChanged += (_, _) => OnWhatIfEdited();
         foreach (var box in new[] { SessionsContextBox, UsersBox, SessionsQuantBox }) box.TextChanged += (_, _) => OnSessionsEdited();
         SessionsKvBox.SelectionChanged += (_, _) => OnSessionsEdited();
         foreach (var box in new[] { PlanContextBox, PlanQuantBox }) box.TextChanged += (_, _) => OnPlanEdited();
         PlanKvBox.SelectionChanged += (_, _) => OnPlanEdited();
         PlanTpsBox.ValueChanged += (_, _) => OnPlanEdited();
-        ProfileBox.SelectionChanged += (_, _) => OnWhatIfEdited();
+        foreach (var box in new[] { KeepBox, OsReserveBox, ScratchBox, HeadroomBox, StorageSearchBox }) box.TextChanged += (_, _) => OnStorageEdited();
+        SelectionBox.SelectionChanged += (_, _) => OnStorageEdited();
+        PerfectBox.Click += (_, _) => OnStorageEdited();
+        LimitBox.TextChanged += (_, _) => OnLimitEdited();
+        ProfileBox.SelectionChanged += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited); // the text follows the choice
         ProfileBox.TextSubmitted += (_, _) => DispatcherQueue.TryEnqueue(OnWhatIfEdited);
         ProfileBox.LostFocus += (_, _) => OnWhatIfEdited();
         Loaded += OnLoaded;
@@ -195,8 +199,8 @@ public sealed partial class PlanPage : AppPageBase
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private string? ProfileText() =>
-        Blank(ProfileBox.SelectedItem as string ?? ProfileBox.Text);
+    /// <summary>What the box shows. A name typed over a chosen one leaves the old choice selected, so the text counts.</summary>
+    private string? ProfileText() => Blank(IsToolRun ? ProfileBox.SelectedItem as string : ProfileBox.Text);
 
     /// <summary>The what-if from the fields llmfit would accept together: a field turned off by a conflict is not
     /// passed (<c>main.rs:244-270</c>).</summary>
@@ -435,29 +439,51 @@ public sealed partial class PlanPage : AppPageBase
         (Blank(ModelBox.Text), PlanContextBox.Text, Blank(PlanQuantBox.Text),
             PlanKvBox.SelectedIndex > 0 ? PlanKvBox.SelectedItem as string : null, Num(PlanTpsBox));
 
+    private (string Keep, int Selection, string OsReserve, string Scratch, string Headroom, bool Perfect, string Search) ReadStorageInputs() =>
+        (KeepBox.Text, SelectionBox.SelectedIndex, OsReserveBox.Text, ScratchBox.Text, HeadroomBox.Text, PerfectBox.IsChecked == true, StorageSearchBox.Text);
+
     /// <summary>The inputs a section's result belongs to: a result shows only while the page still shows them.</summary>
     private object? InputsOf(PlanTab tab) => tab switch
     {
         PlanTab.Plan => ReadPlanInputs(),
         PlanTab.Sessions => ReadSessionsInputs(),
-        _ => null,
+        PlanTab.Storage => ReadStorageInputs(),
+        _ => LimitBox.Text,
     };
+
+    /// <summary>True when an option of this section changed: what it shows or still runs no longer belongs to the boxes.</summary>
+    private bool Outdated(PlanTab tab)
+    {
+        if (!_loaded || _filling || IsToolRun || _runs.Matches(tab, InputsOf(tab))) return false;
+        _runs.Invalidate(tab);
+        Cancel(tab);
+        return true;
+    }
+
+    private void OnStorageEdited()
+    {
+        if (!Outdated(PlanTab.Storage) || _state.Storage.Kind == SectionKind.Idle) return;
+        _state = _state with { Storage = SectionState<StorageView>.Idle("Run llmfit storage with these options.") };
+        DrawSection(PlanTab.Storage);
+    }
+
+    private void OnLimitEdited()
+    {
+        if (!Outdated(PlanTab.WhatIf) || _state.WhatIfModels.Kind == SectionKind.Idle) return;
+        _state = _state with { WhatIfModels = SectionState<WhatIfView>.Idle("Run llmfit fit with this number.") };
+        DrawSection(PlanTab.WhatIf);
+    }
 
     private void OnPlanEdited()
     {
-        if (!_loaded || _filling || IsToolRun || _runs.Matches(PlanTab.Plan, ReadPlanInputs())) return;
-        _runs.Invalidate(PlanTab.Plan);
-        Cancel(PlanTab.Plan);
-        if (_state.Plan.Kind == SectionKind.Idle) return;
+        if (!Outdated(PlanTab.Plan) || _state.Plan.Kind == SectionKind.Idle) return;
         _state = _state with { Plan = SectionState<PlanView>.Idle("Run llmfit plan with these options.") };
         DrawSection(PlanTab.Plan);
     }
 
     private void OnSessionsEdited()
     {
-        if (!_loaded || _filling || IsToolRun || _runs.Matches(PlanTab.Sessions, ReadSessionsInputs())) return;
-        _runs.Invalidate(PlanTab.Sessions);
-        Cancel(PlanTab.Sessions);
+        if (!Outdated(PlanTab.Sessions)) return;
         var message = Blank(ModelBox.Text) is null ? PlanLoader.ModelIdleText : "Run llmfit concurrency with these options.";
         _state = _state with { Sessions = SectionState<ConcurrencyView>.Idle(message) };
         DrawSection(PlanTab.Sessions);
@@ -512,13 +538,13 @@ public sealed partial class PlanPage : AppPageBase
                         Search = Blank(StorageSearchBox.Text),
                     };
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadStorageAsync(client, storage, hardware, ct),
-                        v => _state = _state with { Storage = v });
+                        v => _state = _state with { Storage = v }, ReadStorageInputs());
                     break;
 
                 default:
                     var limit = ReadInteger(LimitBox.Text, "models on this hardware", 1, 200);
                     _ = RunSectionAsync(tab, ct => PlanLoader.LoadWhatIfAsync(client, hardware, limit, ct),
-                        v => _state = _state with { WhatIfModels = v });
+                        v => _state = _state with { WhatIfModels = v }, LimitBox.Text);
                     break;
             }
         }

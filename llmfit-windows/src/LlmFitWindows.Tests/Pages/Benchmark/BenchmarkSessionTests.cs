@@ -360,6 +360,8 @@ public sealed class BenchmarkSessionTests
     {
         Assert.Equal(BenchProblem.Other, BenchmarkSession.Classify(1, ["No providers or models found. Start Ollama, vLLM, Ferrum, LM Studio, MLX, or llama-server first."]));
         Assert.Equal(BenchProblem.Other, BenchmarkSession.Classify(1, ["Error: could not detect model from llama-server at http://localhost:8080. Use --model"]));
+        // Nothing was looked up: the Model box is empty.
+        Assert.Equal(BenchProblem.Other, BenchmarkSession.Classify(1, ["Error: model name required for Ollama"]));
     }
 
     [Fact]

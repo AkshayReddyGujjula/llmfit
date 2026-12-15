@@ -47,8 +47,10 @@ public sealed record ModelDetailData
     public required string ReleaseDate { get; init; }
     public required string Format { get; init; }
     public required string OllamaName { get; init; }
+    /// <summary><c>llmfit info</c> always says false: only <c>fit</c> looks for installed models, so the page takes the
+    /// mark from the last fit. Null when there was none.</summary>
     public required bool? Installed { get; init; }
-    public required string InstalledText { get; init; }
+    public string InstalledText => Installed switch { true => "Yes", false => "No", _ => LlmNumber.Missing };
     public required bool? Runnable { get; init; }
     public required string RunnableText { get; init; }
     public required IReadOnlyList<string> Capabilities { get; init; }
@@ -479,12 +481,6 @@ public static class ModelDetailViewStateBuilder
             Format = TextOrMissing(m.Format),
             OllamaName = TextOrMissing(m.OllamaName),
             Installed = m.Installed,
-            InstalledText = m.Installed switch
-            {
-                true => "Yes",
-                false => "No",
-                _ => Missing,
-            },
             Runnable = m.Runnable,
             RunnableText = m.Runnable switch
             {

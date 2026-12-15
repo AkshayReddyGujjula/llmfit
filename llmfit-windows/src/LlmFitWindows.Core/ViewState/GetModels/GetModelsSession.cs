@@ -105,6 +105,12 @@ public sealed class GetModelsSession
         }
     }
 
+    /// <summary>The repository of the last download or file list, so the box still holds it on the next visit.</summary>
+    public string? LastRepo { get; private set; }
+
+    /// <summary>What the last server or chat was started with, so the boxes still hold it on the next visit.</summary>
+    public RunRequest? LastRun { get; private set; }
+
     /// <summary>Stores a Download/List files start notice in state so queued renders never hide it.</summary>
     public void SetDownloadNotice(string? message) => Update(s => s with { DownloadNotice = message });
 
@@ -304,6 +310,7 @@ public sealed class GetModelsSession
     {
         repo = repo.Trim();
         if (repo.Length == 0) return RefuseDownload("Type a repository first.");
+        LastRepo = repo;
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -420,6 +427,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
+        LastRepo = model;
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -592,6 +600,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseServer("Type a model file name or path first.");
+        LastRun = r;
         if (_host.Long.BusyKind is { } busyKind) return RefuseServer(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseServer(BusyReason());
         var op = new object();
@@ -746,6 +755,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseChat(model, "Type a model file name or path first.");
+        LastRun = r;
         if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseChat(model, BusyReason());
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

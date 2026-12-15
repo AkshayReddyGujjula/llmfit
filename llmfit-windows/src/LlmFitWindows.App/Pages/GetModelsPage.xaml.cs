@@ -30,6 +30,8 @@ public sealed partial class GetModelsPage : AppPageBase
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
     private string _filledModel = "";
+    /// <summary>What the app itself put in the Model file box when the page opened: the model just downloaded replaces it.</summary>
+    private string _suggestedModel = "";
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -172,24 +174,28 @@ public sealed partial class GetModelsPage : AppPageBase
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
         LimitBox.Text = s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is { Action: ModelHandoffAction.Download }
+        DownloadModelBox.Text = handoff is not null
             ? handoff.Repo ?? handoff.ModelName
-            : s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "";
-        if (handoff is { Action: ModelHandoffAction.Download, Quant: { } hq }) QuantBox.Text = hq;
+            : Live?.LastRepo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
+        if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
         else if (s.Download.Quant is { } quant) QuantBox.Text = quant;
         BudgetBox.Text = s.Download.Budget ?? "";
         if (s.Download.OutputDir is { } od) OutputDirBox.Text = od;
         ModelsDirBox.Text = s.ModelsDir ?? "";
 
         // llmfit run matches part of a GGUF file name, so the catalogue name's last part is a good start.
-        string? runModel = s.Server.Model.Length > 0 ? s.Server.Model : null;
+        var run = Live?.LastRun;
+        string? runModel = run?.Model ?? (s.Server.Model.Length > 0 ? s.Server.Model : null);
         if (handoff is { Action: ModelHandoffAction.Run }) runModel = LastPart(handoff.ModelName);
         else if (runModel is null && s.Download is { Phase: TaskPhase.Done })
             runModel = s.Download.RunTarget
                 ?? (!s.Download.IsSharded && s.Download.SavedTo is { } saved && !Directory.Exists(saved) ? saved : null);
         else if (runModel is null && routeModel is not null) runModel = LastPart(routeModel);
         RunModelBox.Text = runModel ?? "";
+        if (run is null && handoff is not { Action: ModelHandoffAction.Run }) _suggestedModel = RunModelBox.Text;
         PortBox.Text = s.Server.Port ?? "";
+        NglBox.Text = run?.Ngl?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        CtxBox.Text = run?.CtxSizeU32?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
         if (handoff is { Action: ModelHandoffAction.Download }) DownloadButton.StartBringIntoView();
         else if (handoff is { Action: ModelHandoffAction.Run }) ScrollTo(ServerCard, after: null);
@@ -389,7 +395,7 @@ public sealed partial class GetModelsPage : AppPageBase
 
         if (!string.IsNullOrEmpty(s.DownloadNotice))
         {
-            DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", s.DownloadNotice);
+            DownloadResultBar.Show(NoticeKind.Warning, "Could not start", s.DownloadNotice);
         }
         else
         {
@@ -519,7 +525,7 @@ public sealed partial class GetModelsPage : AppPageBase
                     ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
                     break;
                 case ServerPhase.Failed:
-                    ServerResultBar.Show(NoticeKind.Error, "llmfit run did not start the model", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
+                    ServerResultBar.Show(NoticeKind.Error, s.ListeningLine is null ? "llmfit run did not start the model" : "The server stopped with an error", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
                     break;
                 default:
                     ServerResultBar.Hide();
@@ -584,14 +590,15 @@ public sealed partial class GetModelsPage : AppPageBase
     private async void StartSearch()
     {
         if (Live is not { } s) return;
-        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results"))
+        var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
+        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
             _lastSearch = null;
             SearchResults.Visibility = Visibility.Collapsed;
             SearchLoading.Visibility = Visibility.Collapsed;
             SearchEmpty.Glyph = "\uE783";
-            SearchEmpty.Title = "Invalid search option";
-            SearchEmpty.Body = error ?? "";
+            SearchEmpty.Title = error is null ? "Nothing to search for" : "Invalid search option";
+            SearchEmpty.Body = error ?? "Type a model name first.";
             SearchEmpty.Visibility = Visibility.Visible;
             return;
         }
@@ -664,7 +671,7 @@ public sealed partial class GetModelsPage : AppPageBase
         if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
         _modelFiles = files;
         RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
-        if (!fill || RunModelBox.Text.Length > 0) return;
+        if (!fill || (RunModelBox.Text.Length > 0 && (downloaded is null || RunModelBox.Text != _suggestedModel))) return;
         _filledModel = downloaded ?? (files.Count == 1 ? files[0].Name : "");
         RunModelBox.Text = _filledModel;
     }

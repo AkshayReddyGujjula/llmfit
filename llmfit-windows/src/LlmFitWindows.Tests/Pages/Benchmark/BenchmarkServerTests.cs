@@ -108,20 +108,25 @@ public sealed class BenchmarkServerTests
     }
 
     [Theory]
-    [InlineData("llama.cpp", null, BenchPhase.Failed)] // llmfit picked the app's server by itself
-    [InlineData("Ollama", null, BenchPhase.Done)]
-    [InlineData("llama.cpp", "http://192.168.1.5:9000", BenchPhase.Done)] // another llama.cpp server
-    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, string? url, BenchPhase expected)
+    [InlineData("llama.cpp", null, false, BenchPhase.Failed)] // llmfit picked the app's server by itself
+    [InlineData("Ollama", null, false, BenchPhase.Done)]
+    [InlineData("llama.cpp", "http://192.168.1.5:9000", false, BenchPhase.Done)] // another llama.cpp server
+    [InlineData("llama.cpp", null, true, BenchPhase.Failed)]
+    [InlineData("llama.cpp,Ollama", null, true, BenchPhase.Done)] // what the other server answered stays
+    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, string? url, bool all, BenchPhase expected)
     {
+        var results = string.Join(", ", picked.Split(',').Select(p => $$"""
+            { "model": "m", "provider": "{{p}}", "overall_quality": 0, "roles": [],
+              "test_results": [ { "role": "coding", "error": {{(p == "Ollama" && all ? "null" : "\"connection refused\"")}} } ] }
+            """));
         var doc = $$"""
-            { "quality_results": [ { "model": "m", "provider": "{{picked}}", "overall_quality": 0, "roles": [],
-              "test_results": [ { "role": "coding", "error": "connection refused" } ] } ] }
+            { "quality_results": [ {{results}} ] }
             """;
         using var fake = new FakeEngine();
         fake.ServerAndBench(new { steps = new object[] { new { sleep_ms = 2000 }, new { @out = doc + "\n" } }, exit = 0 }, 8085);
         using var host = fake.Host();
         var (models, bench) = await WithServer(host);
-        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality, Provider = url is null ? null : "llamacpp", Url = url }));
+        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality, All = all, Provider = url is null ? null : "llamacpp", Url = url }));
         models.StopServer();
         await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
         Assert.Equal(expected, bench.State.Phase);

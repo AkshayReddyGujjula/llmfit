@@ -42,14 +42,14 @@
                                          ToolTipService.ToolTip="The graphics card's own memory (VRAM). llmfit option: --memory"
                                          AutomationProperties.AutomationId="Plan_Memory" />
                                 <NumberBox x:Name="MemoryPercentBox" Header="or % of graphics memory" Width="200"
-                                           SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                           SpinButtonPlacementMode="Hidden"
                                            ToolTipService.ToolTip="Use only this part of the graphics memory llmfit detects. llmfit option: --memory-percent"
                                            AutomationProperties.AutomationId="Plan_MemoryPercent" />
                                 <TextBox x:Name="RamBox" Header="RAM" Width="200" PlaceholderText="for example 32G"
                                          ToolTipService.ToolTip="The PC's main memory. llmfit option: --ram"
                                          AutomationProperties.AutomationId="Plan_Ram" />
                                 <NumberBox x:Name="RamPercentBox" Header="or % of RAM" Width="200"
-                                           SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                           SpinButtonPlacementMode="Hidden"
                                            ToolTipService.ToolTip="Use only this part of the RAM llmfit detects. llmfit option: --ram-percent"
                                            AutomationProperties.AutomationId="Plan_RamPercent" />
                                 <TextBox x:Name="CoresBox" Header="CPU cores" Width="200"
@@ -111,7 +111,7 @@
                             <ComboBox x:Name="PlanKvBox" Header="KV cache" Width="180" ToolTipService.ToolTip="How the model's memory of the conversation is stored. Smaller kinds need less memory. llmfit option: --kv-quant"
                                       AutomationProperties.AutomationId="Plan_KvQuant" />
                             <NumberBox x:Name="PlanTpsBox" Header="Target speed (tok/s)" Width="220" ToolTipService.ToolTip="The writing speed to plan for. llmfit option: --target-tps"
-                                       SpinButtonPlacementMode="Hidden" ValidationMode="Disabled"
+                                       SpinButtonPlacementMode="Hidden"
                                        AutomationProperties.AutomationId="Plan_TargetTps" />
                         </detail:DetailWrapPanel>
                         <Button x:Name="PlanRunButton" Content="Run llmfit plan" Style="{StaticResource AccentButtonStyle}"

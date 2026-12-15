@@ -119,6 +119,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             var loaded = await ModelDetailLoader.LoadAsync(
                 client, modelName, ct: cts.Token);
             if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
+            if (loaded.Model is { } m) loaded = loaded with { Model = m with { Installed = ModelsPage.IsInstalled(m.Name) ?? (m.Installed == true ? true : null) } };
             ApplyState(loaded);
         }
         catch (OperationCanceledException)

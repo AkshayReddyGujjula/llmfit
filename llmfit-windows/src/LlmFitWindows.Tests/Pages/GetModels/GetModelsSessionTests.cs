@@ -515,6 +515,7 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             await Started(session.ListFilesAsync("qwen2.5"));
+            Assert.Equal("qwen2.5", session.LastRepo); // what the box shows again on the next visit
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Done, session.State.Files.Phase);
             Assert.Equal(Repo, session.State.Files.Repo);
@@ -586,6 +587,7 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
+            Assert.Equal("a", session.LastRun?.Model);
             await Wait.UntilAsync(() => session.State.Server.StartLine is not null);
             Assert.Equal(ServerPhase.Starting, session.State.Server.Phase);
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running);
@@ -695,6 +697,23 @@ public sealed class GetModelsSessionTests
         Assert.False(CliNumber.TryParseUnsigned("70000", 0, ushort.MaxValue, out _, out _, "port"));
         Assert.False(CliNumber.TryParseUnsigned("-1", 0, uint.MaxValue, out _, out _, "runs"));
         Assert.False(CliNumber.TryParseDouble("NaN", out _, out _, "budget"));
+    }
+
+    [Theory]
+    [InlineData("de-DE", "8,5", 8.5)]
+    [InlineData("de-DE", "8.5", 8.5)]
+    [InlineData("en-GB", "8.5", 8.5)]
+    [InlineData("en-GB", "1,000", null)]
+    public void CliNumber_TakesTheDecimalCommaOfTheWindowsLanguage(string language, string text, double? expected)
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(language);
+        try
+        {
+            Assert.Equal(expected is not null, CliNumber.TryParseDouble(text, out var value, out _, "budget"));
+            Assert.Equal(expected, value);
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
     }
 
     [Fact]
@@ -825,8 +844,10 @@ public sealed class GetModelsSessionTests
         var (session, host, _, term) = Make(fake);
         using (host)
         {
-            var started = await session.OpenChatAsync(new RunRequest { Model = ModelFile });
+            var request = new RunRequest { Model = ModelFile, Ngl = 20, CtxSizeU32 = 8192 };
+            var started = await session.OpenChatAsync(request);
             Assert.True(started.Opened, started.Reason);
+            Assert.Equal(request, session.LastRun); // what the boxes show again on the next visit
             Assert.Single(term.Opened);
             Assert.True(session.State.Chat.Opened);
             Assert.True(session.State.ChatRunning);

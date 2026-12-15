@@ -211,7 +211,13 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     private void AllBox_Changed(object sender, RoutedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
 
-    private void ProviderBox_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
+    private void ProviderBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        // The address the app filled in is its own server's: no other kind of server answers there.
+        if (_filled is { Url: { } own } && UrlBox.Text == own && ProviderBox.SelectedItem as string != BenchServer.Provider) UrlBox.Text = "";
+        UpdateFormFor();
+    }
 
     private static IReadOnlyList<string> CommaList(string text) =>
         text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
@@ -257,7 +263,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         if (cols != _tileColumns)
         {
             _tileColumns = cols;
-            if (_last.Phase == BenchPhase.Done) RenderResult(_last);
+            if (_last is { Phase: BenchPhase.Done, Problem: BenchProblem.None }) RenderResult(_last);
         }
     }
 

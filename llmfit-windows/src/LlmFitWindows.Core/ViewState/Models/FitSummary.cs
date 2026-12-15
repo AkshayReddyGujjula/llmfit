@@ -61,8 +61,9 @@ public sealed record FitBarView(FitSummary? Counts, string Caption, bool Checkin
 /// <summary>What the page reads once from all of a table call's rows. Worked out on the worker thread that parsed them,
 /// never on the window's.</summary>
 public sealed record TableFacts(IReadOnlyList<string> ProviderOptions, IReadOnlyList<string> QuantOptions, FitSummary Summary,
-    IReadOnlySet<string> Names)
+    IReadOnlySet<string> Names, IReadOnlySet<string> Installed)
 {
     public static TableFacts From(IReadOnlyList<ModelRowView> rows) =>
-        new(ModelsView.ProvidersIn(rows), ModelsView.QuantsIn(rows), FitSummary.From(rows), rows.Where(r => !r.NonRunnable).Select(r => r.Name).ToHashSet(StringComparer.Ordinal));
+        new(ModelsView.ProvidersIn(rows), ModelsView.QuantsIn(rows), FitSummary.From(rows), rows.Where(r => !r.NonRunnable).Select(r => r.Name).ToHashSet(StringComparer.Ordinal),
+            rows.Where(r => r.Installed).Select(r => r.Name).ToHashSet(StringComparer.Ordinal));
 }

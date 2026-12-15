@@ -48,7 +48,7 @@ public sealed partial class ModelsPage : AppPageBase
         public static bool OptionsComplete;
         /// <summary>The fit counts of the last <c>fit</c> over every model (no flag that narrows its rows).</summary>
         public static FitSummary? FullSummary;
-        public static IReadOnlySet<string>? ScoredNames;
+        public static IReadOnlySet<string>? ScoredNames, InstalledNames;
         public static string? FitSortBeforeCatalogue;
         public static string? EngineStamp;
         /// <summary>Where the page was scrolled to, and whether More filters and Pick options were open, when the user left it: Back returns to it.</summary>
@@ -65,6 +65,9 @@ public sealed partial class ModelsPage : AppPageBase
 
     /// <summary>The names of the models llmfit scored for this PC, or null until it has done so with the settings of now.</summary>
     internal static IReadOnlySet<string>? ScoredNames => Session.EngineStamp == CurrentEngineStamp() ? Session.ScoredNames : null;
+
+    /// <summary>Whether llmfit's last fit found this model installed, or null when there was no fit with the settings of now.</summary>
+    internal static bool? IsInstalled(string name) => ScoredNames is null ? null : Session.InstalledNames?.Contains(name);
 
     private ModelsQuery _query = ModelsQuery.Default;
     private PicksQuery _picksQuery = PicksQuery.Default;
@@ -400,6 +403,8 @@ public sealed partial class ModelsPage : AppPageBase
             _tableFor = query;
             if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
             TakePicksFromTable();
+            // The counts of an earlier fit do not stay beside an error.
+            if (!load.IsReady && load.Outcome != ModelsOutcome.Cancelled && query.IsUnrestrictedFit) Session.FullSummary = null;
             if (load.IsReady)
             {
                 TakeSystem(load.System, Session.EngineStamp ?? "");
@@ -412,7 +417,7 @@ public sealed partial class ModelsPage : AppPageBase
                     if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
                     if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
                     if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
-                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; }
+                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; Session.InstalledNames = facts.Installed; }
                     FillQuantBoxes();
                 }
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
@@ -626,7 +631,8 @@ public sealed partial class ModelsPage : AppPageBase
         var picksChanged = !picks.SameCall(_picksQuery);
         _picksQuery = Session.Picks = picks;
         SyncMakers();
-        if (callChanged)
+        if (ModelsCallRules.SkipsCall(next) && (_tableRunning || _tableWaiting)) StartTable(); // stops the call
+        else if (callChanged)
         {
             if (Session.Cache.TableMatching(next) is { } kept) UseTable(next, kept);
             else StartTable();
@@ -1191,12 +1197,24 @@ public sealed partial class ModelsPage : AppPageBase
         return boxes.Where(b => b.IsChecked == true).Select(b => (T)b.Tag).ToHashSet();
     }
 
+    /// <summary>The box's number as llmfit takes it: whole. A typed fraction is rounded in the box too.</summary>
+    private int? WholeNumber(NumberBox box)
+    {
+        if (double.IsNaN(box.Value)) return null;
+        var whole = (int)Math.Round(box.Value);
+        if (box.Value != whole)
+        {
+            _syncing = true;
+            try { box.Value = whole; } finally { _syncing = false; }
+        }
+        return whole;
+    }
+
     private PicksQuery PicksFromControls()
     {
-        var limit = double.IsNaN(PickLimitBox.Value) ? (int?)null : (int)PickLimitBox.Value;
         return new PicksQuery
         {
-            Limit = limit,
+            Limit = WholeNumber(PickLimitBox),
             UseCase = Selected(UseCaseBox) as string is { Length: > 0 } u ? u : null,
             // llmfit's default is marginal: pass --min-fit only when the user chose another level.
             MinFit = Selected(MinFitBox) as string is { } m && m != "marginal" ? m : null,
@@ -1241,7 +1259,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void LimitBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_syncing) return;
-        var limit = double.IsNaN(sender.Value) || sender.Value < 1 ? (int?)null : (int)Math.Round(sender.Value);
+        var limit = WholeNumber(sender) is { } n and > 0 ? n : (int?)null;
         if (limit is null && !double.IsNaN(sender.Value)) { _syncing = true; try { sender.Value = double.NaN; } finally { _syncing = false; } } // 0 means no limit
         if (limit != _query.Limit) SetQuery(_query with { Limit = limit });
     }
@@ -1255,6 +1273,7 @@ public sealed partial class ModelsPage : AppPageBase
     private void SortBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing || Selected(SortBox) is not string key) return;
+        Session.FitSortBeforeCatalogue = null; // the user's own choice stays when the table changes
         SetQuery(_query with { Sort = key });
     }
 
@@ -1270,6 +1289,7 @@ public sealed partial class ModelsPage : AppPageBase
         var next = string.Equals(key, _query.Sort, StringComparison.OrdinalIgnoreCase)
             ? _query with { Reversed = !_query.Reversed }
             : _query with { Sort = key, Reversed = false };
+        if (next.Sort != _query.Sort) Session.FitSortBeforeCatalogue = null; // as in the sort box
         SetQuery(next);
         SyncControls();
     }

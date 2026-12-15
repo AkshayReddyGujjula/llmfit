@@ -189,6 +189,8 @@
                                 <TextBlock Text="Copy path" />
                             </Button>
                         </Grid>
+                        <TextBlock x:Name="CopyPathStatusText" Style="{StaticResource AppCaptionTextStyle}" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="ThisPc_CopyPathStatus" />
 
                         <controls:LoadingBlock x:Name="ProfilesLoading" Text="Loading hardware profiles..."
                                                Visibility="Collapsed" />

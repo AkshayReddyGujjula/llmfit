@@ -81,7 +81,7 @@ public class PlanReviewRegressionTests
     [Fact]
     public void Zero_padded_global_integers_reach_llmfit_unchanged()
     {
-        Assert.True(CliInteger.TryRead("0008", 1, CliInteger.Int32Max, out var cores));
+        Assert.True(CliInteger.TryRead(" 0008 ", 1, CliInteger.Int32Max, out var cores)); // spaces from a paste do not count
         Assert.True(CliInteger.TryRead("0002048", 1, CliInteger.Int32Max, out var cap));
         var hardware = new WhatIfInput { CpuCores = cores, MaxContext = cap };
         var invocation = hardware.Apply(LlmFitCommands.Fit(g: hardware.ToGlobals()));

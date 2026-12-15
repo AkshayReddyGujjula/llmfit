@@ -154,8 +154,8 @@ public sealed partial class ThisPcPage : AppPageBase
     private async Task StartLoadAsync()
     {
         CancelAll();
-        CopyStatusText.Visibility = Visibility.Collapsed;
-        CopyStatusText.Text = "";
+        CopyStatusText.Visibility = CopyPathStatusText.Visibility = Visibility.Collapsed;
+        CopyStatusText.Text = CopyPathStatusText.Text = "";
 
         if (IsToolRun)
         {
@@ -266,7 +266,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (_state.Profiles.ProfilesPath is { Length: > 0 } p)
         {
-            CopyToClipboard(p, "Copied profiles folder path to clipboard.");
+            CopyToClipboard(p, "Copied profiles folder path to clipboard.", CopyPathStatusText);
         }
     }
 
@@ -274,7 +274,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (_state.Doctor.Markdown is { Length: > 0 } md)
         {
-            CopyToClipboard(md, "Copied doctor report to clipboard.");
+            CopyToClipboard(md, "Copied doctor report to clipboard.", CopyStatusText);
         }
     }
 
@@ -477,7 +477,7 @@ public sealed partial class ThisPcPage : AppPageBase
         }
     }
 
-    private void CopyToClipboard(string text, string confirmation)
+    private static void CopyToClipboard(string text, string confirmation, TextBlock status)
     {
         try
         {
@@ -485,14 +485,13 @@ public sealed partial class ThisPcPage : AppPageBase
             pkg.SetText(text);
             Clipboard.SetContent(pkg);
             Clipboard.Flush();
-            CopyStatusText.Text = confirmation;
-            CopyStatusText.Visibility = Visibility.Visible;
+            status.Text = confirmation;
         }
         catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
         {
-            CopyStatusText.Text = "Could not copy to clipboard.";
-            CopyStatusText.Visibility = Visibility.Visible;
+            status.Text = "Could not copy to clipboard.";
         }
+        status.Visibility = Visibility.Visible;
     }
 
     // ---- Rendering ----
@@ -582,7 +581,7 @@ public sealed partial class ThisPcPage : AppPageBase
             ? "No GPU detected"
             : sys.GpuVramGbText == LlmNumber.Missing
                 ? $"Count: {sys.GpuCountText}  |  VRAM: -"
-                : $"{sys.GpuVramGbText} GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |  Count: {sys.GpuCountText}";
+                : $"{sys.GpuVramGbText} GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |  Count: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
         TilesGrid.Children.Add(BuildPartTile(
             "\uE7F4", "NeutralIconStyle", "Graphics",
             sys.GpuName,
