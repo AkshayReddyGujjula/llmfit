@@ -27,10 +27,19 @@ public sealed class ModelFileTests : IDisposable
         return path;
     }
 
-    /// <summary>The last argument llmfit got from Start server, and the one from Chat.</summary>
+    /// <summary>A llama.cpp folder of our own, so that Chat does the same on a PC with and without llama.cpp.</summary>
+    private EngineDefaults WithLlamaCli()
+    {
+        var folder = Path.Combine(_fake.Dir, "llama cpp");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "llama-cli.exe"), "");
+        return new EngineDefaults { Environment = new Dictionary<string, string?> { ["LLAMA_CPP_PATH"] = folder } };
+    }
+
+    /// <summary>The model llmfit got from Start server, and the one Chat opens.</summary>
     private async Task<(string? Server, string? Chat, string? Notice)> RunBothAsync(string typed)
     {
-        using var host = _fake.Host();
+        using var host = _fake.Host(WithLlamaCli);
         var terminal = new RecordingTerminal();
         var session = new GetModelsSession(host, new TestNetwork(), terminal) { ModelsDir = _models };
         if ((await session.StartServerAsync(new RunRequest { Model = typed })).Started)
@@ -38,7 +47,44 @@ public sealed class ModelFileTests : IDisposable
         var notice = session.State.ServerNotice;
         if ((await session.OpenChatAsync(new RunRequest { Model = typed })).Opened) terminal.Sessions[0].Complete();
         return (_fake.LogLines().LastOrDefault(l => l.StartsWith("ARGS", StringComparison.Ordinal))?.Split('|')[^1],
-            terminal.Opened.SingleOrDefault()?.Arguments.Split("\" \"")[^1].TrimEnd('"'), notice);
+            terminal.Opened.SingleOrDefault() is { } chat ? ModelOf(chat.Arguments) : null, notice);
+    }
+
+    /// <summary>The model in "llama-cli" "-m" "FILE" "-ngl" ..., or the last argument of "llmfit" "run" ... "--" "NAME".</summary>
+    private static string ModelOf(string arguments)
+    {
+        var parts = arguments.Split("\" \"");
+        var m = Array.IndexOf(parts, "-m");
+        return m >= 0 ? parts[m + 1] : parts[^1].TrimEnd('"');
+    }
+
+    /// <summary>llmfit adds "-cnv", which today's llama-cli refuses, so the app opens llama-cli itself.</summary>
+    [Fact]
+    public void Chat_OpensLlamaCliOnTheFile_WithoutCnv()
+    {
+        var file = Add("my model.gguf");
+        string Line(RunRequest r)
+        {
+            var start = ChatTerminal.Build(FakeEngine.Exe, WithLlamaCli(), r, _models, out var why);
+            Assert.True(start is not null, why);
+            return start!.Arguments;
+        }
+        var cli = Path.Combine(_fake.Dir, "llama cpp", "llama-cli.exe");
+        Assert.Equal($"/d /v:off /s /k \"\"{cli}\" \"-m\" \"{file}\" \"-ngl\" \"-1\" \"-c\" \"4096\"\"", Line(new RunRequest { Model = file }));
+        Assert.Equal($"/d /v:off /s /k \"\"{cli}\" \"-m\" \"{file}\" \"-ngl\" \"0\" \"-c\" \"2048\"\"", Line(new RunRequest { Model = file, Ngl = 0, CtxSizeU32 = 2048 }));
+        // A name that fits no file still goes to llmfit, which says so.
+        Assert.StartsWith($"/d /v:off /s /k \"\"{FakeEngine.Exe}\" \"--no-dashboard\" \"run\"", Line(new RunRequest { Model = "gone" }));
+        Assert.StartsWith($"/d /v:off /s /k \"\"{FakeEngine.Exe}\" \"--no-dashboard\" \"run\"", Line(new RunRequest { Model = file + "x" }));
+    }
+
+    [Fact]
+    public void LlamaCli_IsTheFirstOneOnThePath()
+    {
+        WithLlamaCli();
+        var folder = Path.Combine(_fake.Dir, "llama cpp");
+        Assert.Equal(Path.Combine(folder, "llama-cli.exe"), ChatTerminal.LlamaCli($"{_models};;relative; \"{folder}\" ;C:\\Windows"));
+        Assert.Null(ChatTerminal.LlamaCli(@"C:\Windows;relative"));
+        Assert.Null(ChatTerminal.LlamaCli(null));
     }
 
     [Theory]

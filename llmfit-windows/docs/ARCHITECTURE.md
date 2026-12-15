@@ -256,9 +256,10 @@ What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always 
 | `update` | Text. Banner (:3056), one line per step from the update callback (:3060), then the summary. `--json` is ignored. | `Update failed: ...` (:3078). | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
 | `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout) and holds the one-long-task slot while it runs. |
 
-`run` without `--server` starts llama-cli's interactive chat. The app closes llmfit's stdin and has no console, so
-the chat has no input (not tried on this laptop); pages should offer `run --server`, where the model runs until
-Stop.
+`run` without `--server` starts llama-cli's interactive chat, and always with `-cnv`. llama-cli of build 13171 refuses that
+("error: invalid argument: -cnv"), and chat is on by itself there. So "Chat in a terminal" (`ChatTerminal`) opens the first
+`llama-cli.exe` on the child's PATH itself, with `-m`, `-ngl` and `-c` as llmfit would pass them. When llama-cli or the
+model file is not found, it opens `llmfit run`, and llmfit says what is missing.
 
 ## Tests and fixtures
 

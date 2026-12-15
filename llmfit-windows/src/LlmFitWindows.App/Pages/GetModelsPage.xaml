@@ -204,7 +204,7 @@
                         <TextBlock Text="Run with llama.cpp" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Style="{StaticResource FieldLabelStyle}"
-                                   Text="llmfit run starts your installed llama.cpp on a GGUF file. Choose a model you downloaded, or type its name or full path. The llama.cpp folder comes from Settings." />
+                                   Text="Runs a GGUF file with your installed llama.cpp. Choose a model you downloaded, or type its name or full path. The llama.cpp folder comes from Settings." />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock Text="Model file" Style="{StaticResource FieldLabelStyle}" />
@@ -272,7 +272,7 @@
                         <Button x:Name="ChatButton" Content="Chat in a terminal" Click="ChatButton_Click"
                                 AutomationProperties.AutomationId="GetModels_Chat" />
                         <Button x:Name="StopChatButton" Content="Stop chat" MinWidth="96" Click="StopChatButton_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Stop the terminal chat (ends the console, llmfit and llama-cli)"
+                                AutomationProperties.Name="Stop the terminal chat (ends the console and llama-cli)"
                                 AutomationProperties.AutomationId="GetModels_StopChat" />
                         <Button x:Name="StartServerButton" Content="Start server" Style="{StaticResource AccentButtonStyle}"
                                 Click="StartServerButton_Click" AutomationProperties.AutomationId="GetModels_StartServer" />

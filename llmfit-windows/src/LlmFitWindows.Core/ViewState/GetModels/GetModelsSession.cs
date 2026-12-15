@@ -740,7 +740,7 @@ public sealed class GetModelsSession
 
     // ---------------- chat in a terminal ----------------
 
-    /// <summary>Opens a contained console window running <c>llmfit run &lt;model&gt;</c> (llmfit's own chat), backed
+    /// <summary>Opens a contained console window running llama.cpp's own chat (<see cref="ChatTerminal"/>), backed
     /// by the shared version gate, the one-long-task slot, and a kill-on-close Job Object with a Stop handle.</summary>
     public async Task<ChatStart> OpenChatAsync(RunRequest r, CancellationToken ct = default)
     {

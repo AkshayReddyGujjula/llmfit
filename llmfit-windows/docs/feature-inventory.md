@@ -29,7 +29,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | cmd-download | download | command | app | GetModels | via `download <model> --json --no-dashboard`. Downloads GGUF through llama.cpp's provider. Progress is text. Cancel stops the process tree. |
 | cmd-hf-search | hf-search | command | app | GetModels | via `hf-search <query> --json --no-dashboard`. Returns a text table of GGUF repositories. |
 | cmd-update | update | command | app | Updates | via `update --json --no-dashboard`. Refreshes the Hugging Face model cache and prints progress text. |
-| cmd-run | run | command | app | GetModels | via `run <model-or-path> --json --no-dashboard`. Launches llama-cli with inherited terminal I/O. Use `run <model-or-path> --server --json --no-dashboard` for llama-server. |
+| cmd-run | run | command | app | GetModels | via `run <model-or-path> --json --no-dashboard`. Launches llama-cli with inherited terminal I/O; the app opens the same llama-cli itself, without `-cnv` (see `ARCHITECTURE.md`). Use `run <model-or-path> --server --json --no-dashboard` for llama-server. |
 | cmd-serve | serve | command | left-out | - | REST API and web dashboard server. The app invokes the CLI directly. |
 | cmd-bench | bench | command | app | Benchmark | via `bench <model> --json --no-dashboard`. Returns throughput results. Quality, routing and tool-call probes use their own flags. |
 | cmd-cluster | cluster | command | left-out | - | Multi-node cluster configuration. |
