@@ -10,7 +10,7 @@ namespace LlmFitWindows.Core.ViewState.GetModels;
 /// 4096 context).</summary>
 public sealed record RunRequest
 {
-    /// <summary>A GGUF path, or part of a GGUF file name in llmfit's models folder (llmfit matches it).</summary>
+    /// <summary>A GGUF path, or the name of a model in llmfit's models folder (<see cref="ModelFiles.Resolve"/>).</summary>
     public required string Model { get; init; }
     public int? Port { get; init; }
     public int? Ngl { get; init; }
@@ -338,7 +338,8 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 /// (llama-cli), exactly as on the command line. The window is <c>cmd.exe /k</c>, so it stays open after llmfit
 /// ends and llmfit's own messages (for example "llama-cli not found in PATH.") stay readable. The arguments come
 /// from <see cref="LlmFitCommands.Run"/> with the user's settings applied by <see cref="EngineDefaults.ApplyTo"/>
-/// (the llama.cpp folder through <see cref="LlamaCppLocation"/>), the same as every other llmfit call.
+/// (the llama.cpp folder through <see cref="LlamaCppLocation"/>, PATH through <see cref="ChildPath"/>), the same as
+/// every other llmfit call.
 /// </summary>
 public static class ChatTerminal
 {
@@ -395,6 +396,7 @@ public static class ChatTerminal
             if (v is null) start.Environment.Remove(k);
             else start.Environment[k] = v;
         }
+        ChildPath.Set(start.Environment);
         return start;
     }
 }
