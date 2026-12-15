@@ -83,7 +83,8 @@ Store signs the package after the upload. Nothing is uploaded.
   from the Start menu. A direct start of the exe in that folder runs it as a normal app, not as a package. Remove it with
   `Get-AppxPackage LLMFitWindows.StoreTest | Remove-AppxPackage`.
 - **Private folders:** Windows keeps a new folder that a packaged app makes under `AppData` private to the app and deletes
-  it with the app. Programs outside the package, such as llama.cpp, cannot read it.
+  it with the app. Programs outside the package, such as llama.cpp, cannot read it. So when llmfit has no models folder
+  yet, the packaged app gives it `%USERPROFILE%\llmfit\models` (`LLMFIT_MODELS_DIR`). Models there stay after an uninstall.
 
 ## Where the app keeps its settings
 

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.Core;
+using LlmFitWindows.Core.Settings;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.ViewState.ModelDetail;
 using Microsoft.UI.Xaml;
@@ -52,6 +53,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         InitializeComponent();
         InstallCommandText.Text = InstallCommand;
+        if (StorePackage.IsPackaged) ModelsDirBox.PlaceholderText = ModelFiles.Folder(null); // not llmfit's usual folder
         PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
