@@ -81,6 +81,8 @@ public sealed class HomeStripTests
         var rows = ModelsLoad.FitRows(doc);
         var facts = TableFacts.From(rows);
         Assert.Equal(["b"], facts.Installed); // Model detail's mark: llmfit info never looks for installed models
+        // A call with a limit or chosen makers is newer for its own rows only.
+        Assert.Equal(["b", "other"], facts.InstalledAfter(new HashSet<string> { "a", "other" }).Order());
         var view = ModelsView.Build(ModelsQuery.Default, rows, null);
         Assert.Equal(view.ProviderOptions, facts.ProviderOptions);
         Assert.Equal(view.QuantOptions, facts.QuantOptions);

@@ -66,4 +66,8 @@ public sealed record TableFacts(IReadOnlyList<string> ProviderOptions, IReadOnly
     public static TableFacts From(IReadOnlyList<ModelRowView> rows) =>
         new(ModelsView.ProvidersIn(rows), ModelsView.QuantsIn(rows), FitSummary.From(rows), rows.Where(r => !r.NonRunnable).Select(r => r.Name).ToHashSet(StringComparer.Ordinal),
             rows.Where(r => r.Installed).Select(r => r.Name).ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>The installed models after this call: it is newer for its own rows, and says nothing about the rest.</summary>
+    public IReadOnlySet<string> InstalledAfter(IReadOnlySet<string>? before) =>
+        (before ?? new HashSet<string>()).Where(n => !Names.Contains(n)).Concat(Installed).ToHashSet(StringComparer.Ordinal);
 }

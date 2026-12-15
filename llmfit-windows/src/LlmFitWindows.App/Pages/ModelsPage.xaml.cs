@@ -66,8 +66,9 @@ public sealed partial class ModelsPage : AppPageBase
     /// <summary>The names of the models llmfit scored for this PC, or null until it has done so with the settings of now.</summary>
     internal static IReadOnlySet<string>? ScoredNames => Session.EngineStamp == CurrentEngineStamp() ? Session.ScoredNames : null;
 
-    /// <summary>Whether llmfit's last fit found this model installed, or null when there was no fit with the settings of now.</summary>
-    internal static bool? IsInstalled(string name) => ScoredNames is null ? null : Session.InstalledNames?.Contains(name);
+    /// <summary>Whether llmfit's last fit found this model installed, or null when no fit with the settings of now tells.</summary>
+    internal static bool? IsInstalled(string name) =>
+        Session.EngineStamp == CurrentEngineStamp() && Session.InstalledNames?.Contains(name) == true ? true : ScoredNames is null ? null : false;
 
     private ModelsQuery _query = ModelsQuery.Default;
     private PicksQuery _picksQuery = PicksQuery.Default;
@@ -148,7 +149,7 @@ public sealed partial class ModelsPage : AppPageBase
             Session.QuantOptions = [];
             Session.OptionsComplete = false;
             Session.FullSummary = null;
-            Session.ScoredNames = null;
+            Session.ScoredNames = Session.InstalledNames = null;
         }
         Session.EngineStamp = stamp;
         _visit = Session.Cache.Begin(stamp);
@@ -417,7 +418,8 @@ public sealed partial class ModelsPage : AppPageBase
                     if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
                     if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
                     if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
-                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; Session.InstalledNames = facts.Installed; }
+                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; }
+                    Session.InstalledNames = query.IsUnrestrictedFit ? facts.Installed : facts.InstalledAfter(Session.InstalledNames);
                     FillQuantBoxes();
                 }
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
