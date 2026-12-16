@@ -310,7 +310,7 @@ public static class CompareViewStateBuilder
             ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
             ("Backend", LlmFitCliFormat.Backend(s.Backend)),
             ("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : Show(s.GpuName)),
-            ("GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
+            (s.GpuCount?.AsLong > 1 ? "GPU memory (per card)" : "GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
         };
         if (s.UnifiedMemory is bool u) rows.Add(("Unified memory", u ? "Yes" : "No"));
         return rows;
