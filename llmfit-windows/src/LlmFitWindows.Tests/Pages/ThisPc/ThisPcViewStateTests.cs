@@ -118,6 +118,9 @@ public sealed class ThisPcViewStateTests
             + "\nPlease do not post it on the llmfit project.\nRead it before you send it.\n\n" + report,
             DoctorView.EmailText(report, "1.0.2", info));
         Assert.Contains(ProductInfo.SupportEmail + ".", DoctorView.EmailHint);
+        // The other button reads "Run doctor" before and "Refresh doctor" after the report: name the one that stays.
+        Assert.Contains("Copy report", DoctorView.EmailHint);
+        Assert.DoesNotContain("Run doctor", DoctorView.EmailHint);
     }
 
     [Fact]
