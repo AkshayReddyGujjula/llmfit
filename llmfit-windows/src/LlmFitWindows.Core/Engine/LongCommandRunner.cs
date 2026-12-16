@@ -858,7 +858,13 @@ public sealed class LongCommandRunner : IDisposable
         }
     }
 
-    private static async Task PumpAsync(StreamReader reader, LongCommand cmd, bool fromStderr)
+    // These pipes use synchronous handles. A blocked read needs its own thread so cancellation and
+    // shutdown can still run on the pool while a server and a benchmark are both waiting for output.
+    internal static Task PumpAsync(StreamReader reader, LongCommand cmd, bool fromStderr) =>
+        Task.Factory.StartNew(() => Pump(reader, cmd, fromStderr), CancellationToken.None,
+            TaskCreationOptions.LongRunning | TaskCreationOptions.DenyChildAttach, TaskScheduler.Default);
+
+    private static void Pump(StreamReader reader, LongCommand cmd, bool fromStderr)
     {
         // The bench document may be one line, so its stdout has only the limit of the whole document.
         var isBenchDocument = cmd.Kind == LlmFitCommandKind.Bench && !fromStderr;
@@ -867,7 +873,7 @@ public sealed class LongCommandRunner : IDisposable
         try
         {
             int n;
-            while ((n = await reader.ReadAsync(buf.AsMemory()).ConfigureAwait(false)) > 0)
+            while ((n = reader.Read(buf, 0, buf.Length)) > 0)
                 foreach (var line in splitter.Feed(buf.AsSpan(0, n))) cmd.OnLine(line, fromStderr);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* the pipe closed */ }
