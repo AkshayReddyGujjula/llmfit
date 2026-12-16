@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
@@ -590,26 +591,29 @@ public sealed class GetModelsSessionTests
     [Fact]
     public async Task Server_ListeningLine_TransitionsFromStartingToRunning()
     {
+        const string startLine = @"Starting llama-server on port 8081 with C:\m\a.gguf...";
+        const string listeningLine = "main: server is listening on http://127.0.0.1:8081 - starting the main loop";
         using var fake = new FakeEngine().Scenario(new
         {
-            steps = new object[]
-            {
-                new { @out = "Starting llama-server on port 8081 with C:\\m\\a.gguf...\n" },
-                new { sleep_ms = 250 },
-                new { err = "main: server is listening on http://127.0.0.1:8081 - starting the main loop\n" },
-                new { hang = true },
-            },
+            // One pipe preserves the line order, even when both arrive before the test can observe them.
+            steps = new object[] { new { @out = startLine + "\n" + listeningLine + "\n" }, new { hang = true } },
             exit = 0,
         });
         var (session, host, _, _) = Make(fake);
         using (host)
         {
+            var snapshots = new ConcurrentQueue<ServerState>();
+            session.Changed += () => snapshots.Enqueue(session.State.Server);
+
             await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
-            await Wait.UntilAsync(() => session.State.Server.StartLine is not null);
-            Assert.Equal(ServerPhase.Starting, session.State.Server.Phase);
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running);
-            Assert.Equal("main: server is listening on http://127.0.0.1:8081 - starting the main loop", session.State.Server.ListeningLine);
-            Assert.Equal("8081", session.State.Server.Port);
+            await Wait.UntilAsync(() => snapshots.Any(state => state.Phase == ServerPhase.Running));
+
+            var states = snapshots.ToArray();
+            var firstRunning = Array.FindIndex(states, state => state.Phase == ServerPhase.Running);
+            Assert.Contains(states.Take(firstRunning), state =>
+                state.Phase == ServerPhase.Starting && state.StartLine == startLine && state.ListeningLine is null);
+            Assert.Equal(listeningLine, states[firstRunning].ListeningLine);
+            Assert.Equal("8081", states[firstRunning].Port);
             session.StopServer();
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Stopped);
         }
