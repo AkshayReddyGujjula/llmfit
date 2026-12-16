@@ -279,6 +279,7 @@ public sealed partial class MainWindow : Window
     private void FitSmallestSize()
     {
         if (AppWindow?.Presenter is not OverlappedPresenter op) return;
+        if (op.State == OverlappedPresenterState.Minimized) return; // minimized, it stands far outside every screen
         var work = WorkArea(DisplayAreaFallback.Nearest);
         if (work.Width <= 0 || work.Height <= 0) return;
         var fit = WindowSizes.Fit(work.X, work.Y, work.Width, work.Height, Scale);
