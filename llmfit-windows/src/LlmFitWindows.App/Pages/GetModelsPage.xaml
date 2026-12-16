@@ -90,7 +90,7 @@
                         <TextBlock Text="Download" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Style="{StaticResource FieldLabelStyle}"
-                                   Text="llmfit download fetches one GGUF file (and its parts) into llama.cpp's models folder. With no quantization, llmfit picks the file that fits your memory." />
+                                   Text="llmfit download fetches one GGUF file (and its parts) into the models folder. With no quantization, llmfit picks the file that fits your memory." />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock Text="Repository or model name" Style="{StaticResource FieldLabelStyle}" />
@@ -250,7 +250,7 @@
                             <TextBlock Text="This needs llama.cpp on this PC." Style="{StaticResource AppBodySmallTextStyle}"
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="To install it, run this command in Terminal. Then choose Check again." Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock Text="To install it, run this command in PowerShell or Terminal. Then choose Check again. If that is not possible on this PC, download llama.cpp yourself and choose its folder in Settings." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock x:Name="InstallCommandText" Style="{StaticResource CodeTextStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Copy" Click="CopyInstallCommand_Click"

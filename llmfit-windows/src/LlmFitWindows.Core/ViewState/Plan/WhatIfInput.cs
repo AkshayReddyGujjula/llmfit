@@ -64,7 +64,7 @@ public sealed record WhatIfInput
 
     /// <summary>Why the sizing fields are off while a profile is chosen (<c>main.rs:270</c>).</summary>
     public const string ProfileConflict =
-        "The machine chosen above already sets the memory, RAM and CPU cores, so llmfit does not take those as well.";
+        "llmfit does not take a chosen machine together with your own graphics memory, RAM or CPU cores.";
 
     /// <summary>Hardware plan uses its own required context (main.rs, Commands::Plan).</summary>
     public WhatIfInput ForTab(PlanTab tab) =>

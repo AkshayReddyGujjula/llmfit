@@ -54,6 +54,28 @@ public sealed class ThisPcViewStateTests
         Assert.Equal("Not running", provider.ServerRunningText);
     }
 
+    [Theory]
+    [InlineData(false, "llama-cli.exe", null, "Not checked by llmfit")]
+    [InlineData(false, null, "llama-server.exe", "Not checked by llmfit")]
+    [InlineData(false, "llama-cli.exe", "llama-server.exe", "Not checked by llmfit")]
+    [InlineData(false, " ", null, "Not running")]
+    [InlineData(true, null, null, "Running")]
+    [InlineData(null, "llama-cli.exe", null, "-")]
+    public void Llama_server_status_distinguishes_a_skipped_probe(bool? running, string? cli, string? server, string expected)
+    {
+        var doc = new SystemDocument
+        {
+            Providers = new Dictionary<string, ProviderStatus>
+            {
+                ["llama.cpp"] = new() { ServerRunning = running, LlamaCliPath = cli, LlamaServerPath = server },
+            },
+        };
+
+        var provider = Assert.Single(ThisPcViewStateBuilder.BuildSystem(doc).Providers);
+        Assert.Equal(running, provider.ServerRunning);
+        Assert.Equal(expected, provider.ServerRunningText);
+    }
+
     [Fact]
     public async Task Real_hardware_fixtures_build_profiles_detail_and_path()
     {
@@ -210,7 +232,7 @@ public sealed class ThisPcViewStateTests
             },
         };
         var noGpu = ThisPcViewStateBuilder.BuildSystem(noGpuDoc);
-        Assert.Equal("Not detected", noGpu.GpuName);
+        Assert.Equal("None that llmfit can use", noGpu.GpuName);
         Assert.Equal("-", noGpu.GpuVramGbText);
         Assert.Empty(noGpu.Gpus);
 

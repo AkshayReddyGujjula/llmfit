@@ -547,6 +547,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             cmdGrid.Children.Add(codeBox);
             cmdGrid.Children.Add(copyCmdBtn);
             basisPanel.Children.Add(cmdGrid);
+            basisPanel.Children.Add(Caption("For a terminal with llama-bench from llama.cpp and a downloaded model file. In this app, use Benchmark with a running server."));
         }
 
         var basisCard = WrapCard(basisPanel, "ModelDetail_EstimateBasis");
@@ -678,6 +679,8 @@ public sealed partial class ModelDetailPage : AppPageBase
                 }
                 sourcesPanel.Children.Add(item);
             }
+            if (m.GgufSources.Any(src => src.DownloadCommand is not null))
+                sourcesPanel.Children.Add(Caption("For a terminal where llmfit is installed on its own. In this app, use Get models."));
         }
         var sourcesCard = WrapCard(sourcesPanel, "ModelDetail_Sources");
 

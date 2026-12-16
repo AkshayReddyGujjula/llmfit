@@ -173,8 +173,8 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | env-docker-model-runner-host | DOCKER_MODEL_RUNNER_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the Docker Model Runner endpoint for installed model detection. |
 | env-lmstudio-host | LMSTUDIO_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the LM Studio endpoint for installed model detection. |
 | env-lmstudio-api-key | LMSTUDIO_API_KEY | env | app | Settings | via `fit --json --no-dashboard`. Sets the LM Studio bearer token for installed model detection. |
-| env-vllm-host | VLLM_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the vLLM endpoint for installed model detection and `bench`. Wins over `VLLM_PORT`. |
-| env-vllm-port | VLLM_PORT | env | app | Settings | via `bench <model> --provider vllm --json --no-dashboard`. Sets the port on this PC for installed model detection and `bench` when `VLLM_HOST` is not set. Default 8000. |
+| env-vllm-host | VLLM_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the vLLM endpoint for installed model detection. Default http://localhost:8000. |
+| env-vllm-port | VLLM_PORT | env | app | Settings | via `bench <model> --provider vllm --json --no-dashboard`. Sets the port on this PC for `bench` without `--url`. Default 8000. |
 | env-mlx-lm-host | MLX_LM_HOST | env | app | Settings | via `bench <model> --provider mlx --json --no-dashboard`. Sets the MLX server endpoint. Default http://localhost:8080. |
 | env-ramalama-host | RAMALAMA_HOST | env | app | Settings | via `fit --json --no-dashboard`. Sets the RamaLama endpoint for installed model detection. |
 | env-ferrum-host | FERRUM_HOST | env | app | Settings | via `bench <model> --provider ferrum --json --no-dashboard`. Sets the Ferrum endpoint. Default http://localhost:8000. |
