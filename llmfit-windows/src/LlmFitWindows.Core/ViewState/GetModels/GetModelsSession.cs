@@ -31,6 +31,7 @@ public sealed record ChatStart(bool Opened, string? Reason);
 public sealed class GetModelsSession
 {
     private const int KeepLogLines = 400;
+    private const int KeepLogChars = 1024 * 1024;
     private static readonly Lazy<GetModelsSession> s_shared =
         new(() => new GetModelsSession(EngineHost.Shared, new WindowsNetworkStatus(), new ConsoleTerminalLauncher()));
 
@@ -1032,11 +1033,18 @@ public sealed class GetModelsSession
         return lines.Skip(start).Take(end - start).ToList();
     }
 
-    private static IReadOnlyList<string> Append(IReadOnlyList<string> lines, string line)
+    internal static IReadOnlyList<string> Append(IReadOnlyList<string> lines, string line, int keepChars = KeepLogChars)
     {
         var next = new List<string>(lines.Count + 1);
         next.AddRange(lines.Count >= KeepLogLines ? lines.Skip(lines.Count - KeepLogLines + 1) : lines);
         next.Add(line);
+        long chars = 0;
+        foreach (var l in next) chars += l.Length;
+        while (chars > keepChars && next.Count > 1)
+        {
+            chars -= next[0].Length;
+            next.RemoveAt(0);
+        }
         return next;
     }
 

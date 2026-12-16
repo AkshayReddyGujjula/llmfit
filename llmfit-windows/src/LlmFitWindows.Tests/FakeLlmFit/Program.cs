@@ -17,6 +17,7 @@ using System.Text.Json;
 //        { "err": "text" },         // write to stderr
 //        { "sleep_ms": 200 },       // wait
 //        { "rubbish_bytes": 3000000 }, // write that much non-JSON to stdout
+//        { "repeat": { "text": "x", "times": 1000, "err": true } }, // write a text many times; without "times" until killed
 //        { "half_file": "<path>" }, // write the first half of a file (a cut-off document)
 //        { "hang": true }           // sleep for ten minutes (a hang; the test must kill it)
 //      ],
@@ -122,6 +123,15 @@ if (scenarioDoc is not null)
                         var total = p.Value.GetInt32();
                         for (var written = 0; written < total; written += junk.Length) stdout.Write(junk);
                         stdout.Flush();
+                        break;
+                    }
+                    case "repeat":
+                    {
+                        var bytes = Encoding.UTF8.GetBytes(p.Value.GetProperty("text").GetString()!);
+                        var times = p.Value.TryGetProperty("times", out var t) ? t.GetInt64() : long.MaxValue;
+                        var to = p.Value.TryGetProperty("err", out var toErr) && toErr.GetBoolean() ? stderr : stdout;
+                        for (long i = 0; i < times; i++) to.Write(bytes);
+                        to.Flush();
                         break;
                     }
                     case "hang": Thread.Sleep(TimeSpan.FromMinutes(10)); break;
