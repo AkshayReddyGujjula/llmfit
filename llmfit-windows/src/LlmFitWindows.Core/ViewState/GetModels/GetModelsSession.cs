@@ -571,14 +571,13 @@ public sealed class GetModelsSession
                 var savedTo = saved?.SavedTo ?? o.SavedTo!;
                 var savedLine = saved?.SavedLine ?? ("Saved to: " + savedTo);
                 var isSharded = saved?.IsSharded ?? false;
-                var runTarget = saved is not null ? saved.RunTarget : (!Directory.Exists(savedTo) ? savedTo : null);
                 return d with
                 {
                     Phase = TaskPhase.Done,
                     SavedTo = savedTo,
                     SavedLine = savedLine,
                     IsSharded = isSharded,
-                    RunTarget = runTarget,
+                    RunTarget = saved?.RunTarget, // without llmfit's line it could be a folder
                     ErrorLines = errors,
                 };
         }
