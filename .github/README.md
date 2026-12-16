@@ -20,7 +20,7 @@ LLMFit for Windows looks at your processor, memory and graphics, checks more tha
 2. Double-click it. The first start unpacks the app and checks its files, which takes a few seconds longer.
 3. Windows may say "Windows protected your PC", because the file is not signed. Choose **More info**, then **Run anyway**. The release page has the SHA-256, so you can check your download.
 
-It needs 64-bit Windows 10 or 11. It has been tested on Windows 11 only.
+It needs 64-bit Windows 10 or 11. It has been tested on a Windows 11 laptop and on virtual PCs with Windows 11 and Windows 10 (version 22H2). Laptops with a Snapdragon processor have not been tested yet.
 
 ## What it can do
 
@@ -44,7 +44,7 @@ It can also search Hugging Face, download a model, run it with llama.cpp, measur
 
 ## Something wrong?
 
-Open **This PC** in the app, choose **Run doctor** and then **Copy report**. Paste it into an email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com) and say which laptop you have, what you did and what happened. Please read the report before you send it: it has hardware names, driver versions and memory sizes.
+Open **This PC** in the app, go down to **Diagnostic report (doctor)** and choose **Copy report**. Paste it into an email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com) and say which laptop you have, what you did and what happened. Please read the report before you send it: it has hardware names, driver versions and memory sizes.
 
 Please do not post problems with this app on the llmfit project.
 
