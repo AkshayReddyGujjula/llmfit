@@ -117,7 +117,7 @@
                               Foreground="{ThemeResource AccentBrush}"
                               AutomationProperties.AccessibilityView="Raw" />
                     <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Using per-user settings folder" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
+                        <TextBlock x:Name="StorageFallbackTitle" Text="Using per-user settings folder" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
                                    Foreground="{ThemeResource AccentBrush}" />
                         <TextBlock x:Name="StorageFallbackMessage" Style="{StaticResource AppCaptionTextStyle}" />
                     </StackPanel>

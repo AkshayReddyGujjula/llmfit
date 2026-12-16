@@ -178,11 +178,15 @@ public sealed partial class SettingsPage : AppPageBase
                 SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
             }
             SetBanner(StorageFallbackBanner, StorageFallbackMessage, state.StorageFallbackNote);
+            StorageFallbackTitle.Text = state.StorageFallbackTitle ?? "";
             SetBanner(StorageProblemBanner, StorageProblemMessage, state.StorageProblem);
 
-            StorageFooterText.Text = state.StorageKind == DataFolderKind.Portable
-                ? $"Settings folder (portable): {state.StoragePath}"
-                : $"Settings folder: {state.StoragePath}";
+            StorageFooterText.Text = state.StorageKind switch
+            {
+                DataFolderKind.Portable => $"Settings folder (portable): {state.StoragePath}",
+                DataFolderKind.Package => $"Settings folder (installed app): {state.StoragePath}",
+                _ => $"Settings folder: {state.StoragePath}",
+            };
         }
         finally
         {

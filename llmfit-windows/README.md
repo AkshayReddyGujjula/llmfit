@@ -94,7 +94,9 @@ The app's own settings are the light or dark theme and the engine options on the
 server address, a custom models file, the addresses of Ollama, LM Studio, Docker Model Runner, vLLM, MLX, RamaLama and
 Ferrum, and the LM Studio key (encrypted for this Windows user). They are in `settings.json` beside the exe you start when
 that folder can be written to, so a USB stick keeps its settings. Otherwise they go to
-`%LOCALAPPDATA%\LlmFitWindows\settings.json`. Logs go to a `logs` folder beside the settings and are kept 7 days.
+`%LOCALAPPDATA%\LlmFitWindows\settings.json`. The packaged app keeps them in its own folder,
+`%LOCALAPPDATA%\Packages\<package family name>\LocalState\settings.json`, which Windows removes together with the app.
+Logs go to a `logs` folder beside the settings and are kept 7 days.
 Nothing is written until it is needed. llmfit keeps its own cache, configuration and benchmark results where llmfit
 puts them; the app never edits them, it only runs llmfit commands.
 
