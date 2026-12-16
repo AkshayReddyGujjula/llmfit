@@ -61,6 +61,24 @@ public sealed class SettingsPackageFolderTests : IDisposable
     }
 
     [Fact]
+    public void Packaged_app_creates_local_state_when_the_family_folder_exists()
+    {
+        var local = Path.Combine(_root, "fresh-localappdata");
+        var familyFolder = Path.Combine(local, "Packages", Family);
+        var packageFolder = Path.Combine(familyFolder, "LocalState");
+        Directory.CreateDirectory(familyFolder);
+        Directory.CreateDirectory(Exe);
+        File.WriteAllText(Path.Combine(Exe, LlmFitWindows.Core.Settings.LauncherLink.UnpackedMarker), "");
+        Assert.False(Directory.Exists(packageFolder));
+
+        var folder = DataFolder.Resolve(null, Exe, local, packageFamilyName: Family);
+
+        Assert.Equal(DataFolderKind.Package, folder.Kind);
+        Assert.Equal(packageFolder, folder.Path);
+        Assert.True(Directory.Exists(packageFolder));
+    }
+
+    [Fact]
     public void No_package_family_keeps_the_existing_resolution()
     {
         var folder = DataFolder.Resolve(null, Exe, Local, canWrite: _ => true, packageFamilyName: "");

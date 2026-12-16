@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using LlmFitWindows.Core.Settings;
 
@@ -244,5 +245,60 @@ public sealed class SettingsStoreRecoveryTests : IDisposable
         var reloaded = new JsonSettingsStore(SettingsPath);
         Assert.Null(reloaded.Problem);
         Assert.Equal(ThemeChoice.Dark, reloaded.Current.Theme);
+    }
+
+    [Fact]
+    public void Update_does_not_retry_with_sleep_while_the_file_stays_locked()
+    {
+        Assert.Null(JsonSettingsStore.Save(SettingsPath, SampleSettings()));
+        using var hold = new FileStream(SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var store = new JsonSettingsStore(SettingsPath); // only the load at the start may wait
+        Assert.NotNull(store.Problem);
+
+        var watch = Stopwatch.StartNew();
+        store.Update(s => s with { Theme = ThemeChoice.Dark });
+        watch.Stop();
+
+        Assert.NotNull(store.Problem);
+        Assert.Equal(ThemeChoice.Dark, store.Current.Theme);
+        Assert.True(watch.ElapsedMilliseconds < 250, $"Update waited {watch.ElapsedMilliseconds} ms on a locked file.");
+    }
+
+    [Fact]
+    public async Task Problem_is_read_under_the_same_lock_as_Update()
+    {
+        var protector = new BlockingProtector();
+        var store = new JsonSettingsStore(SettingsPath, protector);
+        Assert.Null(store.Problem);
+
+        var update = Task.Run(() => store.Update(s => s with { LmStudioApiKey = "new-key" }));
+        Assert.True(protector.Entered.Wait(TimeSpan.FromSeconds(10)));
+        var read = Task.Run(() => store.Problem);
+        await Task.Delay(100);
+        Assert.False(read.IsCompleted);
+
+        protector.Release.Set();
+        await update.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Same(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.Null(await read);
+    }
+
+    private sealed class BlockingProtector : ISecretProtector
+    {
+        public ManualResetEventSlim Entered { get; } = new(false);
+        public ManualResetEventSlim Release { get; } = new(false);
+
+        public string Protect(string plainText)
+        {
+            Entered.Set();
+            Release.Wait(TimeSpan.FromSeconds(10));
+            return "protected:" + plainText;
+        }
+
+        public bool TryUnprotect(string protectedBase64, out string? plainText)
+        {
+            plainText = protectedBase64;
+            return true;
+        }
     }
 }

@@ -23,7 +23,7 @@ public static partial class ErrorReporter
     {
         get
         {
-            var logsFolder = App.Data?.LogsFolder;
+            var logsFolder = (App.Data ?? Program.Data)?.LogsFolder;
             return string.IsNullOrWhiteSpace(logsFolder)
                 ? "Something went wrong. The app could not write its log this time."
                 : ReportText.ErrorMessage(logsFolder, LauncherLink.LocalAppData,

@@ -10,9 +10,6 @@ namespace LlmFitWindows.Core;
 /// computer name or full path.</summary>
 public sealed record DoctorReportInfo(string WindowsLine, string ProcessorLine)
 {
-    public const ushort ImageFileMachineUnknown = 0x0000;
-    public const ushort ImageFileMachineI386 = 0x014C;
-    public const ushort ImageFileMachineArm = 0x01C4;
     public const ushort ImageFileMachineAmd64 = 0x8664;
     public const ushort ImageFileMachineArm64 = 0xAA64;
 
@@ -24,9 +21,8 @@ public sealed record DoctorReportInfo(string WindowsLine, string ProcessorLine)
             ReadRegistry("ProductName"),
             ReadRegistry("DisplayVersion") ?? ReadRegistry("ReleaseId"),
             ReadRegistry("CurrentBuildNumber") ?? ReadRegistry("CurrentBuild"));
-        var processor = IsWow64Process2(GetCurrentProcess(), out var processMachine, out var nativeMachine)
-            ? DescribeProcessor(processMachine, nativeMachine, StorePackage.IsPackaged)
-            : DescribeProcessorFallback(StorePackage.IsPackaged);
+        ushort? nativeMachine = IsWow64Process2(GetCurrentProcess(), out _, out var native) ? native : null;
+        var processor = DescribeProcessor(nativeMachine, RuntimeInformation.ProcessArchitecture, StorePackage.IsPackaged);
         return new DoctorReportInfo(windows, processor);
     }
 
@@ -44,17 +40,17 @@ public sealed record DoctorReportInfo(string WindowsLine, string ProcessorLine)
     }
 
     /// <summary>The processor line, for example "Processor: x64 PC, x64 app, plain app folder" or on an ARM64 PC
-    /// running the emulated x64 app "Processor: ARM64 PC, x64 app, from the Microsoft Store package". Uses the
-    /// values from IsWow64Process2, because RuntimeInformation.OSArchitecture can say x64 under emulation.</summary>
-    public static string DescribeProcessor(ushort processMachine, ushort nativeMachine, bool isPackaged)
+    /// running the emulated x64 app "Processor: ARM64 PC, x64 app, from the Microsoft Store package". The native
+    /// machine gives the PC type; RuntimeInformation.ProcessArchitecture gives the app's own type and does not lie
+    /// under ARM64 emulation.</summary>
+    public static string DescribeProcessor(ushort? nativeMachine, Architecture processArchitecture, bool isPackaged)
     {
-        var pc = MachineName(nativeMachine) ?? "unknown";
-        var app = MachineName(processMachine == ImageFileMachineUnknown ? nativeMachine : processMachine) ?? "unknown";
+        var pc = nativeMachine is { } machine && MachineName(machine) is { } pcName
+            ? pcName
+            : ArchitectureName(RuntimeInformation.OSArchitecture);
+        var app = ArchitectureName(processArchitecture);
         return $"Processor: {pc} PC, {app} app, {PackagePhrase(isPackaged)}";
     }
-
-    private static string DescribeProcessorFallback(bool isPackaged) =>
-        $"Processor: {ArchitectureName(RuntimeInformation.OSArchitecture)} PC, {ArchitectureName(RuntimeInformation.ProcessArchitecture)} app, {PackagePhrase(isPackaged)}";
 
     private static string PackagePhrase(bool isPackaged) =>
         isPackaged ? "from the Microsoft Store package" : "plain app folder";
@@ -83,8 +79,6 @@ public sealed record DoctorReportInfo(string WindowsLine, string ProcessorLine)
     {
         ImageFileMachineAmd64 => "x64",
         ImageFileMachineArm64 => "ARM64",
-        ImageFileMachineI386 => "x86",
-        ImageFileMachineArm => "ARM",
         _ => null,
     };
 

@@ -53,6 +53,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     private readonly object _gate = new();
     private readonly ISecretProtector _protector;
     private AppSettings _current;
+    private string? _problem;
     /// <summary>True when the last save failed: the same save again then tries once more.</summary>
     private bool _unsaved;
     /// <summary>True when the file could not be read at start: each Update reads it again before saving.</summary>
@@ -74,7 +75,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         _protector = protector;
         var loaded = LoadFile(FilePath, _protector);
         _current = loaded.Settings;
-        Problem = loaded.Problem;
+        _problem = loaded.Problem;
         _pendingReload = loaded.Status == SettingsLoadStatus.Unreadable;
         _brokenBackupPending = loaded.Status == SettingsLoadStatus.Broken;
     }
@@ -83,7 +84,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public AppSettings Current { get { lock (_gate) return _current; } }
 
-    public string? Problem { get; private set; }
+    public string? Problem { get { lock (_gate) return _problem; } }
 
     public event EventHandler<AppSettings>? Changed;
 
@@ -95,26 +96,20 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             if (_pendingReload)
             {
-                var reload = LoadFile(FilePath, _protector);
+                // Never save while the file stays unreadable, and never sleep here: Update runs on the window's thread.
+                var reload = LoadFile(FilePath, _protector, retry: false);
                 if (reload.Status == SettingsLoadStatus.Unreadable)
                 {
-                    // Still unreadable: change only the copy in memory. Never replace the file on disk.
                     var previous = _current;
                     var proposedNow = change(_current) ?? _current;
                     var inMemory = PrepareSecretForSave(_current, proposedNow, _protector, out var protectProblem);
                     _current = inMemory;
-                    if (inMemory == previous)
-                    {
-                        Problem = protectProblem is null
-                            ? UnreadableChangeProblem(reload.ReadError)
-                            : protectProblem + " The saved file was not changed.";
-                        return;
-                    }
-                    var earlier = _pendingChange;
-                    _pendingChange = earlier is null ? change : s => change(earlier(s));
-                    Problem = protectProblem is null
+                    _problem = protectProblem is null
                         ? UnreadableChangeProblem(reload.ReadError)
                         : protectProblem + " The saved file was not changed.";
+                    if (inMemory == previous) return;
+                    var earlier = _pendingChange;
+                    _pendingChange = earlier is null ? change : s => change(earlier(s));
                     changed = inMemory;
                 }
                 else
@@ -124,17 +119,14 @@ public sealed class JsonSettingsStore : ISettingsStore
                     {
                         case SettingsLoadStatus.Loaded:
                             _current = reload.Settings;
-                            Problem = reload.Problem;
                             _brokenBackupPending = false;
                             break;
                         case SettingsLoadStatus.Missing:
                             _current = AppSettings.Default;
-                            Problem = null;
                             _brokenBackupPending = false;
                             break;
                         default:
                             _current = AppSettings.Default;
-                            Problem = reload.Problem;
                             _brokenBackupPending = true;
                             break;
                     }
@@ -146,19 +138,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                     _pendingChange = null;
                     var proposed = change(withPending) ?? withPending;
                     var next = PrepareSecretForSave(baseSettings, proposed, _protector, out var protectProblem);
-                    _current = next;
-                    if (protectProblem is not null)
-                    {
-                        Problem = protectProblem;
-                        _unsaved = false;
-                    }
-                    else
-                    {
-                        BackupBrokenFileIfPending();
-                        Problem = Save(FilePath, next, _protector);
-                        _unsaved = Problem is not null;
-                        if (Problem is null) _brokenBackupPending = false;
-                    }
+                    _problem = Persist(next, protectProblem);
                     changed = next;
                 }
             }
@@ -167,23 +147,27 @@ public sealed class JsonSettingsStore : ISettingsStore
                 var proposed = change(_current) ?? _current;
                 if (proposed == _current && !_unsaved) return;
                 var next = PrepareSecretForSave(_current, proposed, _protector, out var protectProblem);
-                _current = next;
-                if (protectProblem is not null)
-                {
-                    Problem = protectProblem;
-                    _unsaved = false;
-                }
-                else
-                {
-                    BackupBrokenFileIfPending();
-                    Problem = Save(FilePath, next, _protector);
-                    _unsaved = Problem is not null;
-                    if (Problem is null) _brokenBackupPending = false;
-                }
+                _problem = Persist(next, protectProblem);
                 changed = next;
             }
         }
         if (changed is not null) Changed?.Invoke(this, changed);
+    }
+
+    /// <summary>Saves <paramref name="next"/> and gives the one problem to show, after the save has finished.</summary>
+    private string? Persist(AppSettings next, string? protectProblem)
+    {
+        _current = next;
+        if (protectProblem is not null)
+        {
+            _unsaved = false;
+            return protectProblem;
+        }
+        BackupBrokenFileIfPending();
+        var problem = Save(FilePath, next, _protector);
+        _unsaved = problem is not null;
+        if (problem is null) _brokenBackupPending = false;
+        return problem;
     }
 
     private string UnreadableChangeProblem(string? readError) =>
@@ -200,7 +184,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     }
 
     /// <summary>Reads the file and says what kind of read result it was, for the store's recover-before-save rule.</summary>
-    internal static SettingsLoadResult LoadFile(string path, ISecretProtector protector)
+    internal static SettingsLoadResult LoadFile(string path, ISecretProtector protector, bool retry = true)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -216,7 +200,7 @@ public sealed class JsonSettingsStore : ISettingsStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (attempt >= ReadRetryDelaysMs.Length)
+                if (!retry || attempt >= ReadRetryDelaysMs.Length)
                 {
                     return new(AppSettings.Default,
                         $"The settings file {path} could not be read now ({ex.Message}). Using the defaults for now.",

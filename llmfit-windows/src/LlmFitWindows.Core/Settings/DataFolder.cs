@@ -39,6 +39,7 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
     {
         if (!string.IsNullOrWhiteSpace(given))
             return new DataFolder(System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(given.Trim())), DataFolderKind.Given);
+        var defaultProbe = canWrite is null;
         canWrite ??= CanWriteTo;
 
         var family = (packageFamilyName ?? StorePackage.PackageFamilyName)?.Trim();
@@ -46,7 +47,13 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
             && !string.IsNullOrWhiteSpace(localAppData)
             && System.IO.Path.IsPathFullyQualified(localAppData))
         {
-            var packageFolder = System.IO.Path.Combine(localAppData, "Packages", family, "LocalState");
+            var familyFolder = System.IO.Path.Combine(localAppData, "Packages", family);
+            var packageFolder = System.IO.Path.Combine(familyFolder, "LocalState");
+            if (defaultProbe && !Directory.Exists(packageFolder) && Directory.Exists(familyFolder))
+            {
+                try { Directory.CreateDirectory(packageFolder); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
+            }
             if (canWrite(packageFolder)) return new DataFolder(packageFolder, DataFolderKind.Package);
         }
 

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
@@ -138,11 +139,11 @@ public sealed class ThisPcViewStateTests
     public void Processor_line_tells_the_pc_and_app_types_and_whether_it_is_the_store_package()
     {
         Assert.Equal("Processor: x64 PC, x64 app, plain app folder",
-            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineUnknown, DoctorReportInfo.ImageFileMachineAmd64, false));
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineAmd64, Architecture.X64, false));
         Assert.Equal("Processor: ARM64 PC, x64 app, from the Microsoft Store package",
-            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineAmd64, DoctorReportInfo.ImageFileMachineArm64, true));
-        Assert.Equal("Processor: x64 PC, x86 app, plain app folder",
-            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineI386, DoctorReportInfo.ImageFileMachineAmd64, false));
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineArm64, Architecture.X64, true));
+        Assert.Equal("Processor: ARM64 PC, ARM64 app, plain app folder",
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineArm64, Architecture.Arm64, false));
     }
 
     [Fact]
