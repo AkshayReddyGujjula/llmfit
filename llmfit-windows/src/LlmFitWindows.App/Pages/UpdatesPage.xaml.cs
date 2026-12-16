@@ -71,11 +71,11 @@ public sealed partial class UpdatesPage : AppPageBase
         _refresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _refresh = refresh;
-        StatusLoading.Visibility = Visibility.Visible;
-        RenderActions();
 
         try
         {
+            StatusLoading.Visibility = Visibility.Visible;
+            RenderActions();
             var engine = await EngineHost.Shared.CheckEngineAsync(refresh.Token);
             var manifest = await Task.Run(() => EngineManifestReader.ReadFile(
                 Path.Combine(Path.GetDirectoryName(engine.ExePath) ?? "", AboutLoader.EngineManifestFileName)), refresh.Token);
@@ -328,7 +328,23 @@ public sealed partial class UpdatesPage : AppPageBase
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Program.Log.LogWarning(ex, "Updates: could not show the end of an update or cache clear.");
+            try { StopShowingRun(command); }
+            catch (Exception again) when (again is not OutOfMemoryException)
+            {
+                Program.Log.LogWarning(again, "Updates: could not show that an update or cache clear is over.");
+            }
         }
+    }
+
+    /// <summary>After an error in showing the end: the command is over, so nothing may look as if it still ran.</summary>
+    private void StopShowingRun(LongCommand command)
+    {
+        if (!ReferenceEquals(_operation, command)) return;
+        command.Event -= OnCommandEvent;
+        _cancelling = false;
+        RenderActions();
+        if (ActivityBar.Visibility == Visibility.Visible)
+            ShowOperation("The result could not be shown", "Check the status to see the catalogue as it is now.", "", running: false);
     }
 
     private void ShowCompleted(CatalogueResult result, bool clearing)
