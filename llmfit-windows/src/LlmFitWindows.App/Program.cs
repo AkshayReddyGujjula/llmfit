@@ -158,7 +158,7 @@ public static class Program
     /// Returns the exit code.</summary>
     private static int SayAlreadyOpen(bool asAdministrator)
     {
-        LauncherLink.StartFailed();
+        LauncherLink.WindowShown(); // not StartFailed: our files are fine, the launcher need not check them all next time
         if (asAdministrator)
             ErrorReporter.ShowStartMessage($"{ProductInfo.ProductName} is already open as administrator.",
                 $"Use that window, or close it and start {ProductInfo.ProductName} again.");
