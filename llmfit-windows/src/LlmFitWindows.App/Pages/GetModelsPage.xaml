@@ -209,7 +209,7 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="Model file" Style="{StaticResource FieldLabelStyle}" />
                         <AutoSuggestBox x:Name="RunModelBox" PlaceholderText="Choose a model or type its name"
-                                        GotFocus="RunModelBox_GotFocus" TextChanged="RunModelBox_TextChanged"
+                                        GettingFocus="RunModelBox_GettingFocus" GotFocus="RunModelBox_GotFocus" TextChanged="RunModelBox_TextChanged"
                                         QuerySubmitted="RunModelBox_QuerySubmitted"
                                         AutomationProperties.Name="Model file name or path" AutomationProperties.AutomationId="GetModels_RunModel">
                             <AutoSuggestBox.QueryIcon>

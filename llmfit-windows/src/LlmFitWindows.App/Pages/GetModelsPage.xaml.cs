@@ -31,11 +31,12 @@ public sealed partial class GetModelsPage : AppPageBase
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
     private string _filledModel = "";
+    private bool _focusHandedOn;
     /// <summary>What the app itself put in the Model file box when the page opened: the model just downloaded replaces it.</summary>
     private string _suggestedModel = "";
     /// <summary>What the boxes held when the page was last left: they hold it again on the next visit. No model when the
     /// name in Model file came from the app: that is worked out again.</summary>
-    private static (string Repo, string Quant, string Budget, string OutputDir, string? Model, string Port, string Ngl, string Ctx)? _form;
+    private static (string Query, string Limit, string Repo, string Quant, string Budget, string OutputDir, string? Model, string Port, string Ngl, string Ctx)? _form;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -107,7 +108,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         _loaded = false;
         if (Live is not null)
-            _form = (DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text,
+            _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text,
                 RunModelBox.Text == _filledModel || RunModelBox.Text == _suggestedModel ? null : RunModelBox.Text,
                 PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
@@ -180,9 +181,10 @@ public sealed partial class GetModelsPage : AppPageBase
         var routeModel = Route?.Parameter;
         var form = Live is null ? null : _form;
 
-        if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
+        if (handoff is null && form is { Query.Length: > 0 }) QueryBox.Text = form.Value.Query;
+        else if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
-        LimitBox.Text = s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
         DownloadModelBox.Text = handoff is not null
             ? handoff.Repo ?? handoff.ModelName
@@ -693,10 +695,21 @@ public sealed partial class GetModelsPage : AppPageBase
         ShowModelFiles("");
     }
 
+    private static bool CanHoldFocus(UIElement element)
+    {
+        for (var e = element; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e) as UIElement)
+            if (e is { Visibility: Visibility.Collapsed } or Control { IsEnabled: false }) return false;
+        return true;
+    }
+
+    /// <summary>When Download goes off or a panel closes, Windows hands the focus on to this box: that is not a click here.</summary>
+    private void RunModelBox_GettingFocus(UIElement sender, GettingFocusEventArgs e) =>
+        _focusHandedOn = e.OldFocusedElement is FrameworkElement old && (!old.IsLoaded || !CanHoldFocus(old));
+
     /// <summary>A click in the box opens the whole list. Tab only moves through: there Enter opens it.</summary>
     private void RunModelBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if ((e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
+        if (!_focusHandedOn && (e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
     }
 
     private void RunModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
