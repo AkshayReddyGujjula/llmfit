@@ -53,6 +53,7 @@ public static class LlmSystemText
         if (unifiedMemory == true)
         {
             var shared = LlmNumberText.Fixed(vramGb, 2);
+            if (shared == LlmNumber.Missing) return $"{n} (unified memory, {b})";
             if (gpuAvailableGb is { } available)
             {
                 return $"{n} (unified memory, {LlmNumberText.Fixed(available, 2)} GB GPU-available of {shared} GB shared, {b})";
