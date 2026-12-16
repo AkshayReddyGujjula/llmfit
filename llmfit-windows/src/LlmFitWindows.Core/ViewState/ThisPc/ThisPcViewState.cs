@@ -411,6 +411,7 @@ public static class ThisPcViewStateBuilder
         var list = new List<ProviderStatusView>(providers.Count);
         foreach (var (name, p) in providers.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
+            if (p is null) continue;
             list.Add(new ProviderStatusView
             {
                 Name = name,
