@@ -11,6 +11,10 @@ public enum DataFolderKind
 
     /// <summary>Given on the command line (--data-dir) or by the LLMFITWINDOWS_DATA_DIR variable (tests and tools).</summary>
     Given,
+
+    /// <summary>%LOCALAPPDATA%\Packages\&lt;package family name&gt;\LocalState, for the Microsoft Store package. Windows
+    /// removes this folder together with the app.</summary>
+    Package,
 }
 
 /// <summary>The one folder the app writes to: settings.json and logs\. Nothing is written there until it is needed.</summary>
@@ -26,14 +30,33 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
 
     public string LogsFolder => System.IO.Path.Combine(Path, "logs");
 
-    /// <summary>The rule, in one place so it is easy to change: a given folder wins; else beside the exe when that folder
-    /// can be written to; else %LOCALAPPDATA%\LlmFitWindows. <paramref name="canWrite"/> is passed in so tests need no
-    /// read-only folder.</summary>
-    public static DataFolder Resolve(string? given, string exeFolder, string? localAppData, Func<string, bool>? canWrite = null)
+    /// <summary>The rule, in one place so it is easy to change: a given folder wins; else the Store package's own
+    /// LocalState folder; else beside the exe when that folder can be written to; else
+    /// %LOCALAPPDATA%\LlmFitWindows. <paramref name="canWrite"/> is passed in so tests need no read-only folder, and
+    /// <paramref name="packageFamilyName"/> lets tests name a package family instead of asking Windows.</summary>
+    public static DataFolder Resolve(string? given, string exeFolder, string? localAppData,
+        Func<string, bool>? canWrite = null, string? packageFamilyName = null)
     {
         if (!string.IsNullOrWhiteSpace(given))
             return new DataFolder(System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(given.Trim())), DataFolderKind.Given);
+        var defaultProbe = canWrite is null;
         canWrite ??= CanWriteTo;
+
+        var family = (packageFamilyName ?? StorePackage.PackageFamilyName)?.Trim();
+        if (!string.IsNullOrWhiteSpace(family)
+            && !string.IsNullOrWhiteSpace(localAppData)
+            && System.IO.Path.IsPathFullyQualified(localAppData))
+        {
+            var familyFolder = System.IO.Path.Combine(localAppData, "Packages", family);
+            var packageFolder = System.IO.Path.Combine(familyFolder, "LocalState");
+            if (defaultProbe && !Directory.Exists(packageFolder) && Directory.Exists(familyFolder))
+            {
+                try { Directory.CreateDirectory(packageFolder); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
+            }
+            if (canWrite(packageFolder)) return new DataFolder(packageFolder, DataFolderKind.Package);
+        }
+
         var exe = System.IO.Path.GetFullPath(exeFolder);
         if (!OpenedInsideZip(exe, System.IO.Path.GetTempPath()) && canWrite(exe)) return new DataFolder(exe, DataFolderKind.Portable);
         if (string.IsNullOrWhiteSpace(localAppData) || !System.IO.Path.IsPathFullyQualified(localAppData))

@@ -13,8 +13,13 @@ public sealed record SettingsViewState
     public required DataFolderKind StorageKind { get; init; }
     public required string StoragePath { get; init; }
 
-    /// <summary>Short note shown when the app folder is read-only and settings fell back to %LOCALAPPDATA%.</summary>
+    /// <summary>Short heading and note shown when the settings folder is not beside the exe: the per-user fallback or
+    /// the Store package's own folder.</summary>
+    public string? StorageFallbackTitle { get; init; }
     public string? StorageFallbackNote { get; init; }
+
+    public const string PerUserFallbackTitle = "Using per-user settings folder";
+    public const string PackageFallbackTitle = "Settings for the installed app";
 
     /// <summary>Warning shown when settings.json could not be read or written.</summary>
     public string? StorageProblem { get; init; }
@@ -61,9 +66,14 @@ public static class SettingsViewStateBuilder
         IReadOnlyDictionary<string, string>? fieldErrors = null,
         string? notice = null)
     {
-        var fallbackNote = dataFolder.Kind == DataFolderKind.PerUser
-            ? $"Settings cannot stay beside the app here. They are saved in {dataFolder.Path}."
-            : null;
+        var (fallbackTitle, fallbackNote) = dataFolder.Kind switch
+        {
+            DataFolderKind.PerUser => (SettingsViewState.PerUserFallbackTitle,
+                $"Settings cannot stay beside the app here. They are saved in {dataFolder.Path}."),
+            DataFolderKind.Package => (SettingsViewState.PackageFallbackTitle,
+                $"Settings are saved in {dataFolder.Path}. Windows removes this folder together with the app."),
+            _ => ((string?)null, (string?)null),
+        };
 
         return new SettingsViewState
         {
@@ -71,6 +81,7 @@ public static class SettingsViewStateBuilder
             Options = EngineOptions.FromAppSettings(appSettings.Current),
             StorageKind = dataFolder.Kind,
             StoragePath = dataFolder.Path,
+            StorageFallbackTitle = fallbackTitle,
             StorageFallbackNote = fallbackNote,
             StorageProblem = string.IsNullOrWhiteSpace(appSettings.Problem) ? null : appSettings.Problem,
             LmStudioApiKeyNote = appSettings.Current.LmStudioApiKeyUnreadable
@@ -111,10 +122,20 @@ public static class SettingsViewStateBuilder
         }
 
         var storagePath = GetString(root, "storagePath") ?? "portable";
+        var fallbackTitle = GetString(root, "storageFallbackTitle")
+            ?? (kind switch
+            {
+                DataFolderKind.PerUser => SettingsViewState.PerUserFallbackTitle,
+                DataFolderKind.Package => SettingsViewState.PackageFallbackTitle,
+                _ => null,
+            });
         var fallbackNote = GetString(root, "storageFallbackNote")
-            ?? (kind == DataFolderKind.PerUser
-                ? $"Settings cannot stay beside the app here. They are saved in {storagePath}."
-                : null);
+            ?? (kind switch
+            {
+                DataFolderKind.PerUser => $"Settings cannot stay beside the app here. They are saved in {storagePath}.",
+                DataFolderKind.Package => $"Settings are saved in {storagePath}. Windows removes this folder together with the app.",
+                _ => null,
+            });
 
         EngineOptions options = EngineOptions.Default;
         if (root.TryGetProperty("options", out var optEl) && optEl.ValueKind == JsonValueKind.Object)
@@ -172,6 +193,7 @@ public static class SettingsViewStateBuilder
             Options = options,
             StorageKind = kind,
             StoragePath = storagePath,
+            StorageFallbackTitle = fallbackTitle,
             StorageFallbackNote = fallbackNote,
             StorageProblem = GetString(root, "storageProblem"),
             LmStudioApiKeyNote = keyNote,

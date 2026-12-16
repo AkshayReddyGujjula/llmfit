@@ -190,6 +190,7 @@ public sealed partial class SettingsPage : AppPageBase
                 SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
             }
             SetBanner(StorageFallbackBanner, StorageFallbackMessage, state.StorageFallbackNote);
+            StorageFallbackTitle.Text = state.StorageFallbackTitle ?? "";
             SetBanner(StorageProblemBanner, StorageProblemMessage, state.StorageProblem);
 
             StorageFooterText.Text = state.StorageKind == DataFolderKind.Portable

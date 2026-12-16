@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using LlmFitWindows.Core.Engine;
 
@@ -17,7 +18,8 @@ public enum ThemeChoice
 /// the Settings page manages (<c>--llama-cpp-path</c> and llmfit's environment variables). Blank or null means
 /// unset (llmfit uses its own default or inherits the system environment). The LM Studio API key is kept decrypted
 /// only in memory and is always encrypted with Windows DPAPI (<c>lmStudioApiKeyProtected</c>) when written to disk.
-/// Unknown fields in the file are ignored, so a newer file still loads.
+/// Fields from a newer app version that this version does not know are kept in <see cref="ExtraFields"/> and
+/// written back unchanged.
 /// </summary>
 public sealed record AppSettings
 {
@@ -73,6 +75,10 @@ public sealed record AppSettings
 
     /// <summary><c>FERRUM_HOST</c>.</summary>
     public string? FerrumHost { get; init; }
+
+    /// <summary>Fields in <c>settings.json</c> from a newer app version that this version does not know.</summary>
+    [JsonIgnore]
+    public Dictionary<string, JsonElement>? ExtraFields { get; init; }
 
     public static AppSettings Default { get; } = new();
 
@@ -134,44 +140,50 @@ public sealed record AppSettings
 
 /// <summary>Read-only DTO for deserializing <c>settings.json</c>, including the legacy plain-text
 /// <c>lmStudioApiKey</c> field so it can be migrated once to DPAPI and removed from disk.</summary>
-internal sealed record SettingsFileReadDto
+internal sealed class SettingsFileReadDto
 {
-    public int Version { get; init; } = 1;
-    public ThemeChoice Theme { get; init; } = ThemeChoice.System;
-    public string? LlamaCppPath { get; init; }
-    public string? LlamaServerHost { get; init; }
-    public string? LlamaServerPort { get; init; }
-    public string? CustomModelsPath { get; init; }
-    public string? OllamaHost { get; init; }
-    public string? LmStudioHost { get; init; }
-    public string? LmStudioApiKey { get; init; }
-    public string? LmStudioApiKeyProtected { get; init; }
-    public string? DockerModelRunnerHost { get; init; }
-    public string? VllmHost { get; init; }
-    public string? VllmPort { get; init; }
-    public string? MlxLmHost { get; init; }
-    public string? RamaLamaHost { get; init; }
-    public string? FerrumHost { get; init; }
+    public int Version { get; set; } = 1;
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    public string? LlamaCppPath { get; set; }
+    public string? LlamaServerHost { get; set; }
+    public string? LlamaServerPort { get; set; }
+    public string? CustomModelsPath { get; set; }
+    public string? OllamaHost { get; set; }
+    public string? LmStudioHost { get; set; }
+    public string? LmStudioApiKey { get; set; }
+    public string? LmStudioApiKeyProtected { get; set; }
+    public string? DockerModelRunnerHost { get; set; }
+    public string? VllmHost { get; set; }
+    public string? VllmPort { get; set; }
+    public string? MlxLmHost { get; set; }
+    public string? RamaLamaHost { get; set; }
+    public string? FerrumHost { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtraFields { get; set; }
 }
 
 /// <summary>Write-only DTO for serializing <c>settings.json</c>. Deliberately omits any plain-text API key field.</summary>
-internal sealed record SettingsFileWriteDto
+internal sealed class SettingsFileWriteDto
 {
-    public int Version { get; init; } = 1;
-    public ThemeChoice Theme { get; init; } = ThemeChoice.System;
-    public string? LlamaCppPath { get; init; }
-    public string? LlamaServerHost { get; init; }
-    public string? LlamaServerPort { get; init; }
-    public string? CustomModelsPath { get; init; }
-    public string? OllamaHost { get; init; }
-    public string? LmStudioHost { get; init; }
-    public string? LmStudioApiKeyProtected { get; init; }
-    public string? DockerModelRunnerHost { get; init; }
-    public string? VllmHost { get; init; }
-    public string? VllmPort { get; init; }
-    public string? MlxLmHost { get; init; }
-    public string? RamaLamaHost { get; init; }
-    public string? FerrumHost { get; init; }
+    public int Version { get; set; } = 1;
+    public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    public string? LlamaCppPath { get; set; }
+    public string? LlamaServerHost { get; set; }
+    public string? LlamaServerPort { get; set; }
+    public string? CustomModelsPath { get; set; }
+    public string? OllamaHost { get; set; }
+    public string? LmStudioHost { get; set; }
+    public string? LmStudioApiKeyProtected { get; set; }
+    public string? DockerModelRunnerHost { get; set; }
+    public string? VllmHost { get; set; }
+    public string? VllmPort { get; set; }
+    public string? MlxLmHost { get; set; }
+    public string? RamaLamaHost { get; set; }
+    public string? FerrumHost { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtraFields { get; set; }
 }
 
 [JsonSourceGenerationOptions(
