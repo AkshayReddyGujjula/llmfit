@@ -1,5 +1,6 @@
 using LlmFitWindows.App.Launch;
 using LlmFitWindows.App.Snapshots;
+using LlmFitWindows.Core;
 using LlmFitWindows.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
@@ -85,7 +86,12 @@ public static class Program
         SingleInstance? single = null;
         if (!options.IsToolRun && options.DataDir is null && string.IsNullOrWhiteSpace(dataDirEnv))
         {
-            single = SingleInstance.Claim(InstanceKey);
+            try { single = SingleInstance.Claim(InstanceKey); }
+            catch (UnauthorizedAccessException ex)
+            {
+                Log.LogError(ex, "Another copy is running, but access to it was denied. Exiting.");
+                return options.Quiet ? QuietExitCode : SayAlreadyOpen(asAdministrator: true);
+            }
             if (!single.IsFirst && options.Quiet)
             {
                 Log.LogInformation("Another copy is running; a quiet launch leaves it alone and exits ({Code}).", QuietExitCode);
@@ -101,11 +107,11 @@ public static class Program
                     return 0;
                 }
                 Log.LogWarning("Another copy did not answer; waiting for it to close.");
-                if (!single.WaitToBecomeFirst(TimeSpan.FromSeconds(20)))
+                if (single.AccessDenied || !single.WaitToBecomeFirst(TimeSpan.FromSeconds(5)))
                 {
-                    Log.LogError("Another copy is running but not answering. Exiting.");
+                    Log.LogError("Another copy is running but not answering (access denied: {Denied}). Exiting.", single.AccessDenied);
                     single.Dispose();
-                    return 1;
+                    return SayAlreadyOpen(single.AccessDenied);
                 }
                 Log.LogInformation("The other copy closed; starting normally.");
             }
@@ -146,6 +152,20 @@ public static class Program
             if (ownTempData is not null) CleanToolData(ownTempData, keep: App.ExitCode != 0);
         }
         return App.ExitCode;
+    }
+
+    /// <summary>This start ends here because of a copy that is open but cannot be reached: says so, never in silence.
+    /// Returns the exit code.</summary>
+    private static int SayAlreadyOpen(bool asAdministrator)
+    {
+        LauncherLink.WindowShown(); // not StartFailed: our files are fine, the launcher need not check them all next time
+        if (asAdministrator)
+            ErrorReporter.ShowStartMessage($"{ProductInfo.ProductName} is already open as administrator.",
+                $"Use that window, or close it and start {ProductInfo.ProductName} again.");
+        else
+            ErrorReporter.ShowStartMessage($"{ProductInfo.ProductName} is already open, but it does not answer.",
+                $"Close it in Task Manager, then start {ProductInfo.ProductName} again.");
+        return 1;
     }
 
     /// <summary>A snapshot or --state run's own %TEMP% data folder is deleted when the run went well (its result is the

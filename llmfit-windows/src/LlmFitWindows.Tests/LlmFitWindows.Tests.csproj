@@ -3,6 +3,7 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <RootNamespace>LlmFitWindows.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +14,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LlmFitWindows.Core\LlmFitWindows.Core.csproj" />
+    <!-- SingleInstance has no WinUI types; compiled here against a stub ErrorReporter so its behaviour can be tested. -->
+    <Compile Include="..\LlmFitWindows.App\SingleInstance.cs" Link="Linked\SingleInstance.cs" />
   </ItemGroup>
 
   <!-- The fake llmfit program: built first, not referenced as an assembly; the tests start its exe.
