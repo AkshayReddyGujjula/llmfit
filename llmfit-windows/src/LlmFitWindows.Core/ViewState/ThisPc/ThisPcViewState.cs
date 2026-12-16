@@ -821,6 +821,12 @@ public static class ThisPcViewStateBuilder
             }
             return;
         }
+        if (decimals >= 0 && val.ValueKind != JsonValueKind.Number
+            || label == "Unified memory" && val.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            target.Add(new KeyValueRow(label, Missing));
+            return;
+        }
         var formatted = FormatJsonValue(val, decimals);
         target.Add(new KeyValueRow(label, formatted == Missing ? Missing : formatted + unitSuffix));
     }
