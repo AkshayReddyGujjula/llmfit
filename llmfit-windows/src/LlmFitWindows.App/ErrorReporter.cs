@@ -16,7 +16,9 @@ public static partial class ErrorReporter
     private static ILogger? _log;
     private static LaunchOptions _options = LaunchOptions.Empty;
     private static MainWindow? _window;
+    private static Microsoft.UI.Dispatching.DispatcherQueue? _queue;
     private static int _dialogOpen;
+    private static volatile bool _windowClosed;
 
     /// <summary>The plain error message: always true, and it names the log folder without the user name.</summary>
     public static string Message
@@ -41,7 +43,14 @@ public static partial class ErrorReporter
         _options = options;
     }
 
-    internal static void AttachWindow(MainWindow window) => _window = window;
+    /// <summary>After the window closed an error is only logged: a page that still waits for llmfit then often fails,
+    /// and touching the closed window (<c>Window.Content</c>) ends the process with an access violation.</summary>
+    internal static void AttachWindow(MainWindow window)
+    {
+        _window = window;
+        _queue = window.DispatcherQueue; // another thread must not ask a closed window for it
+        window.Closed += (_, _) => _windowClosed = true;
+    }
 
     internal static bool IsHeadless => _options.IsSnapshot || _options.IsWalk || _options.AskedForTool;
 
@@ -55,15 +64,17 @@ public static partial class ErrorReporter
             App.ExitCode = 2;
             return;
         }
+        if (_windowClosed) return;
 
-        var window = _window;
-        if (window is null)
+        var (window, queue) = (_window, _queue);
+        if (window is null || queue is null)
         {
             ShowPlainDialog();
             return;
         }
-        window.DispatcherQueue.TryEnqueue(async () =>
+        queue.TryEnqueue(async () =>
         {
+            if (_windowClosed) return;
             if (Interlocked.Exchange(ref _dialogOpen, 1) == 1) return; // one dialog at a time
             try
             {
