@@ -196,9 +196,11 @@ public static class CompareViewStateBuilder
             Notes = m.Notes ?? [],
         }).ToList();
 
-        var orderChanged = named && request.ModelA is not null &&
-                           !string.Equals(columns[0].Name, request.ModelA.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                           string.Equals(columns[1].Name, request.ModelA.Trim(), StringComparison.OrdinalIgnoreCase);
+        // llmfit takes the exact name, else a part of it that fits one model (main.rs, find_name_index_by_selector).
+        var first = request.ModelA?.Trim() ?? "";
+        bool Is(int i) => string.Equals(columns[i].Name, first, StringComparison.OrdinalIgnoreCase);
+        bool Has(int i) => columns[i].Name.Contains(first, StringComparison.OrdinalIgnoreCase);
+        var orderChanged = named && first.Length > 0 && !Is(0) && (Is(1) || (Has(1) && !Has(0)));
 
         return new CompareViewState
         {

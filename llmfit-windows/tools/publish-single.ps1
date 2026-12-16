@@ -30,7 +30,7 @@ $nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:
    'WebView2-LICENSE.txt' = 'microsoft.web.webview2\1.0.3719.77\LICENSE.txt'; 'WebView2-NOTICE.txt' = 'microsoft.web.webview2\1.0.3719.77\NOTICE.txt' }.GetEnumerator() |
     ForEach-Object { Copy-Item -LiteralPath (Join-Path $nuget $_.Value) -Destination "$extra\licenses\$($_.Key)" }
 
-& dotnet publish (Join-Path $root 'src\LlmFitWindows.App\LlmFitWindows.App.csproj') -c Release -r win-x64 -p:Platform=x64 "-p:Product=$product" "-p:AssemblyTitle=$product" `
+& dotnet publish (Join-Path $root 'src\LlmFitWindows.App\LlmFitWindows.App.csproj') -c Release -r win-x64 -p:Platform=x64 "-p:Product=$product" "-p:AssemblyTitle=$product (community app)" `
     -p:DebugType=none -p:DebugSymbols=false -p:PublishSingleFile=true "-p:LlmFitExtraFiles=$extra" -nodeReuse:false -nologo -v:q -o $build
 if ($LASTEXITCODE -ne 0) { Fail 'dotnet publish failed.' }
 $made = @(Get-ChildItem -LiteralPath $build -Recurse -File)

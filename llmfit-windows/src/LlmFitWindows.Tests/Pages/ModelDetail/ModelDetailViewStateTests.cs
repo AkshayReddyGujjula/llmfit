@@ -449,6 +449,9 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal("82", LlmNumberText.Fixed(new LlmNumber("81.5"), 0));
         Assert.Equal("28", LlmNumberText.Fixed(new LlmNumber("28.5"), 0));
         Assert.Equal("8.0", LlmNumberText.Fixed(new LlmNumber("8"), 1));
+        Assert.Equal("42.5", LlmNumberText.Fixed(new LlmNumber("42.45"), 1)); // the stored value is a little more than 42.45
+        Assert.Equal("2.67", LlmNumberText.Fixed(new LlmNumber("2.675"), 2)); // and this one a little less
+        Assert.Equal("-", LlmNumberText.Fixed(double.NaN, 1));
         Assert.Equal("-", LlmNumberText.Fixed(null, 2));
         Assert.Equal("-", LlmNumberText.WithUnit(LlmNumber.Missing, " GB"));
         Assert.Equal("32768 tokens", LlmNumberText.WithUnit("32768", " tokens"));

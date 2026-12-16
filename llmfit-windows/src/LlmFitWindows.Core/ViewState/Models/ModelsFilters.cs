@@ -1,4 +1,4 @@
-using System.Globalization;
+using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Models;
@@ -179,7 +179,7 @@ public sealed record ModelsFilters
     }
 
     private static double Parse(string s, double fallback) =>
-        double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : fallback;
+        CliNumber.TryReadDouble(s.Trim(), out var v) ? v : fallback;
 
     /// <summary>The active range filters as the terminal UI spells them (tui_app.rs:2306-2331
     /// advanced_range_labels): "7–30B", "≤2B", "mem≥50%".</summary>

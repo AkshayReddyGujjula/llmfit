@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Pages.GetModels;
 using LlmFitWindows.Core;
+using LlmFitWindows.Core.Settings;
 using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.ViewState.ModelDetail;
 using Microsoft.UI.Xaml;
@@ -28,6 +29,11 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
+    private IReadOnlyList<ModelFile> _modelFiles = [];
+    private ModelFileBox _model = new();
+    private bool _focusHandedOn;
+    /// <summary>What the boxes held when the page was last left: they hold it again on the next visit.</summary>
+    private static (string Query, string Limit, string Repo, string Quant, string Budget, string OutputDir, ModelFileBox Model, string Port, string Ngl, string Ctx)? _form;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -45,6 +51,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         InitializeComponent();
         InstallCommandText.Text = InstallCommand;
+        if (StorePackage.IsPackaged) ModelsDirBox.PlaceholderText = ModelFiles.Folder(null); // not llmfit's usual folder
         PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -85,6 +92,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 ScrollTo(ServerCard, after: null);
             }
             _ = CheckRunToolsAsync(_session);
+            _ = LoadModelFilesAsync(_session, fill: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -96,19 +104,22 @@ public sealed partial class GetModelsPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        if (Live is not null)
+            _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text, ModelNow(), PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _session?.CancelSearch();
         _session = null;
     }
 
-    private async Task CheckRunToolsAsync(GetModelsSession session)
+    /// <summary>False when llmfit gave no answer.</summary>
+    private async Task<bool> CheckRunToolsAsync(GetModelsSession session)
     {
         using var check = new CancellationTokenSource();
         _runToolsCheck = check;
         try
         {
-            await session.RefreshRunToolsAsync(check.Token);
+            return await session.RefreshRunToolsAsync(check.Token);
         }
         catch (OperationCanceledException) when (check.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -119,6 +130,7 @@ public sealed partial class GetModelsPage : AppPageBase
         {
             if (ReferenceEquals(_runToolsCheck, check)) _runToolsCheck = null;
         }
+        return false;
     }
 
     private void OnSessionChanged()
@@ -162,29 +174,36 @@ public sealed partial class GetModelsPage : AppPageBase
         if (_prefilled) return;
         _prefilled = true;
         var routeModel = Route?.Parameter;
+        var form = Live is null ? null : _form;
 
-        if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
+        if (handoff is null && form is { Query.Length: > 0 }) QueryBox.Text = form.Value.Query;
+        else if (s.Search.Query.Length > 0) QueryBox.Text = s.Search.Query;
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
-        LimitBox.Text = s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is { Action: ModelHandoffAction.Download }
+        DownloadModelBox.Text = handoff is not null
             ? handoff.Repo ?? handoff.ModelName
-            : s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "";
-        if (handoff is { Action: ModelHandoffAction.Download, Quant: { } hq }) QuantBox.Text = hq;
-        else if (s.Download.Quant is { } quant) QuantBox.Text = quant;
-        BudgetBox.Text = s.Download.Budget ?? "";
-        if (s.Download.OutputDir is { } od) OutputDirBox.Text = od;
+            : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
+        if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
+        else QuantBox.Text = form?.Quant ?? s.Download.Quant ?? "";
+        BudgetBox.Text = form?.Budget ?? s.Download.Budget ?? "";
+        OutputDirBox.Text = form?.OutputDir ?? s.Download.OutputDir ?? "";
         ModelsDirBox.Text = s.ModelsDir ?? "";
 
         // llmfit run matches part of a GGUF file name, so the catalogue name's last part is a good start.
-        string? runModel = s.Server.Model.Length > 0 ? s.Server.Model : null;
-        if (handoff is { Action: ModelHandoffAction.Run }) runModel = LastPart(handoff.ModelName);
-        else if (runModel is null && s.Download is { Phase: TaskPhase.Done })
-            runModel = s.Download.RunTarget
-                ?? (!s.Download.IsSharded && s.Download.SavedTo is { } saved && !Directory.Exists(saved) ? saved : null);
-        else if (runModel is null && routeModel is not null) runModel = LastPart(routeModel);
-        RunModelBox.Text = runModel ?? "";
-        PortBox.Text = s.Server.Port ?? "";
+        var model = form?.Model ?? new ModelFileBox(s.Server.Model);
+        if (model.From == ModelNameFrom.Page && form is not null && routeModel is not null && !s.ServerRunning && !s.ChatRunning)
+            model = model with { Text = "" }; // the page was opened for another model before
+        if (handoff is { Action: ModelHandoffAction.Run }) model = model.Typed(LastPart(handoff.ModelName));
+        else if (model.Text.Length == 0)
+        {
+            model = model.Look(s.Download, files: [], running: false);
+            if (model.Text.Length == 0 && routeModel is not null) model = new(LastPart(routeModel)) { Taken = model.Taken };
+        }
+        SetModel(model);
+        PortBox.Text = form is { Port.Length: > 0 } ? form.Value.Port : s.Server.Port ?? "";
+        NglBox.Text = form?.Ngl ?? "";
+        CtxBox.Text = form?.Ctx ?? "";
 
         if (handoff is { Action: ModelHandoffAction.Download }) DownloadButton.StartBringIntoView();
         else if (handoff is { Action: ModelHandoffAction.Run }) ScrollTo(ServerCard, after: null);
@@ -238,6 +257,8 @@ public sealed partial class GetModelsPage : AppPageBase
         if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
+        if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
+            _ = LoadModelFilesAsync(live, fill: true);
         _downloadKey = downloadKey;
         _serverKey = serverKey;
         if (target is not null) ScrollTo(target, onScrolled);
@@ -270,13 +291,7 @@ public sealed partial class GetModelsPage : AppPageBase
         CancelSearchButton.Visibility = Vis(searching);
         SearchLoading.Visibility = Vis(searching);
 
-        var changed = _lastSearch is null
-            || _lastSearch.Phase != s.Phase
-            || !string.Equals(_lastSearch.Query, s.Query, StringComparison.Ordinal)
-            || !string.Equals(_lastSearch.Message, s.Message, StringComparison.Ordinal)
-            || !ReferenceEquals(_lastSearch.Rows, s.Rows);
-
-        if (changed)
+        if (!ReferenceEquals(_lastSearch, s)) // every search step makes a new one
         {
             _lastSearch = s;
             _searchRowButtons.Clear();
@@ -382,7 +397,7 @@ public sealed partial class GetModelsPage : AppPageBase
 
         if (!string.IsNullOrEmpty(s.DownloadNotice))
         {
-            DownloadResultBar.Show(NoticeKind.Warning, "The download did not start", s.DownloadNotice);
+            DownloadResultBar.Show(NoticeKind.Warning, "Could not start", s.DownloadNotice);
         }
         else
         {
@@ -469,12 +484,21 @@ public sealed partial class GetModelsPage : AppPageBase
             package.SetText(InstallCommand);
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            InstallCopyStatus.Text = "Command copied.";
+            InstallStatus.Text = "Command copied.";
         }
         catch (Exception ex) when (ex is ExternalException or UnauthorizedAccessException)
         {
-            InstallCopyStatus.Text = "Could not copy the command.";
+            InstallStatus.Text = "Could not copy the command.";
         }
+    }
+
+    private async void CheckAgain_Click(object sender, RoutedEventArgs e)
+    {
+        const string checking = "Checking...";
+        if (Live is not { } s || InstallStatus.Text == checking) return;
+        InstallStatus.Text = checking;
+        InstallStatus.Text = !await CheckRunToolsAsync(s) ? "llmfit gave no answer. Try again."
+            : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
     private void RenderServer(ServerState s, string? serverNotice)
@@ -503,7 +527,7 @@ public sealed partial class GetModelsPage : AppPageBase
                     ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
                     break;
                 case ServerPhase.Failed:
-                    ServerResultBar.Show(NoticeKind.Error, "llmfit run did not start the model", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
+                    ServerResultBar.Show(NoticeKind.Error, s.ListeningLine is null ? "llmfit run did not start the model" : "The server stopped with an error", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
                     break;
                 default:
                     ServerResultBar.Hide();
@@ -568,14 +592,15 @@ public sealed partial class GetModelsPage : AppPageBase
     private async void StartSearch()
     {
         if (Live is not { } s) return;
-        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results"))
+        var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
+        if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
-            _lastSearch = null;
+            _lastSearch = s.State.Search; // its rows stay hidden until the next search
             SearchResults.Visibility = Visibility.Collapsed;
             SearchLoading.Visibility = Visibility.Collapsed;
             SearchEmpty.Glyph = "\uE783";
-            SearchEmpty.Title = "Invalid search option";
-            SearchEmpty.Body = error ?? "";
+            SearchEmpty.Title = error is null ? "Nothing to search for" : "Invalid search option";
+            SearchEmpty.Body = error ?? "Type a model name first.";
             SearchEmpty.Visibility = Visibility.Visible;
             return;
         }
@@ -637,6 +662,84 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void CancelDownloadButton_Click(object sender, RoutedEventArgs e) => Live?.CancelDownload();
 
+    // ---------------- model file ----------------
+
+    /// <summary>The box as it is now: a text the app did not write came from the person.</summary>
+    private ModelFileBox ModelNow() => RunModelBox.Text == _model.Text ? _model : _model = _model.Typed(RunModelBox.Text);
+
+    private void SetModel(ModelFileBox model)
+    {
+        _model = model;
+        RunModelBox.Text = model.Text;
+    }
+
+    private static bool ModelInUse(GetModelsSession s) => s.State is { ServerRunning: true } or { ChatRunning: true };
+
+    /// <summary>Reads the models folder again. <paramref name="fill"/>: the Model file box may take a name from it.</summary>
+    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
+    {
+        var folder = s.ModelsDir;
+        var files = await Task.Run(() => ModelFiles.List(folder));
+        if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
+        _modelFiles = files;
+        RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+        if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+    }
+
+    private void ShowModelFiles(string text)
+    {
+        RunModelBox.ItemsSource = ModelFiles.Find(_modelFiles, text).Select(file => file.Name).ToList();
+        RunModelBox.IsSuggestionListOpen = true;
+    }
+
+    private async Task OpenModelListAsync()
+    {
+        if (Live is not { } s) return;
+        await LoadModelFilesAsync(s, fill: false);
+        ShowModelFiles("");
+    }
+
+    private static bool CanHoldFocus(UIElement element)
+    {
+        for (var e = element; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e) as UIElement)
+            if (e is { Visibility: Visibility.Collapsed } or Control { IsEnabled: false }) return false;
+        return true;
+    }
+
+    /// <summary>When Download goes off or a panel closes, Windows hands the focus on to this box: that is not a click here.</summary>
+    private void RunModelBox_GettingFocus(UIElement sender, GettingFocusEventArgs e) =>
+        _focusHandedOn = e.OldFocusedElement is FrameworkElement old && (!old.IsLoaded || !CanHoldFocus(old));
+
+    /// <summary>A click in the box opens the whole list. Tab only moves through: there Enter opens it.</summary>
+    private void RunModelBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (!_focusHandedOn && (e.OriginalSource as Control)?.FocusState == FocusState.Pointer) _ = OpenModelListAsync();
+    }
+
+    private void RunModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (sender.Text == _model.Text) return; // the app's own text, which can arrive here as UserInput
+        ModelNow();
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowModelFiles(sender.Text);
+    }
+
+    /// <summary>The arrow in the box, or Enter: open the whole list.</summary>
+    private void RunModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is null) _ = OpenModelListAsync();
+        else _model = _model.Typed(sender.Text); // also when it is the name that was there
+    }
+
+    /// <summary>After a start from this card: llama.cpp may have been installed since the note was shown, and a name
+    /// that fits several files needs a choice.</summary>
+    private void AfterRunStart(GetModelsSession s, string? refusal)
+    {
+        if (s.State.LlamaCppRunToolsAvailable == false) _ = CheckRunToolsAsync(s);
+        if (refusal != GetModelsSession.SeveralFiles) return;
+        RunModelBox.Focus(FocusState.Programmatic);
+        ShowModelFiles(RunModelBox.Text);
+    }
+
     private bool TryBuildRunRequest(bool server, out RunRequest? request, out string? error)
     {
         request = null;
@@ -667,7 +770,7 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { await s.StartServerAsync(request!); }
+        try { AfterRunStart(s, (await s.StartServerAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
@@ -682,15 +785,22 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { await s.OpenChatAsync(request!); }
+        try { AfterRunStart(s, (await s.OpenChatAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: chat"); }
     }
 
     private void StopChatButton_Click(object sender, RoutedEventArgs e) => Live?.StopChat();
 
-    private void ModelsDirBox_LostFocus(object sender, RoutedEventArgs e)
+    private void ModelsDirBox_LostFocus(object sender, RoutedEventArgs e) => UseModelsDir();
+
+    private void UseModelsDir()
     {
-        if (Live is { } s) s.ModelsDir = ModelsDirBox.Text;
+        if (Live is not { } s) return;
+        var before = s.ModelsDir;
+        s.ModelsDir = ModelsDirBox.Text;
+        if (s.ModelsDir == before) return;
+        if (ModelNow().From == ModelNameFrom.Folder && !ModelInUse(s)) SetModel(_model with { Text = "" }); // a file of the other folder
+        _ = LoadModelFilesAsync(s, fill: true);
     }
 
     private async void OutputDirBrowse_Click(object sender, RoutedEventArgs e)
@@ -708,7 +818,7 @@ public sealed partial class GetModelsPage : AppPageBase
             if (await PickFolderAsync() is { } p)
             {
                 ModelsDirBox.Text = p;
-                if (Live is { } s) s.ModelsDir = p;
+                UseModelsDir();
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: choose folder"); }

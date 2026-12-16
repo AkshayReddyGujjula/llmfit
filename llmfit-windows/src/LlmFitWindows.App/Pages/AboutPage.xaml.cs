@@ -124,8 +124,11 @@ public sealed partial class AboutPage : AppPageBase
         RefreshButton.IsEnabled = !IsToolRun && !state.IsLoading;
 
         ProductVersionText.Text = $"{state.ProductName}, version {state.AppVersion}";
-        AppDescriptionText.Text = AboutViewState.AppDescriptionLine;
         UnofficialNoticeText.Text = state.UnofficialNotice;
+        AuthorCreditText.Text = state.AuthorCredit;
+        RepoLinkButton.Content = state.RepoUrl;
+        AutomationProperties.SetName(RepoLinkButton, $"{state.AuthorCredit} ({state.RepoUrl})");
+        ToolTipService.SetToolTip(RepoLinkButton, $"Open {state.RepoUrl} in your browser");
 
         if (state.IsLoading)
         {
@@ -179,12 +182,6 @@ public sealed partial class AboutPage : AppPageBase
         {
             ManifestProblemText.Visibility = Visibility.Collapsed;
         }
-
-        // Author credit & repo link
-        AuthorCreditText.Text = state.AuthorCredit;
-        RepoLinkButton.Content = state.RepoUrl;
-        AutomationProperties.SetName(RepoLinkButton, $"{state.AuthorCredit} ({state.RepoUrl})");
-        ToolTipService.SetToolTip(RepoLinkButton, $"Open {state.RepoUrl} in your browser");
 
         DocumentList.Children.Clear();
         AddDocument(state.License);
@@ -274,6 +271,6 @@ public sealed partial class AboutPage : AppPageBase
             var plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "1.0.0";
+        return asm.GetName().Version?.ToString(3) ?? "1.0.1";
     }
 }

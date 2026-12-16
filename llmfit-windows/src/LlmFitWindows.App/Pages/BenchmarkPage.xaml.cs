@@ -67,7 +67,11 @@ public sealed partial class BenchmarkPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
-        if (_session is not null) _session.Changed -= OnSessionChanged;
+        if (_session is not null)
+        {
+            _session.Changed -= OnSessionChanged;
+            if (_session.State.Phase != BenchPhase.Running && TryBuildRequest(out var form, out _)) _session.KeepForm(form!);
+        }
         _session = null;
     }
 
@@ -211,7 +215,13 @@ public sealed partial class BenchmarkPage : AppPageBase
 
     private void AllBox_Changed(object sender, RoutedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
 
-    private void ProviderBox_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) UpdateFormFor(); }
+    private void ProviderBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        // The address the app filled in is its own server's: no other kind of server answers there.
+        if (_filled is { Url: { } own } && UrlBox.Text == own && ProviderBox.SelectedItem as string != BenchServer.Provider) UrlBox.Text = "";
+        UpdateFormFor();
+    }
 
     private static IReadOnlyList<string> CommaList(string text) =>
         text.Split(',').Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
@@ -257,7 +267,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         if (cols != _tileColumns)
         {
             _tileColumns = cols;
-            if (_last.Phase == BenchPhase.Done) RenderResult(_last);
+            if (_last is { Phase: BenchPhase.Done, Problem: BenchProblem.None }) RenderResult(_last);
         }
     }
 
@@ -268,6 +278,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         _last = s;
         var running = s.Phase == BenchPhase.Running;
         FollowServer(s);
+        ServerCard.Visibility = Vis(s.ShowServerNote);
         RenderServerCard(s.Server);
         // Only this page starts bench, so a running bench is this page's; any other busy reason is another page's task.
         // The card above says it when the server is still starting.

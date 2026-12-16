@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Title = ProductInfo.ProductName;
         TitleText.Text = ProductInfo.ProductName;
+        TitleNotice.Text = ProductInfo.CommunityNotice;
 
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
         if (File.Exists(icon))
@@ -62,6 +63,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The title bar's product name, checked by the snapshot tool for clipping.</summary>
     internal TextBlock TitleTextBlock => TitleText;
+
+    /// <summary>The community notice beside it, checked the same way.</summary>
+    internal TextBlock TitleNoticeBlock => TitleNotice;
 
     /// <summary>The product name in the side menu's header, checked for clipping while the menu is open.</summary>
     internal TextBlock MenuProductNameBlock => MenuProductName;
@@ -98,7 +102,8 @@ public sealed partial class MainWindow : Window
 
     public void Navigate(RouteArgs args)
     {
-        if (CurrentRoute is { } cur && cur.Route == args.Route) return;
+        // Also the menu item of a page that was opened with a model: it would only empty the boxes.
+        if (CurrentRoute is { } cur && (cur.Route == args.Route || (cur.Def.Page == args.Def.Page && args.Parameter is null))) return;
         ContentFrame.Navigate(args.Def.PageType, args);
     }
 

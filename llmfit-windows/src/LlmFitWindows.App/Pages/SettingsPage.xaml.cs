@@ -172,7 +172,8 @@ public sealed partial class SettingsPage : AppPageBase
                 SetFieldError(FerrumHostErrorText, state.ErrorFor(nameof(EngineOptions.FerrumHost)));
             }
 
-            if (state.NoticeMessage is not null || !preserveDirtyInputs)
+            // An earlier "Saved" goes when a later save failed.
+            if (state.NoticeMessage is not null || !preserveDirtyInputs || state.StorageProblem is not null)
             {
                 SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
             }
@@ -198,7 +199,6 @@ public sealed partial class SettingsPage : AppPageBase
         // The radio buttons also report the choice the page itself filled in, some time after it did so: nothing to save.
         if (choice == Appearance.Current) return;
         Appearance.Set(choice);
-        SetBanner(NoticeBanner, NoticeBannerMessage, null); // an earlier "Saved" must not stand beside "could not be saved"
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Theme updated." : null);
     }
 

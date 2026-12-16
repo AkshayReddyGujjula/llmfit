@@ -3,11 +3,12 @@
 A native Windows 11 app (WinUI 3) that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
 llmfit detects a computer's hardware and scores which local AI models will run on it. This app runs `llmfit.exe` as a
 child process, reads its JSON output and shows it. Every feature, number and verdict comes from llmfit itself; the app
-adds nothing llmfit does not do.
+adds nothing llmfit does not do. One thing does not go through llmfit: "Chat in a terminal" opens llama.cpp's `llama-cli`
+directly, because llmfit 1.1.24 starts it with `-cnv`, which newer llama.cpp versions refuse.
 
-**This is not an official llmfit project.** llmfit is by Alex Jones and is licensed under the MIT License (see the
-`LICENSE` file at the root of this repository). The app ships llmfit's licence beside the engine and lists its other
-third-party parts in `THIRD-PARTY-NOTICES.txt`.
+**Community app. Not part of the llmfit project.** It is built on llmfit by Alex Jones, which is licensed under the MIT
+License (see the `LICENSE` file at the root of this repository). The app ships llmfit's licence beside the engine and
+lists its other third-party parts in `THIRD-PARTY-NOTICES.txt`.
 
 ## What is in this folder
 
@@ -62,6 +63,28 @@ loading screen. Windows cannot load the app from a very long folder path (239 ch
 
 The product name lives in `ProductInfo.ProductName` (Core), in the `$ProductName` variable at the top of
 `tools\publish.ps1`, in `src\Launcher\launcher.ini` and in this README. Renaming the app changes those places only.
+The sentence "Community app. Not part of the llmfit project." lives in `ProductInfo.CommunityNotice`. A test checks that
+the launcher, the notices file and this README say the same.
+
+## Package for the Microsoft Store
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1
+```
+
+`publish-store.ps1` packs the app folder of `publish.ps1` as an MSIX package in `llmfit-windows\publish\store\`
+(git-ignored), with its `.sha256`. It is the same app as the one exe, without the launcher. It needs no certificate: the
+Store signs the package after the upload. Nothing is uploaded.
+
+- **The names** are in `tools\store-identity.json`, for now with test values. The real ones come from Partner Center
+  (Product management, Product identity). The manifest is `tools\store\AppxManifest.template.xml`, the pictures are in
+  `tools\store\Images\`. The version is the app's own, with a 0 as the fourth number.
+- **To try it** on a PC with developer mode on: `Add-AppxPackage -Register <folder>\layout\AppxManifest.xml`, then start it
+  from the Start menu. A direct start of the exe in that folder runs it as a normal app, not as a package. Remove it with
+  `Get-AppxPackage LLMFitWindows.StoreTest | Remove-AppxPackage`.
+- **Private folders:** Windows keeps a new folder that a packaged app makes under `AppData` private to the app and deletes
+  it with the app. Programs outside the package, such as llama.cpp, cannot read it. So when llmfit has no models folder
+  yet, the packaged app gives it `%USERPROFILE%\llmfit\models` (`LLMFIT_MODELS_DIR`). Models there stay after an uninstall.
 
 ## Where the app keeps its settings
 

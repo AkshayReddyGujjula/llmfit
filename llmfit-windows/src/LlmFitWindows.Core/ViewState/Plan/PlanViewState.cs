@@ -413,7 +413,8 @@ public static class StorageViewBuilder
             "score" => "highest score",
             _ => PlanViewBuilder.Show(s.Selection),
         }; // display.rs:1105-1108
-        static string Gb2(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(n, 2) + " GB";
+        // llmfit's sum of no models is minus zero: adding 0 makes it a plain 0.
+        static string Gb2(LlmNumber? n) => n is { } v ? LlmFitCliFormat.Fixed(v.Value + 0.0, 2) + " GB" : LlmNumber.Missing;
         static string Tier(LlmNumber? n) => n is { } v ? $"{v.Text} GB" : "No recommendation"; // display.rs:1132-1136
         var scratch = PlanViewBuilder.Show(s.ScratchPolicy?.Mode);
 

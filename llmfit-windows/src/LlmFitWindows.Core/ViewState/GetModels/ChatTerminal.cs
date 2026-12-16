@@ -10,7 +10,7 @@ namespace LlmFitWindows.Core.ViewState.GetModels;
 /// 4096 context).</summary>
 public sealed record RunRequest
 {
-    /// <summary>A GGUF path, or part of a GGUF file name in llmfit's models folder (llmfit matches it).</summary>
+    /// <summary>A GGUF path, or the name of a model in llmfit's models folder (<see cref="ModelFiles.Resolve"/>).</summary>
     public required string Model { get; init; }
     public int? Port { get; init; }
     public int? Ngl { get; init; }
@@ -334,11 +334,13 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 }
 
 /// <summary>
-/// "Chat in a terminal": a new console window running <c>llmfit run &lt;model&gt;</c>, llmfit's own interactive chat
-/// (llama-cli), exactly as on the command line. The window is <c>cmd.exe /k</c>, so it stays open after llmfit
-/// ends and llmfit's own messages (for example "llama-cli not found in PATH.") stay readable. The arguments come
-/// from <see cref="LlmFitCommands.Run"/> with the user's settings applied by <see cref="EngineDefaults.ApplyTo"/>
-/// (the llama.cpp folder through <see cref="LlamaCppLocation"/>), the same as every other llmfit call.
+/// "Chat in a terminal": a new console window running llama-cli, llama.cpp's own chat, on the model file. The app starts
+/// it itself, with what <c>llmfit run &lt;model&gt;</c> would pass except "-cnv": llmfit 1.1.24 always adds that, and
+/// llama-cli (seen in build 13171) no longer takes it and stops at once. Chat is on by itself there. When llama-cli or
+/// the model file is not found, the window runs <c>llmfit run</c> as on the command line, and llmfit says what is
+/// missing. The window is <c>cmd.exe /k</c>, so it stays open afterwards and every message stays readable. The user's
+/// settings are applied by <see cref="EngineDefaults.ApplyTo"/> and <see cref="ChildPath"/>, the same as for every other
+/// llmfit call.
 /// </summary>
 public static class ChatTerminal
 {
@@ -368,24 +370,10 @@ public static class ChatTerminal
         var args = inv.ToArgumentList();
         reason = LlmFitInvocation.Check(args);
         if (reason is not null) return null;
-        foreach (var a in args.Prepend(exePath))
-        {
-            if (a.IndexOfAny(Refused) >= 0)
-            {
-                reason = $"The terminal window cannot pass \"{a}\" to llmfit: it holds a quote, a percent sign or a line break.";
-                return null;
-            }
-        }
-
-        // cmd /s /k "<line>": with /s, cmd removes the first and the last quote and runs the rest as typed.
-        var line = new StringBuilder();
-        line.Append('"').Append(exePath).Append('"');
-        foreach (var a in args) line.Append(" \"").Append(a).Append('"');
 
         var start = new ProcessStartInfo
         {
             FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            Arguments = "/d /v:off /s /k \"" + line + "\"",
             UseShellExecute = false,
             CreateNoWindow = false,
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
@@ -395,6 +383,29 @@ public static class ChatTerminal
             if (v is null) start.Environment.Remove(k);
             else start.Environment[k] = v;
         }
+        ChildPath.Set(start.Environment);
+
+        var model = r.Model.Trim();
+        IEnumerable<string> command = Path.IsPathFullyQualified(model) && File.Exists(model) && LlamaCli(start.Environment["PATH"]) is { } llamaCli
+            ? [llamaCli, "-m", model, "-ngl", Number(r.Ngl ?? -1), "-c", Number((long?)r.CtxSizeU32 ?? r.CtxSize ?? 4096)]
+            : args.Prepend(exePath);
+        foreach (var a in command)
+        {
+            if (a.IndexOfAny(Refused) >= 0)
+            {
+                reason = $"The terminal window cannot pass \"{a}\" on: it holds a quote, a percent sign or a line break.";
+                return null;
+            }
+        }
+        // cmd /s /k "<line>": with /s, cmd removes the first and the last quote and runs the rest as typed.
+        start.Arguments = "/d /v:off /s /k \"" + string.Join(' ', command.Select(a => $"\"{a}\"")) + "\"";
         return start;
     }
+
+    /// <summary>The first llama-cli.exe on this PATH, or null.</summary>
+    internal static string? LlamaCli(string? path) => (path ?? "").Split(';')
+        .Select(folder => Path.Combine(folder.Trim().Trim('"'), "llama-cli.exe"))
+        .FirstOrDefault(file => Path.IsPathFullyQualified(file) && File.Exists(file));
+
+    private static string Number(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

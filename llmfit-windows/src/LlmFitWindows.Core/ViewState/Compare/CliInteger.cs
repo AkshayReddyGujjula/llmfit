@@ -16,6 +16,7 @@ public readonly record struct CliInteger
     public static bool TryRead(string text, ulong minimum, ulong maximum, out CliInteger? integer)
     {
         integer = null;
+        text = text.Trim();
         if (text.Length == 0) return true;
         // Rust unsigned integers accept a leading plus and leading zeroes.
         if (!ulong.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) ||

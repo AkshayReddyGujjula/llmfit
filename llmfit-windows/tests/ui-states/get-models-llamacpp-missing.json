@@ -1,7 +1,7 @@
 {
   "name": "get-models-llamacpp-missing",
   "page": "GetModels",
-  "description": "The Windows install command appears above llmfit's unchanged error from run/server-missing.stderr.txt.",
+  "description": "The Windows install command appears above llmfit's error from run/server-missing.stderr.txt, without its Homebrew line.",
   "data": {
     "server": {
       "phase": "Failed",
@@ -10,7 +10,6 @@
       "message": "llmfit reported an error: llama-server not found in PATH. Install llama.cpp: brew install llama.cpp Or build from source: https://github.com/ggml-org/llama.cpp",
       "errorLines": [
         "llama-server not found in PATH.",
-        "Install llama.cpp: brew install llama.cpp",
         "Or build from source: https://github.com/ggml-org/llama.cpp"
       ]
     }

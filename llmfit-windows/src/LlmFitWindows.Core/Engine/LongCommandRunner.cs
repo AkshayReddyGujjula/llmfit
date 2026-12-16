@@ -804,11 +804,12 @@ public sealed class LongCommandRunner : IDisposable
         try
         {
             var doc = JsonSerializer.Deserialize<BenchDocument>(text, LlmFitParsers.Options);
-            if (doc is { HasContent: true })
-                return new LongCommandOutcome { State = LongCommandState.Done, ExitCode = 0, Bench = doc };
+            var empty = doc is { HasContent: true } ? NullRows.Find(doc) : "$";
+            if (empty is null) return new LongCommandOutcome { State = LongCommandState.Done, ExitCode = 0, Bench = doc };
             return new LongCommandOutcome
             {
-                State = LongCommandState.Failed, ExitCode = 0, Message = LlmFitMessages.BadOutput("the benchmark result is empty"),
+                State = LongCommandState.Failed, ExitCode = 0,
+                Message = LlmFitMessages.BadOutput(empty == "$" ? "the benchmark result is empty" : $"the output holds an empty entry at {empty}"),
             };
         }
         catch (JsonException ex)

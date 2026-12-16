@@ -144,8 +144,10 @@ public class CompareViewStateTests
     public void Order_change_is_detected_when_llmfit_moves_the_baseline()
     {
         // llmfit puts a model that can run first (main.rs:2398-2415); diff-huge names Qwen first, so swap the request.
-        var s = CompareViewStateBuilder.FromDocument(Diff("diff-huge"), Named("meta-llama/Llama-3.1-405B-Instruct", "Qwen/Qwen2.5-7B-Instruct"));
-        Assert.True(s.OrderChanged);
+        // It also takes a part of a name that fits one model.
+        foreach (var first in new[] { "meta-llama/Llama-3.1-405B-Instruct", "Llama-3.1-405B-Ins" })
+            Assert.True(CompareViewStateBuilder.FromDocument(Diff("diff-huge"), Named(first, "Qwen/Qwen2.5-7B-Instruct")).OrderChanged);
+        Assert.False(CompareViewStateBuilder.FromDocument(Diff("diff-huge"), Named("Qwen2.5-7B", "meta-llama/Llama-3.1-405B-Instruct")).OrderChanged);
     }
 
     [Fact]
@@ -289,6 +291,17 @@ public class CompareLoaderTests
         Assert.Equal(ProblemKind.NotFound, s.Problem!.Kind);
         Assert.Equal("No model found matching 'zzz'", s.Problem.EngineText);
         Assert.Contains("No model found matching 'zzz'", s.Problem.Body);
+        Assert.Equal("Model not found", s.Problem.Title);
+    }
+
+    [Fact]
+    public async Task A_name_that_fits_several_models_is_not_called_not_found()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { @out = """{"error":{"kind":"invalid_selector","message":"Multiple models match 'qwen'. Please be more specific."}}""" + "\n" } }, exit = 1 });
+        using var host = fake.Host();
+        var s = await CompareLoader.LoadAsync(host.Client, new CompareRequest { ModelA = "qwen", ModelB = "llama" });
+        Assert.Equal("Multiple models matched", s.Problem!.Title);
     }
 
     [Fact]

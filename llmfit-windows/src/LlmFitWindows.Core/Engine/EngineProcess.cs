@@ -272,10 +272,11 @@ internal sealed class EngineProcess : IDisposable
         sb.Append('"');
     }
 
-    /// <summary>The app's environment with <paramref name="changes"/> applied, as a sorted Windows environment block.</summary>
+    /// <summary>The app's environment with <paramref name="changes"/> applied and PATH from <see cref="ChildPath"/>, as
+    /// a sorted Windows environment block.</summary>
     internal static string EnvironmentBlock(IReadOnlyDictionary<string, string?>? changes)
     {
-        var env = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var env = new SortedDictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (DictionaryEntry e in Environment.GetEnvironmentVariables())
         {
             if (e.Key is string k && e.Value is string v && k.Length > 0) env[k] = v;
@@ -288,6 +289,7 @@ internal sealed class EngineProcess : IDisposable
                 else env[k] = v;
             }
         }
+        ChildPath.Set(env);
         var sb = new StringBuilder();
         foreach (var (k, v) in env) sb.Append(k).Append('=').Append(v).Append('\0');
         sb.Append('\0');

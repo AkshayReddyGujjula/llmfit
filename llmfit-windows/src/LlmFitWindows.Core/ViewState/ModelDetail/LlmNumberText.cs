@@ -1,4 +1,4 @@
-using System.Globalization;
+using LlmFitWindows.Core.ViewState.Compare;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState;
@@ -20,8 +20,7 @@ public static class LlmNumberText
     public static string Fixed(double value, int decimals)
     {
         if (double.IsNaN(value) || double.IsInfinity(value)) return LlmNumber.Missing;
-        var rounded = Math.Round(value, decimals, MidpointRounding.ToEven);
-        return rounded.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        return LlmFitCliFormat.Fixed(value, decimals);
     }
 
     /// <summary>The text with its unit, or just "-" when llmfit gave no value (never "- GB").</summary>

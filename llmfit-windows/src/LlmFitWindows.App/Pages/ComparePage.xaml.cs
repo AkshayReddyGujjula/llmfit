@@ -31,6 +31,10 @@ public sealed partial class ComparePage : AppPageBase
     private AutoSuggestBox? _searchTarget;
     private Action<double>? _arrangeCharts;
 
+    /// <summary>What the page held when it was left, and whether a comparison was on screen: a visit without models of
+    /// its own (the menu, Back) goes on from there.</summary>
+    private static (CompareRequest Request, string Limit, bool Compared)? _lastVisit;
+
     public ComparePage()
     {
         InitializeComponent();
@@ -38,9 +42,9 @@ public sealed partial class ComparePage : AppPageBase
         foreach (var s in CompareRequest.SortChoices) SortBox.Items.Add(s);
         FitBox.SelectedIndex = 0;
         SortBox.SelectedIndex = 0;
-        LimitBox.TextChanged += (_, _) => UpdateCommandText();
-        FitBox.SelectionChanged += (_, _) => UpdateCommandText();
-        SortBox.SelectionChanged += (_, _) => UpdateCommandText();
+        LimitBox.TextChanged += (_, _) => OnEdited();
+        FitBox.SelectionChanged += (_, _) => OnEdited();
+        SortBox.SelectionChanged += (_, _) => OnEdited();
         PageColumn.SizeChanged += (_, e) => _arrangeCharts?.Invoke(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -60,8 +64,12 @@ public sealed partial class ComparePage : AppPageBase
             IsReady = true;
             return;
         }
+        var run = routed.IsComplete;
+        var visit = string.IsNullOrWhiteSpace(Route?.Parameter) ? _lastVisit : null;
+        if (visit is { } last) (routed, run) = (last.Request, last.Compared);
         FillInputs(routed);
-        if (routed.IsComplete) _ = RunAsync(routed);
+        if (visit is not null) LimitBox.Text = visit.Value.Limit; // as typed: an empty box means llmfit's default
+        if (run) _ = RunAsync(routed);
         else
         {
             Apply(CompareViewState.Idle(routed));
@@ -72,6 +80,7 @@ public sealed partial class ComparePage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        if (!IsToolRun) _lastVisit = (RequestFromInputs() ?? TopRequest(limit: null), LimitBox.Text, _state.Kind == CompareStateKind.Ready);
         CancelRun();
         _searchCts?.Cancel();
         _searchTimer?.Stop();
@@ -124,19 +133,23 @@ public sealed partial class ComparePage : AppPageBase
     {
         if (ModeChoice.SelectedIndex == 1)
         {
-            if (!CliInteger.TryRead(LimitBox.Text, 2, 20, out var limit)) return null;
-            var fit = FitBox.SelectedItem as string;
-            var sort = SortBox.SelectedItem as string;
             // An empty limit uses llmfit's default. Keep an entered limit as typed.
-            return new CompareRequest
-            {
-                Auto = true,
-                Limit = limit,
-                Fit = fit == CompareRequest.FitChoices[0] ? null : fit,
-                Sort = sort == CompareRequest.SortChoices[0] ? null : sort,
-            };
+            return CliInteger.TryRead(LimitBox.Text, 2, 20, out var limit) ? TopRequest(limit) : null;
         }
         return new CompareRequest { ModelA = Blank(ModelABox.Text), ModelB = Blank(ModelBBox.Text) };
+    }
+
+    private CompareRequest TopRequest(CliInteger? limit)
+    {
+        var fit = FitBox.SelectedItem as string;
+        var sort = SortBox.SelectedItem as string;
+        return new CompareRequest
+        {
+            Auto = true,
+            Limit = limit,
+            Fit = fit == CompareRequest.FitChoices[0] ? null : fit,
+            Sort = sort == CompareRequest.SortChoices[0] ? null : sort,
+        };
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -163,16 +176,28 @@ public sealed partial class ComparePage : AppPageBase
         CommandText.Text = "Runs: llmfit " + string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a));
     }
 
+    /// <summary>After a change of any input. The result, the message and a running call belong to the request before it.</summary>
+    private void OnEdited()
+    {
+        UpdateCommandText();
+        if (!_loaded || _filling || IsToolRun) return;
+        InputHint.Visibility = Visibility.Collapsed;
+        var request = RequestFromInputs();
+        if (_state.Kind == CompareStateKind.Idle || _state.Request == request) return;
+        CancelRun();
+        Apply(CompareViewState.Idle(request));
+    }
+
     private void ModeChoice_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         UpdateModePanels();
-        UpdateCommandText();
+        OnEdited();
     }
 
     private void SwapButton_Click(object sender, RoutedEventArgs e)
     {
         (ModelABox.Text, ModelBBox.Text) = (ModelBBox.Text, ModelABox.Text);
-        UpdateCommandText();
+        OnEdited();
     }
 
     /// <summary>The terminal's <c>x</c>: clears the models chosen for comparison.</summary>
@@ -251,7 +276,7 @@ public sealed partial class ComparePage : AppPageBase
     private void ModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (_filling) return;
-        UpdateCommandText();
+        OnEdited();
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput || IsToolRun) return;
         _searchTarget = sender;
         _searchTimer ??= CreateSearchTimer();

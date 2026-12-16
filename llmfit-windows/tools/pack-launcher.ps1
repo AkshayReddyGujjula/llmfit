@@ -111,7 +111,7 @@ try {
     function Escape([string]$v) { $v.Replace('%', '%25').Replace(';', '%3B').Replace(',', '%2C').Replace('"', '%22') }
     $numbers = @($ini['version'].Split('.')) + '0', '0', '0' | Select-Object -First 4
     $props += "Version=$($ini['version'])", "AssemblyVersion=$($numbers -join '.')", "FileVersion=$($numbers -join '.')",
-        "AssemblyTitle=$(Escape $ini['name'])", "Product=$(Escape $ini['name'])", "Company=$(Escape $ini['company'])",
+        "AssemblyTitle=$(Escape $(if ($ini['description']) { $ini['description'] } else { $ini['name'] }))", "Product=$(Escape $ini['name'])", "Company=$(Escape $ini['company'])",
         "Copyright=$(Escape $ini['copyright'])"
     $built = Join-Path $work 'out'
     & dotnet build (Join-Path $src 'Launcher.csproj') -c Release -nologo -v:q -nodeReuse:false -o $built @($props | ForEach-Object { "-p:$_" })

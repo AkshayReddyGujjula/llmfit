@@ -56,8 +56,7 @@ if (start.Started) await start.Command!.Completion; else ShowError(start.Reason)
 
 What the user's settings add to every call (`EngineDefaults`, applied by both runners just before llmfit starts):
 
-- `LlamaCppPath`: passed as `--llama-cpp-path=<folder>` (built by `LlamaCppLocation`, the one place that decides
-  how llama.cpp is found) when the call set none. A call's own `GlobalOptions.LlamaCppPath` wins for that call.
+- `LlamaCppPath`: passed as `--llama-cpp-path=<folder>` (built by `LlamaCppLocation`) when the call set none. A call's own `GlobalOptions.LlamaCppPath` wins for that call.
 - `Environment`: set in the llmfit child's environment. Left out = inherited from the app (what the user has in
   Windows); a blank value = left out; null = removed from the child's environment. A call can
   add or replace entries for itself only with `invocation with { Environment = ... }`. Only the names in
@@ -148,9 +147,10 @@ state, an app state a page may show beside it and before download and update.
 - `GlobalOptions` covers `--memory`, `--memory-percent`, `--ram`, `--ram-percent`, `--cpu-cores`, `--profile`,
   `--llama-cpp-path` and `--max-context`. Values are passed as typed; llmfit validates them, and its usage
   errors come back as results (exit code 2).
-- llama.cpp: `LlamaCppLocation.ArgsFor(userPath)` is the one place that decides it. Today it passes
-  `--llama-cpp-path` only when the user set a folder, so llmfit behaves exactly as on the command line
-  (`--llama-cpp-path`, then `LLAMA_CPP_PATH`, then PATH). A bundled llama.cpp later changes only this method.
+- llama.cpp: `LlamaCppLocation.ArgsFor(userPath)` passes `--llama-cpp-path` only when the user set a folder. llmfit
+  looks there, then in `LLAMA_CPP_PATH`, then on PATH, but on Windows only its PATH search adds ".exe". So `ChildPath`
+  gives every llmfit start and the chat terminal a PATH worked out at that moment: the llama.cpp folder first, then the
+  app's own PATH, then what the PATH of Windows holds now (a program installed after the app's opener started).
 - One call at a time per command kind: a second `fit` waits for the first. The caller's token cancels its own
   call, waiting, running or while its output is still being parsed. Pages that want "latest wins" cancel their
   previous token. At most two quick llmfit processes run at once.
@@ -256,9 +256,10 @@ What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always 
 | `update` | Text. Banner (:3056), one line per step from the update callback (:3060), then the summary. `--json` is ignored. | `Update failed: ...` (:3078). | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
 | `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout) and holds the one-long-task slot while it runs. |
 
-`run` without `--server` starts llama-cli's interactive chat. The app closes llmfit's stdin and has no console, so
-the chat has no input (not tried on this laptop); pages should offer `run --server`, where the model runs until
-Stop.
+`run` without `--server` starts llama-cli's interactive chat, and always with `-cnv`. llama-cli of build 13171 refuses that
+("error: invalid argument: -cnv"), and chat is on by itself there. So "Chat in a terminal" (`ChatTerminal`) opens the first
+`llama-cli.exe` on the child's PATH itself, with `-m`, `-ngl` and `-c` as llmfit would pass them. When llama-cli or the
+model file is not found, it opens `llmfit run`, and llmfit says what is missing.
 
 ## Tests and fixtures
 

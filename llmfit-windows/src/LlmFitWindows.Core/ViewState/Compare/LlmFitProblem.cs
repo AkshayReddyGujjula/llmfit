@@ -55,8 +55,13 @@ public sealed record LlmFitProblem
             LlmFitStatus.Timeout => new() { Kind = ProblemKind.Timeout, Title = "llmfit timed out", Body = r.Message },
             LlmFitStatus.Cancelled => new() { Kind = ProblemKind.Cancelled, Title = "Cancelled", Body = "Stopped before llmfit finished." },
             _ when r.ExitCode == 101 => new() { Kind = ProblemKind.EngineCrashed, Title = "llmfit stopped unexpectedly", Body = r.Message, EngineText = engineText },
-            _ when r.ErrorKind is "model_not_found" or "invalid_selector" =>
-                new() { Kind = ProblemKind.NotFound, Title = "Model not found", Body = r.Message, EngineText = engineText },
+            _ when r.ErrorKind is "model_not_found" or "invalid_selector" => new()
+            {
+                Kind = ProblemKind.NotFound,
+                Title = r.ErrorKind == "model_not_found" ? "Model not found" : "Multiple models matched",
+                Body = r.Message,
+                EngineText = engineText,
+            },
             _ when r.ExitCode == 2 => new() { Kind = ProblemKind.InvalidOptions, Title = "llmfit did not accept these options", Body = r.Message, EngineText = engineText },
             _ => new() { Kind = ProblemKind.Error, Title = $"{what}: llmfit reported an error", Body = r.Message, EngineText = engineText },
         };

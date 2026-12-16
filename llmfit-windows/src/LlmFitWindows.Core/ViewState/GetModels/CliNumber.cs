@@ -45,6 +45,11 @@ public static class CliNumber
         return true;
     }
 
+    /// <summary>Reads a number typed with a point, or with the decimal comma of the user's Windows language.</summary>
+    public static bool TryReadDouble(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+        || double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+
     /// <summary>Parses a finite floating-point number (Rust <c>f64</c>). Blank text returns true with <paramref name="value"/> null.</summary>
     public static bool TryParseDouble(string? text, out double? value, out string? error, string label)
     {
@@ -52,7 +57,7 @@ public static class CliNumber
         error = null;
         var s = text?.Trim() ?? "";
         if (s.Length == 0) return true;
-        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) || !double.IsFinite(parsed))
+        if (!TryReadDouble(s, out var parsed) || !double.IsFinite(parsed))
         {
             error = $"{label} must be a valid number.";
             return false;

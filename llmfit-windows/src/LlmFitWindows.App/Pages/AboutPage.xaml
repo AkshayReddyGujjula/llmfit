@@ -92,16 +92,22 @@
                 </Button>
             </Grid>
 
-            <!-- App identity and version card -->
+            <!-- App identity: version, who makes it, llmfit's author and repository link -->
             <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="About_AppInfo">
                 <StackPanel Spacing="10">
                     <Image x:Name="Logo" Height="40" HorizontalAlignment="Left" Stretch="Uniform" />
                     <TextBlock x:Name="ProductVersionText" Style="{StaticResource AppBodyTextStyle}"
                                FontWeight="SemiBold" IsTextSelectionEnabled="True"
                                AutomationProperties.AutomationId="About_AppVersion" />
-                    <TextBlock x:Name="AppDescriptionText" Style="{StaticResource AppSecondaryTextStyle}" />
-                    <TextBlock x:Name="UnofficialNoticeText" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
+                    <TextBlock x:Name="UnofficialNoticeText" Style="{StaticResource AppBodyTextStyle}"
                                AutomationProperties.AutomationId="About_UnofficialNotice" />
+                    <StackPanel Spacing="2">
+                        <TextBlock x:Name="AuthorCreditText" Style="{StaticResource AppBodyTextStyle}"
+                                   AutomationProperties.AutomationId="About_AuthorCredit" />
+                        <HyperlinkButton x:Name="RepoLinkButton" Padding="0,2,0,2" Click="RepoLinkButton_Click"
+                                         HorizontalAlignment="Left"
+                                         AutomationProperties.AutomationId="About_RepoLink" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -109,7 +115,7 @@
             <controls:LoadingBlock x:Name="LoadingView" Text="Checking llmfit engine version..." Visibility="Collapsed"
                                    AutomationProperties.AutomationId="About_Loading" />
 
-            <!-- Engine, author credit, MIT licence and third-party notices -->
+            <!-- Engine, MIT licence and third-party notices -->
             <Border x:Name="DetailsCard" Style="{StaticResource CardBorderStyle}" Padding="0">
                 <StackPanel>
                     <!-- Engine version and release details -->
@@ -168,27 +174,6 @@
                             <TextBlock Text="Licences and notices" Style="{StaticResource AppBodyTextStyle}"
                                        FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" />
                             <StackPanel x:Name="DocumentList" Spacing="4" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Border Style="{StaticResource AboutDividerStyle}" />
-
-                    <!-- Author credit and repository link -->
-                    <Grid Style="{StaticResource AboutRowGridStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE716;" Style="{StaticResource AboutIconStyle}"
-                                  AutomationProperties.AccessibilityView="Raw" />
-                        <StackPanel Grid.Column="1" Spacing="4">
-                            <TextBlock Text="Credit" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold"
-                                       AutomationProperties.HeadingLevel="Level2" />
-                            <TextBlock x:Name="AuthorCreditText" Style="{StaticResource AppBodySmallTextStyle}"
-                                       AutomationProperties.AutomationId="About_AuthorCredit" />
-                            <HyperlinkButton x:Name="RepoLinkButton" Padding="0,2,0,2" Click="RepoLinkButton_Click"
-                                             HorizontalAlignment="Left"
-                                             AutomationProperties.AutomationId="About_RepoLink" />
                         </StackPanel>
                     </Grid>
                 </StackPanel>

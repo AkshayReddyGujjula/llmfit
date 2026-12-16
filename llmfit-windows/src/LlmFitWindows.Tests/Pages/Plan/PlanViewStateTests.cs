@@ -134,6 +134,7 @@ public class PlanViewStateTests
         var v = StorageViewBuilder.FromDocument(Parse(LlmFitParsers.Storage, "storage-none")).View!;
         Assert.Empty(v.Models);
         Assert.Equal("No recommendation", v.MinimumSsd);
+        Assert.Equal("0.00 GB", v.Totals.Single(l => l.Label == "Library weights").Value); // llmfit's JSON says -0.0
         Assert.Equal(["Warning: No runnable models match the filters; no SSD recommendation was made"], v.Warnings);
         var largest = StorageViewBuilder.FromDocument(Parse(LlmFitParsers.Storage, "storage-keep5-largest")).View!;
         Assert.EndsWith("largest weight storage)", largest.LibraryLine);

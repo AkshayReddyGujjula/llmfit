@@ -10,6 +10,16 @@ namespace LlmFitWindows.Tests.Pages.Benchmark;
 [Collection(ProcessCollection.Name)]
 public sealed class BenchmarkServerTests
 {
+    [Theory]
+    [InlineData(BenchPhase.Idle, BenchProblem.None, true)]
+    [InlineData(BenchPhase.Running, BenchProblem.None, false)] // on Ollama, for example
+    [InlineData(BenchPhase.Done, BenchProblem.None, false)]
+    [InlineData(BenchPhase.Done, BenchProblem.NoResults, true)]
+    [InlineData(BenchPhase.Failed, BenchProblem.ProviderNotRunning, true)]
+    [InlineData(BenchPhase.Cancelled, BenchProblem.None, true)]
+    public void TheServerNote_GoesAway_WhenABenchmarkRunsOrHasAResultOnAnotherServer(BenchPhase phase, BenchProblem problem, bool shown) =>
+        Assert.Equal(shown, new BenchmarkViewState { Phase = phase, Problem = problem }.ShowServerNote);
+
     private const string Url = "http://127.0.0.1:8085";
     private static readonly string Doc = Path.Combine(TestPaths.ModelledFixtures, "bench", "success-llamacpp.stdout.json");
 
@@ -98,20 +108,25 @@ public sealed class BenchmarkServerTests
     }
 
     [Theory]
-    [InlineData("llama.cpp", null, BenchPhase.Failed)] // llmfit picked the app's server by itself
-    [InlineData("Ollama", null, BenchPhase.Done)]
-    [InlineData("llama.cpp", "http://192.168.1.5:9000", BenchPhase.Done)] // another llama.cpp server
-    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, string? url, BenchPhase expected)
+    [InlineData("llama.cpp", null, false, BenchPhase.Failed)] // llmfit picked the app's server by itself
+    [InlineData("Ollama", null, false, BenchPhase.Done)]
+    [InlineData("llama.cpp", "http://192.168.1.5:9000", false, BenchPhase.Done)] // another llama.cpp server
+    [InlineData("llama.cpp", null, true, BenchPhase.Failed)]
+    [InlineData("llama.cpp,Ollama", null, true, BenchPhase.Done)] // what the other server answered stays
+    public async Task AQualityRunThatPickedItsServerItself_IsNotAResult_WhenTheAppsServerEnded(string picked, string? url, bool all, BenchPhase expected)
     {
+        var results = string.Join(", ", picked.Split(',').Select(p => $$"""
+            { "model": "m", "provider": "{{p}}", "overall_quality": 0, "roles": [],
+              "test_results": [ { "role": "coding", "error": {{(p == "Ollama" && all ? "null" : "\"connection refused\"")}} } ] }
+            """));
         var doc = $$"""
-            { "quality_results": [ { "model": "m", "provider": "{{picked}}", "overall_quality": 0, "roles": [],
-              "test_results": [ { "role": "coding", "error": "connection refused" } ] } ] }
+            { "quality_results": [ {{results}} ] }
             """;
         using var fake = new FakeEngine();
         fake.ServerAndBench(new { steps = new object[] { new { sleep_ms = 2000 }, new { @out = doc + "\n" } }, exit = 0 }, 8085);
         using var host = fake.Host();
         var (models, bench) = await WithServer(host);
-        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality, Provider = url is null ? null : "llamacpp", Url = url }));
+        await Wait.Started(bench.StartAsync(new BenchmarkRequest { Mode = BenchMode.Quality, All = all, Provider = url is null ? null : "llamacpp", Url = url }));
         models.StopServer();
         await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
         Assert.Equal(expected, bench.State.Phase);
@@ -132,6 +147,26 @@ public sealed class BenchmarkServerTests
         await Wait.UntilAsync(() => bench.State.Phase != BenchPhase.Running);
         Assert.Equal(BenchPhase.Done, bench.State.Phase);
         Assert.Equal("ollama", bench.FormFor(null).Provider);
+    }
+
+    [Fact]
+    public async Task TheBoxes_HoldWhatTheyHeld_UnlessTheAppsServerStartedMeanwhile()
+    {
+        using var fake = new FakeEngine();
+        fake.ServerAndBench(new { steps = new object[] { new { out_file = Doc } }, exit = 0 }, 8085);
+        using var host = fake.Host();
+        var early = new BenchmarkSession(host);
+        early.KeepForm(new BenchmarkRequest { Provider = "ollama", Model = "qwen2.5:7b", RunsU32 = 5 });
+        Assert.Equal(("ollama", "qwen2.5:7b", 5u), (early.FormFor("x").Provider, early.FormFor("x").Model, early.FormFor("x").RunsU32));
+
+        var (_, bench) = await WithServer(host);
+        Assert.Equal(("llamacpp", Url, 5u), (early.FormFor("x").Provider, early.FormFor("x").Url, early.FormFor("x").RunsU32));
+
+        // Left while the server runs: another choice stays, and the server's own address is not kept for later.
+        bench.KeepForm(new BenchmarkRequest { Provider = "ollama", Model = "qwen2.5:7b" });
+        Assert.Equal("ollama", bench.FormFor("x").Provider);
+        bench.KeepForm(new BenchmarkRequest { Provider = "llamacpp", Url = Url, Model = "" });
+        Assert.Equal((null, null, "x"), (bench.FormFor("x").Provider, bench.FormFor("x").Url, bench.FormFor("x").Model));
     }
 
     [Fact]

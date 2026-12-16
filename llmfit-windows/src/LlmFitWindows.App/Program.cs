@@ -30,6 +30,11 @@ public static class Program
         Environment.SetEnvironmentVariable("MICROSOFT_WINDOWSAPPRUNTIME_BASE_DIRECTORY", AppPaths.Payload);
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
+        // In the Store package only: a models folder that llama.cpp can open too. llmfit and ModelFiles read the variable.
+        if (StorePackage.ModelsFolder(StorePackage.IsPackaged, Environment.GetEnvironmentVariable(StorePackage.ModelsDirVariable),
+                LauncherLink.LocalAppData, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) is { } models)
+            Environment.SetEnvironmentVariable(StorePackage.ModelsDirVariable, models);
+
         // Unpackaged apps must read the real command line.
         var rawArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();
         var dataDirEnv = Environment.GetEnvironmentVariable(DataFolder.EnvironmentVariable);

@@ -56,9 +56,8 @@ public sealed record GlobalOptions
 }
 
 /// <summary>
-/// The one place that decides how llama.cpp is found. Today: behave exactly as llmfit does. llmfit uses
-/// <c>--llama-cpp-path</c> when given, else <c>LLAMA_CPP_PATH</c>, else PATH. The app passes the flag only when
-/// the user set a folder. A bundled llama.cpp later is a change to <see cref="ArgsFor"/> only.
+/// How llama.cpp is found. llmfit uses <c>--llama-cpp-path</c> when given, else <c>LLAMA_CPP_PATH</c>, else PATH. The
+/// app passes the flag only when the user set a folder. <see cref="ChildPath"/> makes that folder work on Windows.
 /// </summary>
 public static class LlamaCppLocation
 {

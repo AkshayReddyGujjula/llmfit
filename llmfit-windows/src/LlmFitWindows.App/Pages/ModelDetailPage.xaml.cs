@@ -43,6 +43,7 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loaded = true;
+        if (!IsToolRun) BackButton.Focus(FocusState.Programmatic); // the row that opened the page is gone
         _ = StartLoadAsync();
     }
 
@@ -119,6 +120,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             var loaded = await ModelDetailLoader.LoadAsync(
                 client, modelName, ct: cts.Token);
             if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
+            if (loaded.Model is { } m) loaded = loaded with { Model = m with { Installed = ModelsPage.IsInstalled(m.Name) ?? (m.Installed == true ? true : null) } };
             ApplyState(loaded);
         }
         catch (OperationCanceledException)
