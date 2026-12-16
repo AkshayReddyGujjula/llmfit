@@ -30,9 +30,23 @@ public sealed class ModelsLoaderTests
     }
 
     [Theory]
+    [InlineData(ModelsOutcome.NoEngine)]
+    [InlineData(ModelsOutcome.EngineBroken)]
+    [InlineData(ModelsOutcome.EngineTooOld)]
+    public void No_system_call_after_the_engine_could_not_run(ModelsOutcome outcome)
+    {
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("engine");
+        Assert.False(cache.NeedsSystem(visit, null, hasReading: false, alreadyRequested: false, outcome));
+        // A catalogue table that is loading now still gets its one hardware call.
+        Assert.True(cache.NeedsSystem(visit, ModelsQuery.Default with { Source = ModelsSource.Catalogue },
+            hasReading: false, alreadyRequested: false, ModelsOutcome.Loading));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Failed_or_stopped_fit_falls_back_to_one_system_call(bool stop)
+    public async Task Failed_fit_falls_back_to_one_system_call_and_a_stopped_one_does_not(bool stop)
     {
         using var fake = new FakeEngine();
         fake.Scenario(new
@@ -56,9 +70,10 @@ public sealed class ModelsLoaderTests
         }
         var fit = await task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(stop ? ModelsOutcome.Cancelled : ModelsOutcome.Failed, fit.Outcome);
-        Assert.True(cache.NeedsSystem(visit, null, fit.System is not null, alreadyRequested: false));
+        // Stop means stop: it never starts another llmfit call.
+        Assert.Equal(!stop, cache.NeedsSystem(visit, null, fit.System is not null, alreadyRequested: false, fit.Outcome));
         Assert.NotNull(await ModelsLoader.SystemAsync(client, GlobalOptions.None, default));
-        Assert.False(cache.NeedsSystem(visit, null, hasReading: false, alreadyRequested: true));
+        Assert.False(cache.NeedsSystem(visit, null, hasReading: false, alreadyRequested: true, fit.Outcome));
     }
 
     [Fact]

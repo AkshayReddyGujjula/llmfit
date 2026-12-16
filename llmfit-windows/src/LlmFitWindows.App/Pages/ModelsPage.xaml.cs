@@ -691,9 +691,9 @@ public sealed partial class ModelsPage : AppPageBase
     private void Render()
     {
         // All table transitions come through here, including Stop during the picks head start
-        // and a switch to cached rows. Never retry a stopped or failed system call on redraw.
+        // and a switch to cached rows. Never retry a stopped or failed system call on redraw, and never start one after Stop.
         if (_visit is { } visit && Session.Cache.NeedsSystem(visit, _tableRunning ? _tableRequested : null,
-                hasReading: _system is not null, alreadyRequested: _systemGen != 0))
+                hasReading: _system is not null, alreadyRequested: _systemGen != 0, _table.Outcome))
             StartSystem();
         RenderRunning();
         RenderPicks();
