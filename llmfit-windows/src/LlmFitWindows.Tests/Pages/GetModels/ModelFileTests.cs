@@ -190,4 +190,69 @@ public sealed class ModelFileTests : IDisposable
         ModelFile[] files = [.. new[] { "qwen3-8b.gguf", "Qwen3-8B-Q4_K_M.gguf", @"x\qwen2.gguf", "phi.gguf", "Big-7B.i1-Q4_K_M.gguf" }.Select(n => new ModelFile(@"C:\m\" + n, n))];
         Assert.Equal(expected, ModelFiles.Find(files, typed).Count);
     }
+
+    // ---------------- who wrote the name in the box ----------------
+
+    private static readonly IReadOnlyList<ModelFile> Two = [new(@"D:\m\a.gguf", "a.gguf"), new(@"D:\m\b.gguf", "b.gguf")];
+
+    private static DownloadState Done(string file) => new() { Phase = TaskPhase.Done, RunTarget = file };
+
+    /// <summary>The whole way with llmfit's lines: A, one that fails, one that is stopped, then B.</summary>
+    [Fact]
+    public async Task TheBoxFollowsTheDownloads_ButNotOneThatFailedOrWasStopped()
+    {
+        using var host = _fake.Host();
+        var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal()) { ModelsDir = _models };
+        var box = new ModelFileBox();
+        async Task<string> AfterDownload(object scenario, TaskPhase end)
+        {
+            _fake.Scenario(scenario);
+            Assert.True((await session.StartDownloadAsync(new DownloadRequest { Model = "x/y" })).Started);
+            if (end == TaskPhase.Cancelled) session.CancelDownload();
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            Assert.Equal(end, session.State.Download.Phase);
+            return (box = box.Look(session.State.Download, Two, running: false)).Text;
+        }
+        static object Saves(string file) => new { steps = new object[] { new { @out = $"  Saved to: {file}\n" } }, exit = 0 };
+
+        Assert.Equal(@"D:\m\a.gguf", await AfterDownload(Saves(@"D:\m\a.gguf"), TaskPhase.Done));
+        Assert.Equal(@"D:\m\a.gguf", await AfterDownload(new { steps = new object[] { new { err = "Error: Download failed\n" } }, exit = 1 }, TaskPhase.Failed));
+        Assert.Equal(@"D:\m\a.gguf", await AfterDownload(new { steps = new object[] { new { hang = true } } }, TaskPhase.Cancelled));
+        Assert.Equal(@"D:\m\b.gguf", await AfterDownload(Saves(@"D:\m\b.gguf"), TaskPhase.Done));
+    }
+
+    [Fact]
+    public void ANameTheAppWrote_GivesWayToADownload_ATypedOneNever()
+    {
+        // From the only file in the folder, and from the model the page was opened for.
+        var only = new ModelFileBox().Look(new(), [Two[0]], running: false);
+        Assert.Equal("a.gguf", only.Text);
+        Assert.Equal("b", only.Look(Done("b"), Two, running: false).Text);
+        Assert.Equal("b", new ModelFileBox("Qwen3-8B").Look(Done("b"), Two, running: false).Text);
+
+        // The same box, typed over or picked from the list, also when it is the same name.
+        Assert.Equal("a.gguf", only.Typed("a.gguf").Look(Done("b"), Two, running: false).Text);
+        // Emptied by hand: the box may fill itself again.
+        Assert.Equal("b", only.Typed("").Look(Done("b"), Two, running: false).Text);
+    }
+
+    /// <summary>Coming back to the page looks again at a download that the box already had.</summary>
+    [Fact]
+    public void AnOldDownload_IsTakenOnce()
+    {
+        var a = Done("a");
+        var box = new ModelFileBox().Look(a, Two, running: false);
+        Assert.Same(box, box.Look(a, Two, running: false));
+        var typed = box.Typed("my own");
+        Assert.Same(typed, typed.Look(a, Two, running: false));
+        Assert.Equal("", box.Typed("").Look(a, Two, running: false).Text);
+    }
+
+    [Fact]
+    public void WhileAServerOrAChatRuns_ItsNameStays()
+    {
+        var box = new ModelFileBox().Look(Done("a"), Two, running: false);
+        Assert.Same(box, box.Look(Done("b"), Two, running: true));
+        Assert.Equal("b", box.Look(Done("b"), Two, running: false).Text);
+    }
 }

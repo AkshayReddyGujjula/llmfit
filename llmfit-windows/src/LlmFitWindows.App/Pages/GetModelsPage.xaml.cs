@@ -30,13 +30,10 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
-    private string _filledModel = "";
+    private ModelFileBox _model = new();
     private bool _focusHandedOn;
-    /// <summary>What the app itself put in the Model file box when the page opened: the model just downloaded replaces it.</summary>
-    private string _suggestedModel = "";
-    /// <summary>What the boxes held when the page was last left: they hold it again on the next visit. No model when the
-    /// name in Model file came from the app: that is worked out again.</summary>
-    private static (string Query, string Limit, string Repo, string Quant, string Budget, string OutputDir, string? Model, string Port, string Ngl, string Ctx)? _form;
+    /// <summary>What the boxes held when the page was last left: they hold it again on the next visit.</summary>
+    private static (string Query, string Limit, string Repo, string Quant, string Budget, string OutputDir, ModelFileBox Model, string Port, string Ngl, string Ctx)? _form;
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
@@ -95,7 +92,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 ScrollTo(ServerCard, after: null);
             }
             _ = CheckRunToolsAsync(_session);
-            _ = LoadModelFilesAsync(_session, fill: true, _session.State.Download.RunTarget);
+            _ = LoadModelFilesAsync(_session, fill: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -108,9 +105,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         _loaded = false;
         if (Live is not null)
-            _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text,
-                RunModelBox.Text == _filledModel || RunModelBox.Text == _suggestedModel ? null : RunModelBox.Text,
-                PortBox.Text, NglBox.Text, CtxBox.Text);
+            _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text, ModelNow(), PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
         if (_session is not null) _session.Changed -= OnSessionChanged;
         _session?.CancelSearch();
@@ -196,15 +191,16 @@ public sealed partial class GetModelsPage : AppPageBase
         ModelsDirBox.Text = s.ModelsDir ?? "";
 
         // llmfit run matches part of a GGUF file name, so the catalogue name's last part is a good start.
-        string? runModel = form?.Model ?? (s.Server.Model.Length > 0 ? s.Server.Model : null);
-        var used = runModel is not null || handoff is { Action: ModelHandoffAction.Run };
-        if (handoff is { Action: ModelHandoffAction.Run }) runModel = LastPart(handoff.ModelName);
-        else if (runModel is null && s.Download is { Phase: TaskPhase.Done })
-            runModel = s.Download.RunTarget
-                ?? (!s.Download.IsSharded && s.Download.SavedTo is { } saved && !Directory.Exists(saved) ? saved : null);
-        else if (runModel is null && routeModel is not null) runModel = LastPart(routeModel);
-        RunModelBox.Text = runModel ?? "";
-        if (!used) _suggestedModel = RunModelBox.Text;
+        var model = form?.Model ?? new ModelFileBox(s.Server.Model);
+        if (model.From == ModelNameFrom.Page && form is not null && routeModel is not null && !s.ServerRunning && !s.ChatRunning)
+            model = model with { Text = "" }; // the page was opened for another model before
+        if (handoff is { Action: ModelHandoffAction.Run }) model = model.Typed(LastPart(handoff.ModelName));
+        else if (model.Text.Length == 0)
+        {
+            model = model.Look(s.Download, files: [], running: false);
+            if (model.Text.Length == 0 && routeModel is not null) model = new(LastPart(routeModel)) { Taken = model.Taken };
+        }
+        SetModel(model);
         PortBox.Text = form is { Port.Length: > 0 } ? form.Value.Port : s.Server.Port ?? "";
         NglBox.Text = form?.Ngl ?? "";
         CtxBox.Text = form?.Ctx ?? "";
@@ -262,7 +258,7 @@ public sealed partial class GetModelsPage : AppPageBase
         else if (downloadKey is not null && downloadKey != _downloadKey)
             target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
         if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
-            _ = LoadModelFilesAsync(live, fill: true, s.Download.RunTarget);
+            _ = LoadModelFilesAsync(live, fill: true);
         _downloadKey = downloadKey;
         _serverKey = serverKey;
         if (target is not null) ScrollTo(target, onScrolled);
@@ -668,18 +664,26 @@ public sealed partial class GetModelsPage : AppPageBase
 
     // ---------------- model file ----------------
 
-    /// <summary>Reads the models folder again. With <paramref name="fill"/>, an empty Model file box gets the model
-    /// just <paramref name="downloaded"/>, or the only one there is.</summary>
-    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill, string? downloaded = null)
+    /// <summary>The box as it is now: a text the app did not write came from the person.</summary>
+    private ModelFileBox ModelNow() => RunModelBox.Text == _model.Text ? _model : _model = _model.Typed(RunModelBox.Text);
+
+    private void SetModel(ModelFileBox model)
+    {
+        _model = model;
+        RunModelBox.Text = model.Text;
+    }
+
+    private static bool ModelInUse(GetModelsSession s) => s.State is { ServerRunning: true } or { ChatRunning: true };
+
+    /// <summary>Reads the models folder again. <paramref name="fill"/>: the Model file box may take a name from it.</summary>
+    private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
     {
         var folder = s.ModelsDir;
         var files = await Task.Run(() => ModelFiles.List(folder));
         if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
         _modelFiles = files;
         RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
-        if (!fill || (RunModelBox.Text.Length > 0 && (downloaded is null || RunModelBox.Text != _suggestedModel))) return;
-        _filledModel = downloaded ?? (files.Count == 1 ? files[0].Name : "");
-        RunModelBox.Text = _filledModel;
+        if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
     }
 
     private void ShowModelFiles(string text)
@@ -714,6 +718,8 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void RunModelBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
+        if (sender.Text == _model.Text) return; // the app's own text, which can arrive here as UserInput
+        ModelNow();
         if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) ShowModelFiles(sender.Text);
     }
 
@@ -721,6 +727,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private void RunModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is null) _ = OpenModelListAsync();
+        else _model = _model.Typed(sender.Text); // also when it is the name that was there
     }
 
     /// <summary>After a start from this card: llama.cpp may have been installed since the note was shown, and a name
@@ -792,7 +799,7 @@ public sealed partial class GetModelsPage : AppPageBase
         var before = s.ModelsDir;
         s.ModelsDir = ModelsDirBox.Text;
         if (s.ModelsDir == before) return;
-        if (RunModelBox.Text == _filledModel) RunModelBox.Text = ""; // filled in from the other folder, not typed
+        if (ModelNow().From == ModelNameFrom.Folder && !ModelInUse(s)) SetModel(_model with { Text = "" }); // a file of the other folder
         _ = LoadModelFilesAsync(s, fill: true);
     }
 

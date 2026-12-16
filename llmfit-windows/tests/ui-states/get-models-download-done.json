@@ -10,6 +10,7 @@
       "percent": 100,
       "status": "Download complete!",
       "savedTo": "C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+      "runTarget": "C:\\Users\\user\\AppData\\Local\\llmfit\\models\\Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
       "log": [
         "Fetching available files from bartowski/Qwen2.5-0.5B-Instruct-GGUF...",
         "Selected Qwen2.5-0.5B-Instruct-Q4_K_M.gguf (0.4 GB) for 16 GB memory budget",
