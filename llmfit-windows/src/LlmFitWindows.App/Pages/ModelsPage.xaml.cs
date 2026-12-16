@@ -159,7 +159,6 @@ public sealed partial class ModelsPage : AppPageBase
         _raw = Session.Cache.RawParams;
         SyncControls();
         _system = SystemReading.Shared.For(stamp);
-        if (_system is null) StartSystem();
         var picksKept = Session.Cache.PicksMatching(_picksQuery);
         if (picksKept is { } p)
         {
@@ -354,6 +353,7 @@ public sealed partial class ModelsPage : AppPageBase
         if (gen != _systemGen) return;
         _systemRunning = false;
         TakeSystem(specs, stamp);
+        RenderRunning();
         RenderStrip();
     }
 
@@ -690,6 +690,11 @@ public sealed partial class ModelsPage : AppPageBase
 
     private void Render()
     {
+        // All table transitions come through here, including Stop during the picks head start
+        // and a switch to cached rows. Never retry a stopped or failed system call on redraw.
+        if (_visit is { } visit && Session.Cache.NeedsSystem(visit, _tableRunning ? _tableRequested : null,
+                hasReading: _system is not null, alreadyRequested: _systemGen != 0))
+            StartSystem();
         RenderRunning();
         RenderPicks();
         RenderTable();
@@ -722,11 +727,13 @@ public sealed partial class ModelsPage : AppPageBase
         if (_searchRunning) parts.Add("llmfit search");
         if (_picksRunning && !_picksFromTable) parts.Add("llmfit recommend");
         if (_rawRunning) parts.Add("llmfit list (parameter counts)");
+        var systemOnly = _systemRunning && parts.Count == 0;
+        if (_systemRunning) parts.Add("llmfit system");
         var running = parts.Count > 0;
         RunningPanel.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         StopButton.Visibility = (running || _searchTimer?.IsRunning == true) && !IsToolRun ? Visibility.Visible : Visibility.Collapsed;
         // Plain words on the page; the commands in the tooltip.
-        RunningText.Text = running ? "llmfit is checking models..." : "";
+        RunningText.Text = systemOnly ? "llmfit is checking this PC..." : running ? "llmfit is checking models..." : "";
         Explain.Tip(RunningPanel, running ? $"Running {string.Join(", ", parts)}." : null);
         RunningRing.IsActive = running && Motion.Enabled;
         RunningRing.Visibility = Motion.Enabled ? Visibility.Visible : Visibility.Collapsed;
@@ -1468,7 +1475,7 @@ public sealed partial class ModelsPage : AppPageBase
                 RefreshAll();
                 return !IsToolRun;
             case AppShortcut.Cancel:
-                if (!(_tableRunning || _searchRunning || _picksRunning || _rawRunning || _searchTimer?.IsRunning == true)) return false;
+                if (!(_tableRunning || _searchRunning || _picksRunning || _rawRunning || _systemRunning || _searchTimer?.IsRunning == true)) return false;
                 StopAll();
                 return true;
             default:
