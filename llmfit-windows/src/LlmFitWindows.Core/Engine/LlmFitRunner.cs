@@ -50,8 +50,9 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
     private const int HeadBytes = 64 * 1024;
 
     /// <summary>The most one quick command may print on stdout (bytes). The largest real answer, <c>fit
-    /// --show-incompatible</c>, is about 43 MB. Past this llmfit is stopped and the call ends BadOutput, so a broken program cannot fill the memory.</summary>
-    internal const long DefaultMaxOutputBytes = 64L * 1024 * 1024;
+    /// --show-incompatible</c>, is about 43 MB, and it grows by 2 to 3 KB for every model that an update of the model
+    /// list adds. Past this llmfit is stopped and the call ends BadOutput, so a broken program cannot fill the memory.</summary>
+    internal const long DefaultMaxOutputBytes = 256L * 1024 * 1024;
 
     /// <summary><see cref="DefaultMaxOutputBytes"/>, smaller in tests.</summary>
     internal long MaxOutputBytes { get; init; } = DefaultMaxOutputBytes;

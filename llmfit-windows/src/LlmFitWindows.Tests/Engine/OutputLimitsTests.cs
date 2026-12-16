@@ -50,7 +50,7 @@ public sealed class OutputLimitsTests
         var r = await runner.RunAsync(LlmFitCommands.System(), parse).WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(r.Status == LlmFitStatus.BadOutput, $"{r.Status}: {r.Message}");
-        Assert.Equal("llmfit's output could not be read: it is larger than the app reads (64 MB).", r.Message);
+        Assert.Equal("llmfit's output could not be read: it is larger than the app reads (256 MB).", r.Message);
         Assert.Null(r.Value);
         Assert.Equal(0, runner.RunningCount);
         foreach (var pid in fake.LoggedPids("PID").Concat(fake.LoggedPids("CHILD")))
@@ -85,14 +85,14 @@ public sealed class OutputLimitsTests
     [Fact]
     public async Task Quick_AnAnswerLargerThanAnyRealOne_IsReadWhole()
     {
-        // fit is 33 MB and fit --show-incompatible 43 MB in llmfit 1.1.24; the normal limit must leave room above both.
-        // Only the count is kept here.
+        // fit is 33 MB and fit --show-incompatible 43 MB in llmfit 1.1.24, and both grow when the model
+        // list is updated. The normal limit must leave much room above them. Only the count is kept here.
         using var fake = new FakeEngine();
-        fake.Scenario(new { steps = new object[] { new { repeat = new { text = Kilo + "\n", times = 50 * 1024 } } }, exit = 0 });
+        fake.Scenario(new { steps = new object[] { new { repeat = new { text = Kilo + "\n", times = 100 * 1024 } } }, exit = 0 });
         using var runner = new LlmFitRunner(FakeEngine.Exe, TimeSpan.FromSeconds(60));
         var r = await runner.RunAsync(LlmFitCommands.System(), CountBytes);
         Assert.True(r.IsOk, r.Message);
-        Assert.Equal((50L * 1024 * 1024).ToString(), r.Value);
+        Assert.Equal((100L * 1024 * 1024).ToString(), r.Value);
     }
 
     [Fact]
