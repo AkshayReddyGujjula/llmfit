@@ -16,6 +16,7 @@ public static partial class ErrorReporter
     private static ILogger? _log;
     private static LaunchOptions _options = LaunchOptions.Empty;
     private static MainWindow? _window;
+    private static Microsoft.UI.Dispatching.DispatcherQueue? _queue;
     private static int _dialogOpen;
     private static volatile bool _windowClosed;
 
@@ -47,6 +48,7 @@ public static partial class ErrorReporter
     internal static void AttachWindow(MainWindow window)
     {
         _window = window;
+        _queue = window.DispatcherQueue; // another thread must not ask a closed window for it
         window.Closed += (_, _) => _windowClosed = true;
     }
 
@@ -64,13 +66,13 @@ public static partial class ErrorReporter
         }
         if (_windowClosed) return;
 
-        var window = _window;
-        if (window is null)
+        var (window, queue) = (_window, _queue);
+        if (window is null || queue is null)
         {
             ShowPlainDialog();
             return;
         }
-        window.DispatcherQueue.TryEnqueue(async () =>
+        queue.TryEnqueue(async () =>
         {
             if (_windowClosed) return;
             if (Interlocked.Exchange(ref _dialogOpen, 1) == 1) return; // one dialog at a time
