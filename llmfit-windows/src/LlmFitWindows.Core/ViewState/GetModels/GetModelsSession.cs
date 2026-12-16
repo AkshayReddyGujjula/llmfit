@@ -271,7 +271,7 @@ public sealed class GetModelsSession
             if (r.Status == LlmFitStatus.Cancelled) next = new SearchState { Phase = SearchPhase.Idle, Query = query, Limit = limitInt, LimitText = limitText };
             else if (r is { IsOk: true, Value: { } v })
                 next = v.NoResults
-                    ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limitInt, LimitText = limitText, Message = v.NoResultsMessage ?? HfSearchResult.NoResultsLine }
+                    ? new SearchState { Phase = SearchPhase.NoResults, Query = query, Limit = limitInt, LimitText = limitText, Message = SearchState.NoResultsMessage }
                     : new SearchState { Phase = SearchPhase.Results, Query = query, Limit = limitInt, LimitText = limitText, Rows = v.Rows };
             else next = new SearchState { Phase = SearchPhase.Failed, Query = query, Limit = limitInt, LimitText = limitText, Message = r.Message };
 

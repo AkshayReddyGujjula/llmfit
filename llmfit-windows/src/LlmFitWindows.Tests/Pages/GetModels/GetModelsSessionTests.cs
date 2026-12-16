@@ -96,12 +96,12 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public void SearchView_OverTheRealNoResultsFixture_ShowsLlmfitsOwnLine()
+    public void SearchView_OverTheRealNoResultsFixture_ExplainsBothPossibilities()
     {
         var text = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hf-search-none.txt"));
         var s = GetModelsStateData.FromSearchText(new SearchState(), text);
         Assert.Equal(SearchPhase.NoResults, s.Phase);
-        Assert.Equal(HfSearchResult.NoResultsLine, s.Message);
+        Assert.Contains("cannot reach Hugging Face", s.Message);
         Assert.Empty(s.Rows);
     }
 
@@ -120,16 +120,22 @@ public sealed class GetModelsSessionTests
         }
     }
 
-    [Fact]
-    public async Task Search_NoResults_ShowsLlmfitsLine()
+    [Theory]
+    [InlineData("hf-search/no-results")]
+    [InlineData("hf-search/no-network")]
+    [InlineData("hf-search/http-error")]
+    public async Task Search_NoResults_WithNetworkAvailable_ExplainsBothPossibilities(string caseId)
     {
-        using var fake = new FakeEngine().Fixtures().Case("hf-search/no-results");
+        using var fake = new FakeEngine().Fixtures().Case(caseId);
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            await session.SearchAsync("zzzz-no-such-model", null);
+            await session.SearchAsync("qwen2.5 gguf", null);
             Assert.Equal(SearchPhase.NoResults, session.State.Search.Phase);
-            Assert.Equal(HfSearchResult.NoResultsLine, session.State.Search.Message);
+            var message = session.State.Search.Message;
+            Assert.Contains("cannot reach Hugging Face", message);
+            Assert.Contains("no GGUF models", message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("firewall or proxy", message);
         }
     }
 

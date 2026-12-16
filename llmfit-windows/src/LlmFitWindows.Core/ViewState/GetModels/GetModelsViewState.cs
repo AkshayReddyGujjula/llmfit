@@ -26,6 +26,10 @@ public enum ServerPhase
 /// <summary>hf-search: llmfit's GGUF search on HuggingFace.</summary>
 public sealed record SearchState
 {
+    internal const string NoResultsMessage =
+        "llmfit found no GGUF models for these words. It gives the same answer when it cannot reach Hugging Face. " +
+        "Check your internet connection and whether a firewall or proxy blocks llmfit.";
+
     public SearchPhase Phase { get; init; }
     public string Query { get; init; } = "";
     /// <summary>The <c>--limit</c> passed, or null for llmfit's default (10).</summary>
@@ -33,7 +37,7 @@ public sealed record SearchState
     /// <summary>The exact <c>--limit</c> text when it exceeds <see cref="int.MaxValue"/> or was typed explicitly.</summary>
     public string? LimitText { get; init; }
     public IReadOnlyList<HfSearchRow> Rows { get; init; } = [];
-    /// <summary>llmfit's own line for no results, or the error sentence.</summary>
+    /// <summary>The explanation for an empty search or the error sentence.</summary>
     public string? Message { get; init; }
 }
 

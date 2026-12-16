@@ -49,7 +49,7 @@ public static class GetModelsStateData
     {
         var r = HfSearchResult.Parse(text);
         return r.NoResults
-            ? s with { Phase = SearchPhase.NoResults, Query = r.Query ?? s.Query, Message = r.NoResultsMessage, Rows = [] }
+            ? s with { Phase = SearchPhase.NoResults, Query = r.Query ?? s.Query, Message = SearchState.NoResultsMessage, Rows = [] }
             : s with { Phase = SearchPhase.Results, Query = r.Query ?? s.Query, Rows = r.Rows };
     }
 }
