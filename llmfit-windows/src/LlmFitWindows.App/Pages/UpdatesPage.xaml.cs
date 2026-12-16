@@ -6,6 +6,7 @@ using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.About;
 using LlmFitWindows.Core.ViewState.Updates;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -97,15 +98,22 @@ public sealed partial class UpdatesPage : AppPageBase
         }
         finally
         {
-            if (ReferenceEquals(_refresh, refresh))
+            try
             {
-                _refresh = null;
-                StatusLoading.Visibility = Visibility.Collapsed;
-                if (_onPage)
+                if (ReferenceEquals(_refresh, refresh))
                 {
-                    RenderActions();
-                    IsReady = true;
+                    _refresh = null;
+                    StatusLoading.Visibility = Visibility.Collapsed;
+                    if (_onPage)
+                    {
+                        RenderActions();
+                        IsReady = true;
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Program.Log.LogWarning(ex, "Updates: could not show the end of the engine and cache check.");
             }
         }
     }
@@ -305,15 +313,22 @@ public sealed partial class UpdatesPage : AppPageBase
 
     private async Task CompleteAsync(LongCommand command, bool refreshOnCompletion)
     {
-        var outcome = await command.Completion;
-        LlmFitWindows.Core.ViewState.Models.CatalogueRevision.AdvanceAfter(outcome);
-        if (!ReferenceEquals(_operation, command)) return;
-        command.Event -= OnCommandEvent;
-        _cancelling = false;
-        var clearing = UpdatesWorkflow.IsClear(command);
-        ShowCompleted(CatalogueResult.FromOutcome(outcome, clearing), clearing);
-        if (refreshOnCompletion) await RefreshAsync();
-        else RenderActions();
+        try
+        {
+            var outcome = await command.Completion;
+            LlmFitWindows.Core.ViewState.Models.CatalogueRevision.AdvanceAfter(outcome);
+            if (!ReferenceEquals(_operation, command)) return;
+            command.Event -= OnCommandEvent;
+            _cancelling = false;
+            var clearing = UpdatesWorkflow.IsClear(command);
+            ShowCompleted(CatalogueResult.FromOutcome(outcome, clearing), clearing);
+            if (refreshOnCompletion) await RefreshAsync();
+            else RenderActions();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.Log.LogWarning(ex, "Updates: could not show the end of an update or cache clear.");
+        }
     }
 
     private void ShowCompleted(CatalogueResult result, bool clearing)
