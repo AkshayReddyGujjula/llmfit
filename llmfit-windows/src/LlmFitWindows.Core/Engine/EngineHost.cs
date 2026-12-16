@@ -37,6 +37,15 @@ public sealed class EngineHost : IDisposable
     private Task<EngineStatus>? _check;
     private Func<EngineDefaults>? _defaults;
 
+    static EngineHost()
+    {
+        // Two quick commands and a version check can occupy six workers reading synchronous pipes.
+        // Leave room for other work, including timers and cancellation, while those reads block.
+        var workerMinimum = Environment.ProcessorCount + 8;
+        ThreadPool.GetMinThreads(out var workers, out var ioThreads);
+        if (workers < workerMinimum) ThreadPool.SetMinThreads(workerMinimum, ioThreads);
+    }
+
     /// <summary>The app-wide host. The engine is found with <see cref="EngineLocator.Resolve"/> on every call.</summary>
     public static EngineHost Shared => s_shared.Value;
 

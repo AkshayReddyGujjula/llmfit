@@ -121,6 +121,18 @@ public sealed class EngineDefaultsTests
 public sealed class EngineHostTests
 {
     [Fact]
+    public void Host_LeavesRoomForWorkersWhileEnginePipesAreBlocked()
+    {
+        ThreadPool.GetMinThreads(out var workersBefore, out var ioBefore);
+
+        using var host = new EngineHost(() => "unused.exe");
+
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        Assert.True(workers >= Math.Max(Environment.ProcessorCount + 8, workersBefore), $"The worker minimum was {workers}.");
+        Assert.Equal(ioBefore, io);
+    }
+
+    [Fact]
     public void Shared_IsOneHost_WithOneRunnerAndOneLongRunner()
     {
         var a = EngineHost.Shared;
