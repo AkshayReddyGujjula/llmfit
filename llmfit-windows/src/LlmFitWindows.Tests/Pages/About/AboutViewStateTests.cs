@@ -276,6 +276,14 @@ public sealed class AboutViewStateTests : IDisposable
     public void Community_notice_is_the_same_everywhere(string file) =>
         Assert.Contains(ProductInfo.CommunityNotice, File.ReadAllText(Path.Combine(TestPaths.AppRoot, file)));
 
+    /// <summary>The exe's details (Properties, Details in Explorer) carry the same copyright line as About, in the app
+    /// and in the one-file launcher.</summary>
+    [Theory]
+    [InlineData("src", "Launcher", "launcher.ini")]
+    [InlineData("src", "LlmFitWindows.App", "LlmFitWindows.App.csproj")]
+    public void Exe_details_carry_the_copyright_line(params string[] path) =>
+        Assert.Contains(ProductInfo.CopyrightLine, File.ReadAllText(Path.Combine([TestPaths.AppRoot, .. path])));
+
     /// <summary>The committed engine.json is the release tools\fetch-official-engine.ps1 pins, and the app accepts it.</summary>
     [Fact]
     public void Committed_engine_json_is_the_pinned_official_release()
