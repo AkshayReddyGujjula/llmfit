@@ -265,22 +265,25 @@ public sealed class SettingsStoreRecoveryTests : IDisposable
     }
 
     [Fact]
-    public async Task Problem_is_read_under_the_same_lock_as_Update()
+    public void Problem_is_read_under_the_same_lock_as_Update()
     {
         var protector = new BlockingProtector();
         var store = new JsonSettingsStore(SettingsPath, protector);
         Assert.Null(store.Problem);
 
-        var update = Task.Run(() => store.Update(s => s with { LmStudioApiKey = "new-key" }));
-        Assert.True(protector.Entered.Wait(TimeSpan.FromSeconds(10)));
-        var read = Task.Run(() => store.Problem);
-        await Task.Delay(100);
-        Assert.False(read.IsCompleted);
-
-        protector.Release.Set();
-        await update.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Same(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(10))));
-        Assert.Null(await read);
+        // Threads of their own and no await: while the suite starts, a free worker can be more than ten seconds away.
+        static Task Own(Action work) => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        string? problem = "not read";
+        Task update = Own(() => store.Update(s => s with { LmStudioApiKey = "new-key" })), read;
+        try
+        {
+            protector.Entered.Wait();
+            read = Own(() => problem = store.Problem);
+            Assert.False(read.Wait(TimeSpan.FromMilliseconds(100)));
+        }
+        finally { protector.Release.Set(); }
+        Task.WaitAll(update, read);
+        Assert.Null(problem);
     }
 
     private sealed class BlockingProtector : ISecretProtector
@@ -291,7 +294,7 @@ public sealed class SettingsStoreRecoveryTests : IDisposable
         public string Protect(string plainText)
         {
             Entered.Set();
-            Release.Wait(TimeSpan.FromSeconds(10));
+            Release.Wait(); // only the test lets go, never the clock
             return "protected:" + plainText;
         }
 
