@@ -203,10 +203,15 @@ public sealed record DoctorView
     public const string EmailHint = "Something looks wrong? Run doctor, copy the report and email it to " + ProductInfo.SupportEmail
         + ". Please do not post it on the llmfit project.";
 
-    /// <summary>What Copy report copies: the app's version and where to send it, then llmfit's report unchanged.</summary>
-    public static string EmailText(string markdown, string appVersion) =>
-        $"{ProductInfo.ProductName} {appVersion}\nEmail this report to {ProductInfo.SupportEmail}\n"
-        + "Please do not post it on the llmfit project.\nRead it before you send it.\n\n" + markdown;
+    /// <summary>What Copy report copies: the app's version, Windows and processor lines, where to send it, then
+    /// llmfit's report unchanged.</summary>
+    public static string EmailText(string markdown, string appVersion, DoctorReportInfo? system = null)
+    {
+        var info = system ?? DoctorReportInfo.Capture();
+        return $"{ProductInfo.ProductName} {appVersion}\n{info.WindowsLine}\n{info.ProcessorLine}\n"
+            + $"Email this report to {ProductInfo.SupportEmail}\n"
+            + "Please do not post it on the llmfit project.\nRead it before you send it.\n\n" + markdown;
+    }
 
     public required ThisPcSectionState State { get; init; }
     public string? Markdown { get; init; }

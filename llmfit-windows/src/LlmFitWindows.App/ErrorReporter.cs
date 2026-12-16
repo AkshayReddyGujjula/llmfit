@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using LlmFitWindows.App.Launch;
 using LlmFitWindows.Core;
+using LlmFitWindows.Core.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 
@@ -12,12 +13,23 @@ namespace LlmFitWindows.App;
 /// dialog that needs no XAML, so a failed start never leaves a windowless process behind.</summary>
 public static partial class ErrorReporter
 {
-    public const string Message = "Something went wrong. Nothing on this PC was changed by the app.";
-
     private static ILogger? _log;
     private static LaunchOptions _options = LaunchOptions.Empty;
     private static MainWindow? _window;
     private static int _dialogOpen;
+
+    /// <summary>The plain error message: always true, and it names the log folder without the user name.</summary>
+    public static string Message
+    {
+        get
+        {
+            var logsFolder = App.Data?.LogsFolder;
+            return string.IsNullOrWhiteSpace(logsFolder)
+                ? "Something went wrong. The app could not write its log this time."
+                : ReportText.ErrorMessage(logsFolder, LauncherLink.LocalAppData,
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+    }
 
     /// <summary>Optional hook for the snapshot tool: called with every reported error.</summary>
     public static event Action<Exception, string>? Reported;

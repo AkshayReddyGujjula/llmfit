@@ -104,14 +104,87 @@ public sealed class ThisPcViewStateTests
         Assert.Equal(doctorText, view.Markdown);
     }
 
-    /// <summary>llmfit's report asks for a post on llmfit's GitHub; what Copy report copies says where it really goes.</summary>
+    /// <summary>llmfit's report asks for a post on llmfit's GitHub; what Copy report copies says where it really goes,
+    /// which Windows and processor it came from, and keeps llmfit's text.</summary>
     [Fact]
     public void Copied_report_says_where_to_send_it_and_keeps_llmfits_text()
     {
         const string report = "# llmfit doctor report\n\nPaste this whole report into a GitHub issue\r\n  raw\ttext \n";
-        Assert.Equal("LLMFit for Windows 1.0.2\nEmail this report to " + ProductInfo.SupportEmail
-            + "\nPlease do not post it on the llmfit project.\nRead it before you send it.\n\n" + report, DoctorView.EmailText(report, "1.0.2"));
+        var info = new DoctorReportInfo("Windows 11, version 25H2, build 26200",
+            "Processor: x64 PC, x64 app, plain app folder");
+        Assert.Equal("LLMFit for Windows 1.0.2\nWindows 11, version 25H2, build 26200\n"
+            + "Processor: x64 PC, x64 app, plain app folder\nEmail this report to " + ProductInfo.SupportEmail
+            + "\nPlease do not post it on the llmfit project.\nRead it before you send it.\n\n" + report,
+            DoctorView.EmailText(report, "1.0.2", info));
         Assert.Contains(ProductInfo.SupportEmail + ".", DoctorView.EmailHint);
+    }
+
+    [Fact]
+    public void Windows_line_uses_the_build_number_to_tell_windows_11_from_10()
+    {
+        Assert.Equal("Windows 11, version 25H2, build 26200",
+            DoctorReportInfo.DescribeWindows("Windows 10 Home", "25H2", "26200"));
+        Assert.Equal("Windows 11, version 23H2, build 22631",
+            DoctorReportInfo.DescribeWindows("Windows 10 Pro", "23H2", "22631"));
+        Assert.Equal("Windows 10, version 22H2, build 19045",
+            DoctorReportInfo.DescribeWindows("Windows 10 Pro", "22H2", "19045"));
+        Assert.Equal("Windows 11, build 26100",
+            DoctorReportInfo.DescribeWindows("Windows 10 Pro", null, "26100"));
+        Assert.Equal("Windows Server 2025 Standard, version 24H2, build 26100",
+            DoctorReportInfo.DescribeWindows("Windows Server 2025 Standard", "24H2", "26100"));
+    }
+
+    [Fact]
+    public void Processor_line_tells_the_pc_and_app_types_and_whether_it_is_the_store_package()
+    {
+        Assert.Equal("Processor: x64 PC, x64 app, plain app folder",
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineUnknown, DoctorReportInfo.ImageFileMachineAmd64, false));
+        Assert.Equal("Processor: ARM64 PC, x64 app, from the Microsoft Store package",
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineAmd64, DoctorReportInfo.ImageFileMachineArm64, true));
+        Assert.Equal("Processor: x64 PC, x86 app, plain app folder",
+            DoctorReportInfo.DescribeProcessor(DoctorReportInfo.ImageFileMachineI386, DoctorReportInfo.ImageFileMachineAmd64, false));
+    }
+
+    [Fact]
+    public void Live_doctor_info_has_plain_windows_and_processor_lines_without_private_names()
+    {
+        var info = DoctorReportInfo.Capture();
+        Assert.StartsWith("Windows ", info.WindowsLine);
+        Assert.Contains("build ", info.WindowsLine);
+        Assert.StartsWith("Processor: ", info.ProcessorLine);
+        Assert.Contains(" PC, ", info.ProcessorLine);
+        Assert.Contains(" app, ", info.ProcessorLine);
+        Assert.Equal("plain app folder", info.ProcessorLine[^"plain app folder".Length..]);
+        if (!string.IsNullOrEmpty(Environment.UserName))
+        {
+            Assert.DoesNotContain(Environment.UserName, info.WindowsLine, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(Environment.UserName, info.ProcessorLine, StringComparison.OrdinalIgnoreCase);
+        }
+        if (!string.IsNullOrEmpty(Environment.MachineName))
+        {
+            Assert.DoesNotContain(Environment.MachineName, info.WindowsLine, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(Environment.MachineName, info.ProcessorLine, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void Error_message_names_the_log_folder_without_the_user_name_and_is_always_true()
+    {
+        var local = @"C:\Users\user\AppData\Local";
+        var profile = @"C:\Users\user";
+        Assert.Equal(@"%LOCALAPPDATA%\LlmFitWindows\logs",
+            ReportText.DisplayFolder(local + @"\LlmFitWindows\logs", local, profile));
+        Assert.Equal(@"%LOCALAPPDATA%\Packages\LLMFitWindows.StoreTest_bktcaf2969mft\LocalState\logs",
+            ReportText.DisplayFolder(local + @"\Packages\LLMFitWindows.StoreTest_bktcaf2969mft\LocalState\logs", local, profile));
+        Assert.Equal(@"%USERPROFILE%\Desktop\portable\logs",
+            ReportText.DisplayFolder(profile + @"\Desktop\portable\logs", local, profile));
+        Assert.Equal(@"D:\Tools\LlmFitWindows\logs",
+            ReportText.DisplayFolder(@"D:\Tools\LlmFitWindows\logs", local, profile));
+
+        var message = ReportText.ErrorMessage(local + @"\LlmFitWindows\logs", local, profile);
+        Assert.Equal(@"Something went wrong. The app's log is at %LOCALAPPDATA%\LlmFitWindows\logs.", message);
+        Assert.DoesNotContain("Nothing on this PC was changed", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(profile, message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
