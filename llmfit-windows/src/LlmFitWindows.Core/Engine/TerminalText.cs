@@ -10,7 +10,8 @@ namespace LlmFitWindows.Core.Engine;
 /// <c>\r  Run 2/3...</c> on stderr. This splitter ends a line at <c>\n</c>, <c>\r\n</c> or a lone <c>\r</c>, and
 /// removes ANSI escape sequences. Text is kept otherwise unchanged. Not thread safe: one per stream.
 /// </summary>
-public sealed partial class TerminalLineSplitter
+/// <param name="maxLineChars">The most characters kept of one line; the rest of a longer line is dropped.</param>
+public sealed partial class TerminalLineSplitter(int maxLineChars = int.MaxValue)
 {
     private readonly StringBuilder _line = new();
     private bool _pendingCr;
@@ -43,7 +44,7 @@ public sealed partial class TerminalLineSplitter
                 case '\u001b': _escape = 1; break;
                 case '\r': _pendingCr = true; break;
                 case '\n': done.Add(Take()); break;
-                default: _line.Append(c); break;
+                default: if (_line.Length < maxLineChars) _line.Append(c); break;
             }
         }
         return done;

@@ -35,7 +35,8 @@ public interface ILlmFitRunner
 /// 64 KB are also kept so llmfit's <c>{"error":...}</c> document can be read whatever the parser expected.
 /// stderr is drained at the same time, so neither pipe can fill.</item>
 /// <item>Timeout and cancel kill the whole process tree (a Job Object, then Process.Kill with the tree).</item>
-/// <item>The status is decided in this order: Cancelled, Timeout, Failed (non-zero exit), BadOutput, Ok.</item>
+/// <item>The status is decided in this order: Cancelled, Timeout, BadOutput when llmfit was stopped for printing too
+/// much (<see cref="MaxOutputBytes"/>), Failed (non-zero exit), BadOutput, Ok.</item>
 /// </list>
 /// </summary>
 public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
@@ -47,6 +48,14 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
     public const int MaxParallel = 2;
 
     private const int HeadBytes = 64 * 1024;
+
+    /// <summary>The most one quick command may print on stdout (bytes). The largest real answer, <c>fit
+    /// --show-incompatible</c>, is about 43 MB, and it grows by 2 to 3 KB for every model that an update of the model
+    /// list adds. Past this llmfit is stopped and the call ends BadOutput, so a broken program cannot fill the memory.</summary>
+    internal const long DefaultMaxOutputBytes = 256L * 1024 * 1024;
+
+    /// <summary><see cref="DefaultMaxOutputBytes"/>, smaller in tests.</summary>
+    internal long MaxOutputBytes { get; init; } = DefaultMaxOutputBytes;
 
     private readonly Func<string> _exePath;
     private readonly Func<EngineDefaults>? _defaults;
@@ -157,7 +166,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         {
             if (_disposed.IsCancellationRequested) proc.KillTree();
 
-            var head = new HeadCapturingStream(proc.Stdout.BaseStream, HeadBytes);
+            var head = new HeadCapturingStream(proc.Stdout.BaseStream, HeadBytes, MaxOutputBytes, proc.KillTree);
             var parseTask = Task.Run(() => ParseAndDrainAsync(head, parse, ct));
             var stderrTask = EngineProcess.ReadTailAsync(proc.Stderr);
 
@@ -202,6 +211,8 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
 
             if (cancelled) return Done<T>(LlmFitStatus.Cancelled, args, sw, LlmFitMessages.Cancelled, stderr: stderr);
             if (timedOut) return Done<T>(LlmFitStatus.Timeout, args, sw, LlmFitMessages.Timeout(timeout), stderr: stderr);
+            // Before the exit code (the app ended llmfit itself) and whatever the parser made of the part it saw.
+            if (head.TooLarge) return Done<T>(LlmFitStatus.BadOutput, args, sw, LlmFitMessages.BadOutput(LlmFitMessages.TooLargePart), stderr: stderr);
 
             var exit = proc.Process.ExitCode;
             if (exit != 0)
@@ -273,6 +284,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         }
         try { await stdout.CopyToAsync(Stream.Null).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* the pipe closed */ }
+        catch (LlmFitFormatException) { /* too much output: llmfit was stopped, and the runner says so */ }
         return result;
     }
 
@@ -327,10 +339,15 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         foreach (var p in _running.Keys) p.KillTree();
     }
 
-    /// <summary>Passes reads through and keeps a copy of the first bytes.</summary>
-    private sealed class HeadCapturingStream(Stream inner, int keep) : Stream
+    /// <summary>Passes reads through and keeps a copy of the first bytes. Past <paramref name="max"/> bytes it calls
+    /// <paramref name="stop"/> and every read throws, so neither a parser nor the drain gets more.</summary>
+    private sealed class HeadCapturingStream(Stream inner, int keep, long max, Action stop) : Stream
     {
         private readonly MemoryStream _head = new();
+        private long _total;
+
+        /// <summary>True once more than the allowed bytes came.</summary>
+        public bool TooLarge { get; private set; }
 
         public byte[] Head
         {
@@ -339,6 +356,16 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
 
         private void Capture(ReadOnlySpan<byte> data)
         {
+            _total += data.Length;
+            if (_total > max)
+            {
+                if (!TooLarge)
+                {
+                    TooLarge = true;
+                    stop();
+                }
+                throw new LlmFitFormatException(LlmFitMessages.TooLargePart);
+            }
             lock (_head)
             {
                 var room = keep - (int)_head.Length;

@@ -38,10 +38,10 @@ public sealed record LongCommandOutcome
     /// <summary>llmfit's own error text (from stderr), unchanged.</summary>
     public string? EngineError { get; init; }
 
-    /// <summary>Everything llmfit printed on stdout, as lines (capped at the last 5 000).</summary>
+    /// <summary>Everything llmfit printed on stdout, as lines (the last 5 000 at most, fewer when they are very long).</summary>
     public IReadOnlyList<string> StdoutLines { get; init; } = [];
 
-    /// <summary>Everything llmfit printed on stderr, as lines (capped at the last 5 000).</summary>
+    /// <summary>Everything llmfit printed on stderr, as lines (the last 5 000 at most, fewer when they are very long).</summary>
     public IReadOnlyList<string> StderrLines { get; init; } = [];
 
     /// <summary><c>bench --json</c>: the document llmfit printed at the end. Null for other commands.</summary>
@@ -60,6 +60,22 @@ public sealed record LongCommandOutcome
     public string? Detail { get; init; }
 }
 
+/// <summary>How much of a long command's output the app keeps, so a program that never stops printing cannot fill the
+/// memory. llmfit's own lines and tables are far below these. Smaller in tests.</summary>
+internal sealed record LongOutputLimits
+{
+    public static readonly LongOutputLimits Default = new();
+
+    /// <summary>The most characters kept of one line. The rest of a longer line is dropped.</summary>
+    public int LineChars { get; init; } = 64 * 1024;
+
+    /// <summary>The most characters kept in one list of printed lines. Past this the oldest lines go.</summary>
+    public int HistoryChars { get; init; } = 1024 * 1024;
+
+    /// <summary>The most bench stdout kept for reading its JSON document, which may be one line (characters).</summary>
+    public int BenchChars { get; init; } = 64 * 1024 * 1024;
+}
+
 /// <summary>
 /// One long llmfit command (download, run, bench or update) started by <see cref="LongCommandRunner"/>. It ends
 /// in exactly one of Done, Failed or Cancelled; <see cref="Completion"/> gives the outcome and the last
@@ -74,9 +90,6 @@ public sealed class LongCommand
     /// event stream (they stay in <see cref="StdoutLines"/>). The end event is never dropped: it is always last.</summary>
     internal const int MaxQueuedEvents = 10_000;
 
-    /// <summary>The most bench stdout kept for reading its JSON document (characters).</summary>
-    internal const int MaxBenchChars = 64 * 1024 * 1024;
-
     private readonly Lock _gate = new();
     private readonly Channel<LongCommandEvent> _events = Channel.CreateBounded<LongCommandEvent>(
         new BoundedChannelOptions(MaxQueuedEvents) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
@@ -85,6 +98,8 @@ public sealed class LongCommand
     private bool _closed;
     private readonly List<string> _stdout = [];
     private readonly List<string> _stderr = [];
+    private long _stdoutChars;
+    private long _stderrChars;
     private readonly TaskCompletionSource<LongCommandOutcome> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _cancel = new();
     private LongCommandState _state = LongCommandState.Running;
@@ -93,8 +108,9 @@ public sealed class LongCommand
     private string? _listening;
     private string? _savedTo;
 
-    internal LongCommand(LlmFitInvocation invocation, IReadOnlyList<string> arguments)
+    internal LongCommand(LlmFitInvocation invocation, IReadOnlyList<string> arguments, LongOutputLimits? limits = null)
     {
+        Limits = limits ?? LongOutputLimits.Default;
         Invocation = invocation;
         Arguments = arguments;
         if (invocation.Kind == LlmFitCommandKind.Bench) _benchText = new StringBuilder();
@@ -117,6 +133,8 @@ public sealed class LongCommand
             }
         }
     }
+
+    internal LongOutputLimits Limits { get; }
 
     public LlmFitInvocation Invocation { get; }
 
@@ -186,12 +204,13 @@ public sealed class LongCommand
             if (_closed) return; // nothing is published after the end
             if (!fromStderr && _benchText is not null && !_benchTooLong)
             {
-                if (_benchText.Length + line.Length + 1 > MaxBenchChars) _benchTooLong = true;
+                if (_benchText.Length + line.Length + 1 > Limits.BenchChars) _benchTooLong = true;
                 else _benchText.Append(line).Append('\n');
             }
-            var list = fromStderr ? _stderr : _stdout;
-            list.Add(line);
-            if (list.Count > KeepLines) list.RemoveAt(0);
+            // Only a bench line can still be longer here: the document above needs it whole, the list does not.
+            if (line.Length > Limits.LineChars) line = line[..Limits.LineChars];
+            if (fromStderr) Keep(_stderr, ref _stderrChars, line);
+            else Keep(_stdout, ref _stdoutChars, line);
             if (!fromStderr && Kind == LlmFitCommandKind.Download)
             {
                 progress = LongCommandText.ParseProgress(line);
@@ -214,7 +233,19 @@ public sealed class LongCommand
         }
     }
 
-    /// <summary>bench --json: the whole of stdout, or null when it was longer than <see cref="MaxBenchChars"/>.</summary>
+    /// <summary>Adds a line and drops the oldest ones past either limit. The new line always stays.</summary>
+    private void Keep(List<string> list, ref long chars, string line)
+    {
+        list.Add(line);
+        chars += line.Length;
+        while (list.Count > KeepLines || (chars > Limits.HistoryChars && list.Count > 1))
+        {
+            chars -= list[0].Length;
+            list.RemoveAt(0);
+        }
+    }
+
+    /// <summary>bench --json: the whole of stdout, or null when it was longer than <see cref="LongOutputLimits.BenchChars"/>.</summary>
     internal string? BenchText
     {
         get { lock (_gate) return _benchTooLong ? null : _benchText?.ToString(); }
@@ -336,6 +367,9 @@ public sealed class LongCommandRunner : IDisposable
         _exePath = exePath;
         _defaults = defaults;
     }
+
+    /// <summary>How much output each command keeps. Smaller in tests.</summary>
+    internal LongOutputLimits Limits { get; init; } = LongOutputLimits.Default;
 
     /// <summary>The version gate, set by <see cref="EngineHost"/>. Null (a runner made directly) means no gate.</summary>
     internal Func<string, CancellationToken, Task<EngineStatus>>? EngineCheck { get; set; }
@@ -597,7 +631,7 @@ public sealed class LongCommandRunner : IDisposable
                 reason = LlmFitMessages.Busy(Word(running.Kind));
                 return false;
             }
-            var created = new LongCommand(invocation, args);
+            var created = new LongCommand(invocation, args, Limits);
             if (onEvent is not null) created.Event += onEvent;
             // A bench may start once the server listens, so the pages must hear about it.
             if (server) created.Event += e => { if (e is RunStartedEvent) RaiseBusyChanged(); };
@@ -826,7 +860,9 @@ public sealed class LongCommandRunner : IDisposable
 
     private static async Task PumpAsync(StreamReader reader, LongCommand cmd, bool fromStderr)
     {
-        var splitter = new TerminalLineSplitter();
+        // The bench document may be one line, so its stdout has only the limit of the whole document.
+        var isBenchDocument = cmd.Kind == LlmFitCommandKind.Bench && !fromStderr;
+        var splitter = new TerminalLineSplitter(isBenchDocument ? cmd.Limits.BenchChars : cmd.Limits.LineChars);
         var buf = new char[4096];
         try
         {

@@ -37,6 +37,9 @@ public static class LlmFitMessages
     /// <summary>The plain part for JSON that is not in the shape the app reads.</summary>
     public const string BadShapePart = "it is not in the shape the app reads.";
 
+    /// <summary>The plain part for output past <see cref="LlmFitRunner.DefaultMaxOutputBytes"/>.</summary>
+    public const string TooLargePart = "it is larger than the app reads (256 MB).";
+
     /// <summary>The whole message for output that is not valid JSON.</summary>
     public static string BadJson => BadOutput(BadJsonPart);
 
