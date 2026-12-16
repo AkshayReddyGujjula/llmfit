@@ -32,6 +32,7 @@ public sealed class SlowFolderTests
         Assert.Equal(0, folders.Free);
         ex = await Assert.ThrowsAsync<FolderNoAnswerException>(() => Soon.AnswersAsync(() => folders.RunAsync(() => 2, "It does not answer.")));
         Assert.Equal(SlowFolder.StillWaiting, ex.Message);
+        await Wait.UntilAsync(() => gate.Asked > 0); // a busy PC may start the thread late
         Assert.Equal(1, gate.Asked);
 
         gate.Open();

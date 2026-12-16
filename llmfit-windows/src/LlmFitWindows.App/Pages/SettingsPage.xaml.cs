@@ -225,7 +225,7 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is null) return;
+            if (folder is null || !IsLoaded) return;
             LlamaCppPathBox.Text = folder.Path;
             _ = SaveLlamaCppFolderAsync();
         }
@@ -319,7 +319,7 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var file = await picker.PickSingleFileAsync();
-            if (file is null) return;
+            if (file is null || !IsLoaded) return;
             CustomModelsPathBox.Text = file.Path;
             _ = SaveCustomModelsFileAsync();
         }

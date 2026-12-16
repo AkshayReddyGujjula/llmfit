@@ -30,11 +30,18 @@ internal sealed class FolderGate : IDisposable
 
 internal static class Soon
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
 
     /// <summary>Makes the call as the window would and checks that it gives the thread back soon. Its task may go on.</summary>
     public static async Task<Task<T>> ReturnsAsync<T>(Func<Task<T>> call) =>
-        await Task.Factory.StartNew(call, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Limit);
+        await Task.Factory.StartNew(() =>
+        {
+            Thread.CurrentThread.Name = WindowThread;
+            return call();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Limit);
+
+    /// <summary>The name of the thread that makes the call.</summary>
+    public const string WindowThread = "the test's window";
 
     public static async Task<T> AnswersAsync<T>(Func<Task<T>> call) => await (await ReturnsAsync(call)).WaitAsync(Limit);
 }

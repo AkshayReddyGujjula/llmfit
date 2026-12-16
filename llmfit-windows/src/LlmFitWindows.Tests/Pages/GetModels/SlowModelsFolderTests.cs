@@ -102,8 +102,9 @@ public sealed class SlowModelsFolderTests : IDisposable
     public async Task TooManyLooksThatHang_AreRefusedInWords_UntilOneIsDone()
     {
         using var gate = new FolderGate();
-        var folders = new SlowFolder(1, TimeSpan.FromMilliseconds(1000), gate.Ask);
+        var folders = new SlowFolder(1, TimeSpan.FromSeconds(2), gate.Ask);
         var session = Session(folders);
+        await _host.CheckEngineAsync(); // the version check is not part of this
         Assert.Equal(GetModelsSession.ModelsNoAnswer, (await Soon.AnswersAsync(() => session.StartServerAsync(Model))).Reason);
         Assert.Equal(SlowFolder.StillWaiting, (await Soon.AnswersAsync(() => session.StartServerAsync(Model))).Reason);
         Assert.Equal(SlowFolder.StillWaiting, (await Soon.AnswersAsync(() => session.OpenChatAsync(Model))).Reason);
@@ -114,12 +115,46 @@ public sealed class SlowModelsFolderTests : IDisposable
         await Wait.UntilAsync(() => !session.State.ServerRunning);
     }
 
+    /// <summary>The sentence about the models folder tells the user to type the full path, so that must work while
+    /// every place for a look still hangs. And the window's thread never goes on to start the program.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFullPath_StartsWhileTheModelsFolderHangs_AndNotOnTheWindowsThread(bool server)
+    {
+        using var gate = new FolderGate();
+        var folders = new SlowFolder(1, Short, gate.Ask);
+        var threads = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        // The settings are read for each start, right before llmfit or the terminal is started.
+        using var host = _fake.Host(() =>
+        {
+            threads.Enqueue(Thread.CurrentThread.Name);
+            return EngineDefaults.None;
+        });
+        var session = new GetModelsSession(host, new TestNetwork(), _terminal, folders, new SlowFolder()) { ModelsDir = _models };
+        await host.CheckEngineAsync();
+        Assert.Equal(GetModelsSession.ModelsNoAnswer, (await Soon.AnswersAsync(() => session.StartServerAsync(Model))).Reason);
+        Assert.Equal(0, folders.Free);
+
+        threads.Clear();
+        var full = new RunRequest { Model = $"\"{Path.Combine(_models, "qwen-q8_0.gguf")}\"" };
+        var reason = server
+            ? (await Soon.AnswersAsync(() => session.StartServerAsync(full))).Reason
+            : (await Soon.AnswersAsync(() => session.OpenChatAsync(full))).Reason;
+        Assert.Null(reason);
+        Assert.NotEmpty(threads);
+        Assert.DoesNotContain(Soon.WindowThread, threads);
+        if (server) await Wait.UntilAsync(() => Runs().Length == 1 && !session.State.ServerRunning);
+        else Assert.Contains("qwen-q8_0.gguf", Assert.Single(_terminal.Opened).Arguments);
+    }
+
     [Fact]
     public async Task AnErrorInTheLookup_ReachesThePage_AndNothingStaysOnStarting()
     {
         using var gate = new FolderGate { Holds = 0, ThenThrow = new InvalidOperationException("odd") };
         gate.Open();
         var session = Session(new SlowFolder(4, Long, gate.Ask));
+        await _host.CheckEngineAsync(); // the version check is not part of this
         await Assert.ThrowsAsync<InvalidOperationException>(() => Soon.AnswersAsync(() => session.StartServerAsync(Model)));
         AssertFree(session);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Soon.AnswersAsync(() => session.OpenChatAsync(Model)));
@@ -189,7 +224,7 @@ public sealed class SlowModelsFolderTests : IDisposable
     public async Task Chat_NoAnswerInTime_SaysSo_AndOpensNothing(int hanging, string sentence)
     {
         using var gate = new FolderGate { Holds = hanging };
-        var folders = new SlowFolder(4, TimeSpan.FromMilliseconds(1000), gate.Ask);
+        var folders = new SlowFolder(4, TimeSpan.FromSeconds(2), gate.Ask);
         var session = Session(folders);
         await _host.CheckEngineAsync(); // the version check is not part of this
         Assert.Equal(sentence, (await Soon.AnswersAsync(() => session.OpenChatAsync(Model))).Reason);

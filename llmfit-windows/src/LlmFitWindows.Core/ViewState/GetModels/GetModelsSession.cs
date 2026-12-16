@@ -38,6 +38,7 @@ public sealed class GetModelsSession
     private readonly INetworkStatus _network;
     private readonly ITerminalLauncher _terminal;
     private readonly SlowFolder _folders;
+    private readonly SlowFolder _chatFolders;
     private readonly Lock _gate = new();
     private GetModelsViewState _state = new();
     private LongCommand? _download;
@@ -59,11 +60,13 @@ public sealed class GetModelsSession
     public static GetModelsSession Shared => s_shared.Value;
 
     public GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal)
-        : this(host, network, terminal, new SlowFolder()) { }
+        : this(host, network, terminal, new SlowFolder(), new SlowFolder()) { }
 
-    internal GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal, SlowFolder folders)
+    internal GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal, SlowFolder folders,
+        SlowFolder? chatFolders = null)
     {
         _folders = folders;
+        _chatFolders = chatFolders ?? folders;
         _host = host;
         _network = network;
         _terminal = terminal;
@@ -619,7 +622,7 @@ public sealed class GetModelsSession
             LongStart start;
             try
             {
-                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(false) is { } file)
+                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding) is { } file)
                 {
                     Update(s => s with { Server = s.Server with { FindingModel = false } });
                     var inv = (r with { Model = file }).ToInvocation(server: true, folder);
@@ -824,14 +827,14 @@ public sealed class GetModelsSession
             string? buildWhy;
             try
             {
-                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(false) is not { } file)
+                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding) is not { } file)
                 {
                     FinishChatRefused(model, SeveralFiles, startCts);
                     return new ChatStart(false, SeveralFiles);
                 }
                 // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
                 var defaults = _host.Defaults;
-                (startInfo, buildWhy) = await _folders.RunAsync(
+                (startInfo, buildWhy) = await _chatFolders.RunAsync(
                     () => (ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why), why),
                     ChatNoAnswer, startCts.Token).ConfigureAwait(false);
             }
@@ -1023,9 +1026,12 @@ public sealed class GetModelsSession
         "Windows got no answer about the model file or llama.cpp. Check the connection to their folders and start again.";
 
     /// <summary><see cref="ModelFiles.Resolve"/> away from the UI thread: the models folder can be on a drive that does
-    /// not answer.</summary>
+    /// not answer. A full path needs no look, so it works also while earlier looks hang. Await it with ForceYielding: the
+    /// rest of the start (starting a program) must leave the window's thread also when the answer is there at once.</summary>
     private Task<string?> FindModelAsync(string text, string? folder, CancellationToken ct) =>
-        _folders.RunAsync(() => ModelFiles.Resolve(text, folder), ModelsNoAnswer, ct);
+        ModelFiles.FullPath(text) is { } path
+            ? Task.FromResult<string?>(path)
+            : _folders.RunAsync(() => ModelFiles.Resolve(text, folder), ModelsNoAnswer, ct);
 
     private int _starting;
 
