@@ -126,6 +126,20 @@ public sealed class HomeStripTests
         Assert.Equal(ThisPcLine.NoGraphics, plan.System.Single(l => l.Label == "GPU").Value);
     }
 
+    [Theory]
+    [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4060","gpu_vram_gb":8.0,"gpu_count":2}""", "GPU memory (one card)")]
+    [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4060","gpu_vram_gb":8.0,"gpu_count":2,"unified_memory":true}""", "GPU memory")]
+    [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4060","gpu_vram_gb":8.0,"gpu_count":1}""", "GPU memory")]
+    [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4060","gpu_vram_gb":8.0}""", "GPU memory")]
+    public void Plan_says_when_the_graphics_memory_is_for_one_card(string system, string label)
+    {
+        var plan = WhatIfViewBuilder.FromDocument(new FitDocument { System = Specs(system), Models = [] }, WhatIfInput.None).View!;
+        Assert.Equal("8.0 GB", plan.System.Single(l => l.Label == label).Value);
+        var specs = Specs(system);
+        var compare = CompareViewStateBuilder.SystemRows(new DiffSystem { HasGpu = true, GpuVramGb = specs.GpuVramGb, GpuCount = specs.GpuCount, UnifiedMemory = specs.UnifiedMemory });
+        Assert.Equal("8.00 GB", compare.Single(r => r.Label == label).Value);
+    }
+
     [Fact]
     public void A_system_reading_is_shared_only_for_the_same_engine_and_settings()
     {

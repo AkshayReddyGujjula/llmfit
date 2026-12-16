@@ -495,7 +495,7 @@ public static class WhatIfViewBuilder
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
             new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)),
-            new("GPU memory", Gb(s.GpuVramGb)),
+            new(s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)),
             new("Backend", PlanViewBuilder.Show(s.Backend)),
         };
         if (s.UnifiedMemory is bool u) system.Add(new("Unified memory", u ? "Yes" : "No"));

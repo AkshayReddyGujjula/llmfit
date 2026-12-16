@@ -37,6 +37,7 @@ public sealed class ThisPcViewStateTests
         var gpu = sys.Gpus[0];
         Assert.Equal("Intel(R) Arc(TM) 140V GPU (16GB)", gpu.Name);
         Assert.Equal("17.98", gpu.VramGbText);
+        Assert.Equal("Shared memory", gpu.VramLabel); // not "VRAM (per card)": it is the PC's own memory
         Assert.Equal("-", gpu.FreeVramGbText);
         Assert.Equal("-", gpu.MemoryBandwidthGbpsText);
         Assert.Equal("Yes", gpu.UnifiedMemoryText);

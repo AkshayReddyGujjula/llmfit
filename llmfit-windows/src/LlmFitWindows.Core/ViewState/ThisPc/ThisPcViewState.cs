@@ -79,6 +79,8 @@ public sealed record GpuGroupView
     public required string Backend { get; init; }
     public required string CountText { get; init; }
     public required string VramGbText { get; init; }
+    /// <summary>Graphics built into the processor have no memory of their own: the number is a share of the PC's memory.</summary>
+    public string VramLabel => UnifiedMemory == true ? "Shared memory" : "VRAM (per card)";
     public required string FreeVramGbText { get; init; }
     public required bool? UnifiedMemory { get; init; }
     public required string UnifiedMemoryText { get; init; }
