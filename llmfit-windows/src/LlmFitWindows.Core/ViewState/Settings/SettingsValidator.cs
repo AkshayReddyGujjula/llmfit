@@ -1,4 +1,5 @@
 using System.Globalization;
+using LlmFitWindows.Core.ViewState.GetModels;
 
 namespace LlmFitWindows.Core.ViewState.Settings;
 
@@ -23,18 +24,18 @@ public static class SettingsValidator
 {
     public static ValidationOutcome ValidateCustomModelsFile(string? rawPath, Func<string, bool>? fileExists = null)
     {
-        if (string.IsNullOrWhiteSpace(rawPath)) return ValidationOutcome.Ok(null);
-        var trimmed = rawPath.Trim().Trim('"');
-        if (trimmed.Length == 0) return ValidationOutcome.Ok(null);
+        var path = ModelFiles.CleanPath(rawPath);
+        if (path.Length == 0) return ValidationOutcome.Ok(null);
+        if (!Path.IsPathFullyQualified(path)) return ValidationOutcome.Fail(@"Type the full path of the file, for example C:\models.json.");
 
         string full;
         try
         {
-            full = Path.GetFullPath(trimmed);
+            full = Path.GetFullPath(path);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return ValidationOutcome.Fail($"The path \"{trimmed}\" is not a valid Windows file path.");
+            return ValidationOutcome.Fail($"The path \"{path}\" is not a valid Windows file path.");
         }
 
         var check = fileExists ?? File.Exists;

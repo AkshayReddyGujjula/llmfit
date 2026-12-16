@@ -118,8 +118,10 @@ public static partial class LongCommandText
         return null;
     }
 
-    /// <summary>llama-server's own line saying where it listens (printed by llama.cpp, passed through by llmfit).</summary>
-    public static bool IsListeningLine(string line) => line.Contains("listening on", StringComparison.OrdinalIgnoreCase);
+    /// <summary>llama-server's own line saying where it listens (printed by llama.cpp, passed through by llmfit): any
+    /// words, "listening on" and then an address or a port. llmfit's start line names the model file before the server
+    /// runs, and the words can be in that path ("C:\listening on\a.gguf").</summary>
+    public static bool IsListeningLine(string line) => ListeningPattern().IsMatch(line) && ParseRunStart(line) is null;
 
     /// <summary>The path in llmfit's <c>  Saved to: PATH</c> or <c>  Saved N shards to: DIR</c> line after a download.</summary>
     public static string? ParseSavedTo(string line)
@@ -136,6 +138,9 @@ public static partial class LongCommandText
 
     [GeneratedRegex(@"^Running (.+) with llama-cli\.\.\.$")]
     private static partial Regex CliStartPattern();
+
+    [GeneratedRegex(@"listening\s+on\s+(?:https?://[^\s/]|(?:\[[0-9a-f:]+\]|[\w.*-]+):\d|port\s+\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex ListeningPattern();
 
     [GeneratedRegex(@"^\s*Saved (?:\d+ shards )?to: (.+)$")]
     private static partial Regex SavedToPattern();

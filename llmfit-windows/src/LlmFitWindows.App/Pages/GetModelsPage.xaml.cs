@@ -684,7 +684,8 @@ public sealed partial class GetModelsPage : AppPageBase
         var files = await Task.Run(() => ModelFiles.List(folder));
         if (!_loaded || folder != s.ModelsDir) return; // the page was left or another folder was chosen meanwhile
         _modelFiles = files;
-        RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+        RunModelBox.PlaceholderText = folder is not null && !Path.IsPathFullyQualified(folder) ? ModelFiles.FullFolder
+            : files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
         if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
     }
 
