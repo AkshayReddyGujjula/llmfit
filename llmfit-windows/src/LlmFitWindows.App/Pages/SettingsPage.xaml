@@ -168,6 +168,15 @@
                                          AutomationProperties.AutomationId="Settings_Theme_System"
                                          ToolTipService.ToolTip="Follow the Windows app theme." />
                         </RadioButtons>
+                        <StackPanel Margin="0,4,0,0">
+                            <TextBlock Text="Colour-blind friendly colours" Style="{StaticResource SettingsHeaderStyle}" />
+                            <TextBlock Text="Uses blue and orange instead of green and red." Style="{StaticResource SettingsDescriptionStyle}" />
+                            <ToggleSwitch x:Name="ColourBlindSwitch" OnContent="On" OffContent="Off"
+                                          Toggled="ColourBlindSwitch_Toggled"
+                                          AutomationProperties.Name="Colour-blind friendly colours"
+                                          AutomationProperties.HelpText="Uses blue and orange instead of green and red."
+                                          AutomationProperties.AutomationId="Settings_ColourBlind" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>

@@ -130,6 +130,7 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             AppearanceChoice.SelectedIndex = Array.IndexOf(ThemeOrder, state.Theme);
+            ColourBlindSwitch.IsOn = state.ColourBlindFriendly;
 
             var saved = state.Options;
             var display = preserveDirtyInputs && _lastAppliedSaved is { } prev
@@ -213,6 +214,13 @@ public sealed partial class SettingsPage : AppPageBase
         if (choice == Appearance.Current) return;
         Appearance.Set(choice);
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Theme updated." : null);
+    }
+
+    private void ColourBlindSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_filling || IsToolRun || ColourBlindSwitch.IsOn == Appearance.ColourBlindFriendly) return;
+        Appearance.SetColourBlindFriendly(ColourBlindSwitch.IsOn);
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Colours updated." : null);
     }
 
     // ---- llama.cpp folder ----

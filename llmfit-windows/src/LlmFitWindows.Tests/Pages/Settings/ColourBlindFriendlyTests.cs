@@ -173,6 +173,9 @@ public sealed class ColourBlindFriendlyTests : IDisposable
 
         Assert.True(Contrast(New("OnPositiveSolid"), New("PositiveSolid")) >= 4.5);
         foreach (var tone in new[] { "Positive", "Caution", "Critical" })
+        {
+            // The messages in the banners are in the ordinary text colours.
+            Assert.True(Contrast(c["TextSecondaryColor"], New(tone + "Fill")) >= 4.5, tone);
             foreach (var (name, back) in new[]
                      {
                          ("its own fill", New(tone + "Fill")), ("card", c["CardFillColor"]), ("page", c["ContentLayerColor"]),
@@ -182,6 +185,7 @@ public sealed class ColourBlindFriendlyTests : IDisposable
                 var ratio = Contrast(New(tone + "Text"), back);
                 Assert.True(ratio >= 4.5, $"{theme}: {tone} text on {name} is {ratio:0.00}");
             }
+        }
     }
 
     [Theory]
