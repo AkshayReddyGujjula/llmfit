@@ -111,9 +111,18 @@ public static partial class ErrorReporter
         }
     }
 
+    /// <summary>A plain message before any window exists, for a start that ends on purpose. A message box and not the task
+    /// dialog: after a wait of some seconds only this one can be told to open in front of the other windows. Blocks
+    /// until closed.</summary>
+    internal static void ShowStartMessage(string main, string more)
+    {
+        if (IsHeadless || _options.Quiet) return;
+        _ = MessageBoxW(0, main + "\n\n" + more, ProductInfo.ProductName, MbOk | MbIconWarning | MbSetForeground | MbTopmost);
+    }
+
     private const int TdcbfCloseButton = 0x0020;
     private static readonly nint TdErrorIcon = unchecked((nint)(ushort)0xFFFE); // MAKEINTRESOURCE(-2)
-    private const uint MbOk = 0x0, MbIconError = 0x10;
+    private const uint MbOk = 0x0, MbIconError = 0x10, MbIconWarning = 0x30, MbSetForeground = 0x10000, MbTopmost = 0x40000;
 
     [LibraryImport("comctl32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int TaskDialog(nint hwndOwner, nint hInstance, string title, string mainInstruction,
