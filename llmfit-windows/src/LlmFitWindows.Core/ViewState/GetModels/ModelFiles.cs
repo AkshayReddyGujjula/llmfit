@@ -65,11 +65,14 @@ public static partial class ModelFiles
     /// file, stays as typed (llmfit then says what it found). Null when it fits several files.</summary>
     public static string? Resolve(string text, string? modelsDir)
     {
+        if (FullPath(text) is { } path) return path;
         text = Clean(text);
-        if (Path.IsPathFullyQualified(text)) return text;
         var found = Find(List(modelsDir), text);
         return found.Count switch { 0 => text, 1 => found[0].Path, _ => null };
     }
+
+    /// <summary>The typed text when it is a full path already, else null. Does not look at the disk.</summary>
+    public static string? FullPath(string text) => Path.IsPathFullyQualified(Clean(text)) ? Clean(text) : null;
 
     /// <summary>Without the quotes that "Copy as path" in File Explorer puts around a path.</summary>
     private static string Clean(string text) => text.Trim().Trim('"');

@@ -425,6 +425,25 @@ public sealed class GetModelsSessionTests
         }
     }
 
+    /// <summary>The end of a download is written down under the lock the window needs, so nothing there may look at the
+    /// disk: the folder can be on a network drive that went away. The path here is one that a look would turn down.</summary>
+    [Fact]
+    public async Task Download_End_TakesLlmfitsWord_WithoutALookAtTheDisk()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { @out = $"  Saved to: {fake.Dir}\n" } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            var d = session.State.Download;
+            Assert.Equal(TaskPhase.Done, d.Phase);
+            Assert.Equal("Saved to: " + fake.Dir, d.SavedLine);
+            Assert.Equal(fake.Dir, d.RunTarget);
+        }
+    }
+
     [Fact]
     public async Task Download_WithNoNetwork_IsRefused()
     {
@@ -1018,7 +1037,7 @@ public sealed class GetModelsSessionTests
             Assert.Null(host.Long.BusyKind);
 
             var svTask = session.StartServerAsync(new RunRequest { Model = ModelFile });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
             Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
             session.StopServer();
             Assert.False((await svTask).Started);

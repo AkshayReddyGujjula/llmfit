@@ -181,7 +181,7 @@ public sealed class LongTaskSlotTests
             var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
 
             var serverTask = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
 
             CloseDecision? keepDecision = null;
             var keepAccepted = await hooks.AcceptCloseAsync(d =>
@@ -228,7 +228,7 @@ public sealed class LongTaskSlotTests
             var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
 
             var pending = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
 
             CloseDecision? stopDecision = null;
             var stopAccepted = await hooks.AcceptCloseAsync(d =>

@@ -252,7 +252,8 @@ public sealed partial class GetModelsPage : AppPageBase
         // When a download or the server starts or ends, bring its part of the page into view (once per change, so
         // the user's own scrolling is never fought).
         var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
-        var serverKey = s.Server.Phase == ServerPhase.Idle ? null : s.Server.Phase.ToString();
+        // Not while the name is looked up: it may end in a question at the Model file box.
+        var serverKey = s.Server.Phase == ServerPhase.Idle || s.Server.FindingModel ? null : s.Server.Phase.ToString();
         FrameworkElement? target = null;
         if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
         else if (downloadKey is not null && downloadKey != _downloadKey)

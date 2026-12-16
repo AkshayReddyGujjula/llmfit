@@ -70,8 +70,8 @@ public static partial class DownloadText
             if (single.Success)
             {
                 var path = single.Groups[1].Value.Trim();
-                var target = path.Length > 0 && !Directory.Exists(path) ? path : null;
-                return new DownloadSaveInfo(raw.Trim(), path, IsSharded: false, RunTarget: target);
+                // llmfit prints this line for one file only. No look at the disk: the folder may be slow or gone by now.
+                return new DownloadSaveInfo(raw.Trim(), path, IsSharded: false, RunTarget: path.Length > 0 ? path : null);
             }
             var sharded = ShardedSavedPattern().Match(raw);
             if (sharded.Success)

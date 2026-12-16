@@ -1,4 +1,5 @@
 using LlmFitWindows.App.Themes;
+using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.Settings;
 using LlmFitWindows.Core.ViewState.Settings;
 using Microsoft.Extensions.Logging;
@@ -25,6 +26,10 @@ public sealed partial class SettingsPage : AppPageBase
 
     private EngineOptions? _lastAppliedSaved;
     private bool _filling;
+
+    private static readonly SlowFolder s_folders = new();
+    private readonly PathCheck _llamaCppCheck = new(s_folders, path => LlamaCppSetting.Validate(path), PathCheck.FolderNoAnswer);
+    private readonly PathCheck _customModelsCheck = new(s_folders, path => SettingsValidator.ValidateCustomModelsFile(path), PathCheck.FileNoAnswer);
 
     public SettingsPage()
     {
@@ -76,6 +81,13 @@ public sealed partial class SettingsPage : AppPageBase
         {
             App.Settings.Changed -= OnAppSettingsChanged;
         }
+        ForgetPathChecks();
+    }
+
+    private void ForgetPathChecks()
+    {
+        _llamaCppCheck.Forget();
+        _customModelsCheck.Forget();
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings s) =>
@@ -213,9 +225,9 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is null) return;
+            if (folder is null || !IsLoaded) return;
             LlamaCppPathBox.Text = folder.Path;
-            SaveLlamaCppFolder();
+            _ = SaveLlamaCppFolderAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -226,33 +238,37 @@ public sealed partial class SettingsPage : AppPageBase
 
     private void SaveLlamaCppButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsToolRun) SaveLlamaCppFolder();
+        if (!IsToolRun) _ = SaveLlamaCppFolderAsync();
     }
 
     private void ClearLlamaCppButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
         LlamaCppPathBox.Text = "";
-        SaveLlamaCppFolder();
+        _ = SaveLlamaCppFolderAsync();
     }
 
-    private void SaveLlamaCppFolder()
+    private async Task SaveLlamaCppFolderAsync()
     {
-        var check = LlamaCppSetting.Validate(LlamaCppPathBox.Text);
-        if (!check.IsValid)
+        try
         {
-            SetFieldError(LlamaCppErrorText, check.Error);
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
-            return;
-        }
+            if (await _llamaCppCheck.RunAsync(() => LlamaCppPathBox.Text) is not { } check) return;
+            if (!check.IsValid)
+            {
+                SetFieldError(LlamaCppErrorText, check.Error);
+                SetBanner(NoticeBanner, NoticeBannerMessage, null);
+                return;
+            }
 
-        SetFieldError(LlamaCppErrorText, null);
-        App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue });
-        LlamaCppPathBox.Text = check.NormalizedValue ?? "";
-        var msg = check.NormalizedValue is null
-            ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
-            : "Saved llama.cpp folder. llmfit uses it from now on.";
-        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+            SetFieldError(LlamaCppErrorText, null);
+            App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue });
+            LlamaCppPathBox.Text = check.NormalizedValue ?? "";
+            var msg = check.NormalizedValue is null
+                ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
+                : "Saved llama.cpp folder. llmfit uses it from now on.";
+            RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: llama.cpp folder"); }
     }
 
     // ---- llama-server host and port ----
@@ -303,9 +319,9 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var file = await picker.PickSingleFileAsync();
-            if (file is null) return;
+            if (file is null || !IsLoaded) return;
             CustomModelsPathBox.Text = file.Path;
-            SaveCustomModelsFile();
+            _ = SaveCustomModelsFileAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -316,33 +332,37 @@ public sealed partial class SettingsPage : AppPageBase
 
     private void SaveCustomModelsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsToolRun) SaveCustomModelsFile();
+        if (!IsToolRun) _ = SaveCustomModelsFileAsync();
     }
 
     private void ClearCustomModelsButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
         CustomModelsPathBox.Text = "";
-        SaveCustomModelsFile();
+        _ = SaveCustomModelsFileAsync();
     }
 
-    private void SaveCustomModelsFile()
+    private async Task SaveCustomModelsFileAsync()
     {
-        var check = SettingsValidator.ValidateCustomModelsFile(CustomModelsPathBox.Text);
-        if (!check.IsValid)
+        try
         {
-            SetFieldError(CustomModelsErrorText, check.Error);
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
-            return;
-        }
+            if (await _customModelsCheck.RunAsync(() => CustomModelsPathBox.Text) is not { } check) return;
+            if (!check.IsValid)
+            {
+                SetFieldError(CustomModelsErrorText, check.Error);
+                SetBanner(NoticeBanner, NoticeBannerMessage, null);
+                return;
+            }
 
-        SetFieldError(CustomModelsErrorText, null);
-        App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue });
-        CustomModelsPathBox.Text = check.NormalizedValue ?? "";
-        var msg = check.NormalizedValue is null
-            ? "Cleared custom models file override."
-            : "Saved custom models file.";
-        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+            SetFieldError(CustomModelsErrorText, null);
+            App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue });
+            CustomModelsPathBox.Text = check.NormalizedValue ?? "";
+            var msg = check.NormalizedValue is null
+                ? "Cleared custom models file override."
+                : "Saved custom models file.";
+            RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: custom models file"); }
     }
 
     // ---- Provider endpoints ----
@@ -444,6 +464,7 @@ public sealed partial class SettingsPage : AppPageBase
     private void ResetAllButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
+        ForgetPathChecks();
         App.Settings.Update(s => EngineOptions.Default.ApplyTo(s));
         RefreshFromStore(preserveDirtyInputs: false, notice: App.Settings.Problem is null ? "Cleared all llmfit option overrides." : null);
     }
