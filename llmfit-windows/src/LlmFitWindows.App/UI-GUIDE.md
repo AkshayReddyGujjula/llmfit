@@ -105,6 +105,10 @@ page scrolls), `PageMotion`.
 Light and dark: `Appearance.Current`, `Appearance.Set(ThemeChoice.Light | Dark | System)`, `Appearance.Choices`
 (labels). The window follows at once and the choice is saved in settings.json.
 
+Colour-blind friendly colours (blue and orange instead of green and red): `Appearance.ColourBlindFriendly` and
+`Appearance.SetColourBlindFriendly(bool)`. They are the `ColourBlind...Color` tokens, for `Positive`, `Caution`,
+`Critical` and the fit bar only. A page does nothing for it: it uses the brushes above, or `Tint` in code.
+
 ## UI walk states
 
 One JSON file per state in `llmfit-windows/tests/ui-states/`. Adding a file adds the state; nothing else changes.

@@ -309,6 +309,8 @@ public sealed partial class MainWindow : Window
     /// <summary>--theme wins (snapshots), else the saved choice; a Windows contrast theme always wins.</summary>
     private void ApplyAppearance()
     {
+        try { ColourBlindColors.Use(Appearance.ColourBlindFriendly); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Program.Log.LogWarning(ex, "Could not change the colours."); }
         var requested = _options.Theme switch
         {
             _ when TokenColors.IsHighContrast => ElementTheme.Default,

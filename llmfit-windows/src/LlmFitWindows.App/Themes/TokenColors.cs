@@ -30,14 +30,25 @@ public static class TokenColors
 
     public static Color Get(string key, ElementTheme theme)
     {
-        var themeKey = theme == ElementTheme.Dark ? "Dark" : "Light";
+        if (ColourBlindColors.On && Find(ColourBlindColors.Prefix + key, theme) is { } friendly) return friendly;
+        return Find(key, theme)
+            ?? throw new KeyNotFoundException($"Colour token {key} ({ThemeKey(theme)}) not found in Tokens.xaml.");
+    }
+
+    private static Color? Find(string key, ElementTheme theme)
+    {
+        foreach (var rd in Dictionaries(theme))
+            if (rd.TryGetValue(key, out var v) && v is Color c) return c;
+        return null;
+    }
+
+    private static string ThemeKey(ElementTheme theme) => theme == ElementTheme.Dark ? "Dark" : "Light";
+
+    /// <summary>The app's resource lists for one theme.</summary>
+    internal static IEnumerable<ResourceDictionary> Dictionaries(ElementTheme theme)
+    {
         foreach (var dict in Walk(Application.Current.Resources))
-        {
-            if (dict.ThemeDictionaries.TryGetValue(themeKey, out var td) && td is ResourceDictionary rd
-                && rd.TryGetValue(key, out var v) && v is Color c)
-                return c;
-        }
-        throw new KeyNotFoundException($"Colour token {key} ({themeKey}) not found in Tokens.xaml.");
+            if (dict.ThemeDictionaries.TryGetValue(ThemeKey(theme), out var td) && td is ResourceDictionary rd) yield return rd;
     }
 
     private static IEnumerable<ResourceDictionary> Walk(ResourceDictionary d)
@@ -45,6 +56,37 @@ public static class TokenColors
         yield return d;
         foreach (var m in d.MergedDictionaries)
             foreach (var x in Walk(m)) yield return x;
+    }
+}
+
+/// <summary>The colours with a meaning (fit levels, saved, warning, error) in blue and orange instead of green and red. The
+/// colours are the "ColourBlind..." ones in Tokens.xaml. Every page, dialog and tooltip draws with the same few brushes, so
+/// changing the colour inside those brushes changes all of them at once. Until the switch is used for the first time
+/// nothing is touched, and the High contrast list never is.</summary>
+public static class ColourBlindColors
+{
+    public const string Prefix = "ColourBlind";
+
+    // By name, never by going through the list: that makes WinUI create every brush in it, and the brushes of the theme
+    // that Windows does not use then get the colours of the other theme.
+    private static readonly string[] s_names =
+    [
+        "PositiveSolid", "OnPositiveSolid", "PositiveFill", "PositiveText", "CautionFill", "CautionText",
+        "CriticalFill", "CriticalText", "FitPerfectBar", "FitGoodBar", "FitMarginalBar", "FitTooTightBar",
+    ];
+
+    public static bool On { get; private set; }
+
+    public static void Use(bool on)
+    {
+        if (On == on) return;
+        On = on;
+        foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+            foreach (var list in TokenColors.Dictionaries(theme))
+                foreach (var name in s_names)
+                    if (list.TryGetValue(name + "Brush", out var found) && found is Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+                        brush.Color = TokenColors.Get(name + "Color", theme);
+        Tint.Recolour();
     }
 }
 
@@ -72,6 +114,10 @@ public static class Appearance
     public static ThemeChoice Current => App.Settings?.Current.Theme ?? ThemeChoice.System;
 
     public static void Set(ThemeChoice theme) => App.Settings.Update(s => s with { Theme = theme });
+
+    public static bool ColourBlindFriendly => App.Settings?.Current.ColourBlindFriendly ?? false;
+
+    public static void SetColourBlindFriendly(bool on) => App.Settings.Update(s => s with { ColourBlindFriendly = on });
 
     /// <summary>The words for each choice, in menu order.</summary>
     public static IReadOnlyList<(ThemeChoice Choice, string Label)> Choices { get; } =
