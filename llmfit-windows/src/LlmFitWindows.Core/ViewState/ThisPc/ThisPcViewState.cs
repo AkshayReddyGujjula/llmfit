@@ -416,6 +416,7 @@ public static class ThisPcViewStateBuilder
         var list = new List<ProviderStatusView>(providers.Count);
         foreach (var (name, p) in providers.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
+            if (p is null) continue;
             list.Add(new ProviderStatusView
             {
                 Name = name,
@@ -823,6 +824,12 @@ public static class ThisPcViewStateBuilder
             {
                 target.Add(new KeyValueRow(label, Missing));
             }
+            return;
+        }
+        if (decimals >= 0 && val.ValueKind != JsonValueKind.Number
+            || label == "Unified memory" && val.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            target.Add(new KeyValueRow(label, Missing));
             return;
         }
         var formatted = FormatJsonValue(val, decimals);

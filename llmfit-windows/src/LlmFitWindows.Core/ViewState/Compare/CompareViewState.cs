@@ -254,7 +254,12 @@ public static class CompareViewStateBuilder
         CompareRow Row(string label, Func<DiffModel, string> text, string? help = null) =>
             new(label, models.Select(m => new CompareCell { Text = text(m) }).ToList(), help);
         static string R(LlmNumber? n, int d) => LlmFitCliFormat.Rounded(n, d);
-        static string Gb(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Rounded(n, 2) + " GB";
+        static string Gb(LlmNumber? n)
+        {
+            if (n is null) return LlmNumber.Missing;
+            var text = LlmFitCliFormat.Rounded(n, 2);
+            return text == LlmNumber.Missing ? LlmNumber.Missing : text + " GB";
+        }
         static string YesNo(bool? b) => b switch { true => "Yes", false => "No", null => LlmNumber.Missing };
         static string Join(IReadOnlyList<string>? l) => l is { Count: > 0 } ? string.Join(", ", l) : LlmNumber.Missing;
 

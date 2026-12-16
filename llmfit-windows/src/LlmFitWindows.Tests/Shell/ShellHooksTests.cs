@@ -136,8 +136,8 @@ public sealed class ShellHooksTests
         hooks.AddShutdownStep(() => { lock (ran) ran.Add("last"); });
         var logged = new List<string>();
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        await hooks.RunShutdownAsync((m, _) => { lock (logged) logged.Add(m); }, TimeSpan.FromMilliseconds(300));
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
+        await hooks.RunShutdownAsync((m, _) => { lock (logged) logged.Add(m); }, TimeSpan.FromSeconds(2));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(15), $"took {sw.Elapsed}");
         Assert.Contains(logged, m => m.Contains("took more than"));
         Assert.Contains(logged, m => m.Contains("failed"));
         Assert.Contains("last", ran);

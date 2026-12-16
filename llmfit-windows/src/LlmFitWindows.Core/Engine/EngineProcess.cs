@@ -129,7 +129,7 @@ internal sealed class EngineProcess : IDisposable
                                        or OutOfMemoryException or ExternalException)
         {
             if (created && pi.hProcess != IntPtr.Zero) TerminateProcess(pi.hProcess, 1);
-            failure = $"llmfit could not be started: {ex.Message}";
+            failure = StartFailureMessage(ex);
             return null;
         }
         finally
@@ -153,6 +153,14 @@ internal sealed class EngineProcess : IDisposable
             if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
         }
     }
+
+    /// <summary>The failure sentence when Windows refuses to start the engine. A file that is not a Windows
+    /// program (ERROR_BAD_EXE_FORMAT 193 or ERROR_EXE_MACHINE_TYPE_MISMATCH 216) gets a plain sentence, because
+    /// Windows' own text leaves its %1 file-name placeholder unfilled.</summary>
+    internal static string StartFailureMessage(Exception ex) =>
+        ex is Win32Exception { NativeErrorCode: 193 or 216 }
+            ? "llmfit could not be started: the engine file is not a valid Windows program."
+            : $"llmfit could not be started: {ex.Message}";
 
     /// <summary>Kills llmfit and every process it started. Never throws. Safe to call more than once.</summary>
     public void KillTree()

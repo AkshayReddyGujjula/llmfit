@@ -93,7 +93,8 @@ public readonly record struct LlmNumber
     private static LlmNumber ReadNumberString(ref Utf8JsonReader reader)
     {
         var s = reader.GetString();
-        if (s is not null && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (s is not null && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            && double.IsFinite(parsed))
             return new LlmNumber(s.Trim());
         throw new JsonException($"Expected a number, got the string \"{s}\".");
     }
