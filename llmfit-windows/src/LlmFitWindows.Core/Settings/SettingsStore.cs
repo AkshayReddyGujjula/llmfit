@@ -272,6 +272,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             Version = dto.Version,
             Theme = dto.Theme,
+            ColourBlindFriendly = dto.ColourBlindFriendly is { ValueKind: JsonValueKind.True },
             LlamaCppPath = dto.LlamaCppPath,
             LlamaServerHost = dto.LlamaServerHost,
             LlamaServerPort = dto.LlamaServerPort,
@@ -326,6 +327,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             Version = settings.Version,
             Theme = settings.Theme,
+            ColourBlindFriendly = settings.ColourBlindFriendly ? true : null,
             LlamaCppPath = settings.LlamaCppPath,
             LlamaServerHost = settings.LlamaServerHost,
             LlamaServerPort = settings.LlamaServerPort,

@@ -28,6 +28,9 @@ public sealed record AppSettings
 
     public ThemeChoice Theme { get; init; } = ThemeChoice.System;
 
+    /// <summary>Blue and orange instead of green and red for the colours with a meaning. Off unless the user turns it on.</summary>
+    public bool ColourBlindFriendly { get; init; }
+
     /// <summary><c>--llama-cpp-path</c> and <c>LLAMA_CPP_PATH</c>.</summary>
     public string? LlamaCppPath { get; init; }
 
@@ -144,6 +147,8 @@ internal sealed class SettingsFileReadDto
 {
     public int Version { get; set; } = 1;
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    /// <summary>Taken as it is, so a wrong value here cannot make the rest of the file unreadable: only <c>true</c> means on.</summary>
+    public JsonElement? ColourBlindFriendly { get; set; }
     public string? LlamaCppPath { get; set; }
     public string? LlamaServerHost { get; set; }
     public string? LlamaServerPort { get; set; }
@@ -168,6 +173,8 @@ internal sealed class SettingsFileWriteDto
 {
     public int Version { get; set; } = 1;
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    /// <summary><c>true</c>, or left out when off.</summary>
+    public bool? ColourBlindFriendly { get; set; }
     public string? LlamaCppPath { get; set; }
     public string? LlamaServerHost { get; set; }
     public string? LlamaServerPort { get; set; }

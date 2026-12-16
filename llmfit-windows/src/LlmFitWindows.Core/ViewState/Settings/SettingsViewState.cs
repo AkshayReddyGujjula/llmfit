@@ -9,6 +9,7 @@ public sealed record SettingsViewState
     public const string UnreadableLmStudioKeyMessage = "The saved key can't be read on this PC. Type it again.";
 
     public required ThemeChoice Theme { get; init; }
+    public bool ColourBlindFriendly { get; init; }
     public required EngineOptions Options { get; init; }
     public required DataFolderKind StorageKind { get; init; }
     public required string StoragePath { get; init; }
@@ -78,6 +79,7 @@ public static class SettingsViewStateBuilder
         return new SettingsViewState
         {
             Theme = appSettings.Current.Theme,
+            ColourBlindFriendly = appSettings.Current.ColourBlindFriendly,
             Options = EngineOptions.FromAppSettings(appSettings.Current),
             StorageKind = dataFolder.Kind,
             StoragePath = dataFolder.Path,
@@ -190,6 +192,7 @@ public static class SettingsViewStateBuilder
         return new SettingsViewState
         {
             Theme = theme,
+            ColourBlindFriendly = root.TryGetProperty("colourBlindFriendly", out var cb) && cb.ValueKind == JsonValueKind.True,
             Options = options,
             StorageKind = kind,
             StoragePath = storagePath,

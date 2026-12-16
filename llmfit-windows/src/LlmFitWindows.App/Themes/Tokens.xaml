@@ -39,6 +39,20 @@
             <Color x:Key="FitGoodBarColor">#86C9A1</Color>
             <Color x:Key="FitMarginalBarColor">#E0A63A</Color>
             <Color x:Key="FitTooTightBarColor">#C8404C</Color>
+            <!-- The same colours when "Colour-blind friendly colours" is on in Settings (see ColourBlindColors): blue for good,
+                 orange and dark orange for the rest. -->
+            <Color x:Key="ColourBlindPositiveSolidColor">#1D2F6F</Color>
+            <Color x:Key="ColourBlindOnPositiveSolidColor">#FFFFFF</Color>
+            <Color x:Key="ColourBlindPositiveFillColor">#DEE8FB</Color>
+            <Color x:Key="ColourBlindPositiveTextColor">#1F478F</Color>
+            <Color x:Key="ColourBlindCautionFillColor">#FFF3BF</Color>
+            <Color x:Key="ColourBlindCautionTextColor">#8C6400</Color>
+            <Color x:Key="ColourBlindCriticalFillColor">#F8CDB8</Color>
+            <Color x:Key="ColourBlindCriticalTextColor">#802000</Color>
+            <Color x:Key="ColourBlindFitPerfectBarColor">#1D2F6F</Color>
+            <Color x:Key="ColourBlindFitGoodBarColor">#7DB4E6</Color>
+            <Color x:Key="ColourBlindFitMarginalBarColor">#E69F00</Color>
+            <Color x:Key="ColourBlindFitTooTightBarColor">#A63A00</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />
@@ -103,6 +117,20 @@
             <Color x:Key="FitGoodBarColor">#1F6B43</Color>
             <Color x:Key="FitMarginalBarColor">#D99A2B</Color>
             <Color x:Key="FitTooTightBarColor">#E5606E</Color>
+            <!-- The same colours when "Colour-blind friendly colours" is on in Settings (see ColourBlindColors): blue for good,
+                 orange and dark orange for the rest. -->
+            <Color x:Key="ColourBlindPositiveSolidColor">#3E66E0</Color>
+            <Color x:Key="ColourBlindOnPositiveSolidColor">#FFFFFF</Color>
+            <Color x:Key="ColourBlindPositiveFillColor">#12224A</Color>
+            <Color x:Key="ColourBlindPositiveTextColor">#BFD0FF</Color>
+            <Color x:Key="ColourBlindCautionFillColor">#3A3005</Color>
+            <Color x:Key="ColourBlindCautionTextColor">#FFDC73</Color>
+            <Color x:Key="ColourBlindCriticalFillColor">#2E0F03</Color>
+            <Color x:Key="ColourBlindCriticalTextColor">#F0713A</Color>
+            <Color x:Key="ColourBlindFitPerfectBarColor">#3E66E0</Color>
+            <Color x:Key="ColourBlindFitGoodBarColor">#A9D3F5</Color>
+            <Color x:Key="ColourBlindFitMarginalBarColor">#E69F00</Color>
+            <Color x:Key="ColourBlindFitTooTightBarColor">#C24A10</Color>
             <SolidColorBrush x:Key="ContentLayerBrush" Color="{StaticResource ContentLayerColor}" />
             <SolidColorBrush x:Key="NavPaneBrush" Color="{StaticResource NavPaneColor}" />
             <SolidColorBrush x:Key="CardFillBrush" Color="{StaticResource CardFillColor}" />

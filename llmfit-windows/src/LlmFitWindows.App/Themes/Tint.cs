@@ -70,5 +70,23 @@ public static class Tint
     private static Brush Find(string key, ElementTheme theme) =>
         theme == ElementTheme.Default || TokenColors.IsHighContrast
             ? (Brush)Application.Current.Resources[key]
-            : new SolidColorBrush(TokenColors.Get(key[..^"Brush".Length] + "Color", theme));
+            : Own(key, theme);
+
+    /// <summary>One brush for each name and theme, so that <see cref="Recolour"/> reaches what is already on the screen.</summary>
+    private static readonly Dictionary<(string Key, ElementTheme Theme), SolidColorBrush> s_own = [];
+
+    private static SolidColorBrush Own(string key, ElementTheme theme)
+    {
+        if (!s_own.TryGetValue((key, theme), out var brush))
+            s_own[(key, theme)] = brush = new SolidColorBrush(TokenColors.Get(ColorName(key), theme));
+        return brush;
+    }
+
+    private static string ColorName(string brushKey) => brushKey[..^"Brush".Length] + "Color";
+
+    /// <summary>Reads every colour again (the colour-blind friendly switch was used).</summary>
+    internal static void Recolour()
+    {
+        foreach (var ((key, theme), brush) in s_own) brush.Color = TokenColors.Get(ColorName(key), theme);
+    }
 }
