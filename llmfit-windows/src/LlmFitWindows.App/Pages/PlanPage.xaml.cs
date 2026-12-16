@@ -30,9 +30,13 @@ public sealed partial class PlanPage : AppPageBase
     /// <summary>The requests the last Apply or Reset started (the fit and the visible section), so Escape stops both.</summary>
     private (PlanTab Tab, CancellationTokenSource Cts)[] _applyRuns = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
-    /// <summary>What the page held when it was left, and whether a plan was on screen: a visit without a model of its own
-    /// (the menu) goes on from there.</summary>
-    private static (PlanPageState Inputs, bool Planned)? _lastVisit;
+    /// <summary>What the page held when it was left, the boxes as they were typed, and whether a plan was on screen or
+    /// running: a visit without a model of its own (the menu) goes on from there.</summary>
+    private static (PlanPageState Inputs, TypedBoxes Typed, bool Planned)? _lastVisit;
+
+    /// <summary>The text boxes in the order of <see cref="TextBoxes"/>, and the rest of "Try other hardware". Applied or
+    /// not, right or wrong.</summary>
+    private sealed record TypedBoxes(string[] Texts, string Profile, double MemoryPercent, double RamPercent, bool HardwareOpen, bool StorageOpen);
 
     public PlanPage()
     {
@@ -94,6 +98,7 @@ public sealed partial class PlanPage : AppPageBase
             SessionsRequest = new ConcurrencyRequest { Model = routeModel },
         };
         FillInputs(_state);
+        if (last is { } visit) FillTyped(visit.Typed);
         SelectTab(_state.Tab);
         DrawAll();
         if (last?.Planned == true) Run(PlanTab.Plan);
@@ -114,7 +119,11 @@ public sealed partial class PlanPage : AppPageBase
                 SessionsRequest = SessionsFromInputs(strict: false),
                 StorageRequest = StorageFromInputs(strict: false),
                 WhatIfLimit = LimitFromInputs(strict: false) ?? PlanLoader.DefaultWhatIfLimit,
-            }, _state.Plan.Kind == SectionKind.Ready);
+                Plan = _state.Plan.Kind == SectionKind.Idle ? _state.Plan : SectionState<PlanView>.Idle(PlanAgainText),
+            },
+            new(TextBoxes.Select(b => b.Text).ToArray(), ProfileText() ?? "", MemoryPercentBox.Value, RamPercentBox.Value,
+                OtherHardwarePanel.IsExpanded, StorageOptionsPanel.IsExpanded),
+            _state.Plan.Kind is SectionKind.Ready or SectionKind.Loading);
         _runs.ChangeHardware();
         for (var i = 0; i < _cts.Length; i++) Cancel((PlanTab)i);
         _searchCts?.Cancel();
@@ -173,11 +182,7 @@ public sealed partial class PlanPage : AppPageBase
         ModelBox.Text = s.Model ?? "";
         foreach (var p in s.Profiles) if (!ProfileBox.Items.Contains(p)) ProfileBox.Items.Add(p);
         var w = s.WhatIf;
-        if (w.Profile is { } prof)
-        {
-            if (!ProfileBox.Items.Contains(prof)) ProfileBox.Items.Add(prof);
-            ProfileBox.SelectedItem = prof;
-        }
+        if (w.Profile is { } prof) ChooseProfile(prof);
         MemoryBox.Text = w.Memory ?? "";
         MemoryPercentBox.Value = w.MemoryPercent ?? double.NaN;
         RamBox.Text = w.Ram ?? "";
@@ -210,6 +215,32 @@ public sealed partial class PlanPage : AppPageBase
         _filling = false;
         OnWhatIfEdited();
         if (w.HasSingleValues) OtherHardwarePanel.IsExpanded = true;
+    }
+
+    private TextBox[] TextBoxes =>
+    [
+        MemoryBox, RamBox, CoresBox, MaxContextBox, OllamaContextBox, DdrBox, PlanContextBox, PlanQuantBox, SessionsContextBox,
+        UsersBox, SessionsQuantBox, KeepBox, OsReserveBox, ScratchBox, HeadroomBox, StorageSearchBox, LimitBox,
+    ];
+
+    private void FillTyped(TypedBoxes typed)
+    {
+        _filling = true;
+        foreach (var (box, text) in TextBoxes.Zip(typed.Texts)) box.Text = text;
+        MemoryPercentBox.Value = typed.MemoryPercent;
+        RamPercentBox.Value = typed.RamPercent;
+        ChooseProfile(typed.Profile);
+        OtherHardwarePanel.IsExpanded = typed.HardwareOpen;
+        StorageOptionsPanel.IsExpanded = typed.StorageOpen;
+        _filling = false;
+        OnWhatIfEdited();
+    }
+
+    private void ChooseProfile(string name)
+    {
+        if (name.Length > 0 && !ProfileBox.Items.Contains(name)) ProfileBox.Items.Add(name);
+        ProfileBox.SelectedItem = name.Length > 0 ? name : null;
+        if (name.Length == 0) ProfileBox.Text = "";
     }
 
     private static double? Num(NumberBox b) => double.IsNaN(b.Value) ? null : b.Value;
@@ -497,10 +528,12 @@ public sealed partial class PlanPage : AppPageBase
         DrawSection(PlanTab.WhatIf);
     }
 
+    private const string PlanAgainText = "Run llmfit plan with these options.";
+
     private void OnPlanEdited()
     {
         if (!Outdated(PlanTab.Plan) || _state.Plan.Kind == SectionKind.Idle) return;
-        _state = _state with { Plan = SectionState<PlanView>.Idle("Run llmfit plan with these options.") };
+        _state = _state with { Plan = SectionState<PlanView>.Idle(PlanAgainText) };
         DrawSection(PlanTab.Plan);
     }
 
