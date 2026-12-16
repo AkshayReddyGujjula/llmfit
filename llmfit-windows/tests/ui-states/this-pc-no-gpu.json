@@ -1,7 +1,7 @@
 {
   "name": "this-pc-no-gpu",
   "page": "ThisPc",
-  "description": "This PC on a laptop whose graphics chip llmfit leaves out (Intel UHD): no graphics chip that llmfit can use.",
+  "description": "This PC without graphics that llmfit can use. llmfit's own output on this laptop, run without PowerShell, so that it found none.",
   "data": {
     "system": {
       "providers": {
@@ -15,17 +15,17 @@
         }
       },
       "system": {
-        "available_ram_gb": 8.91,
+        "available_ram_gb": 7.12,
         "backend": "CPU (x86)",
         "cpu_cores": 8,
-        "cpu_name": "Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz",
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
         "gpu_available_gb": null,
         "gpu_count": 0,
         "gpu_name": null,
         "gpu_vram_gb": null,
         "gpus": [],
         "has_gpu": false,
-        "total_ram_gb": 15.79,
+        "total_ram_gb": 31.55,
         "unified_memory": false
       }
     },
@@ -73,7 +73,7 @@
       "effective": {
         "efficiency": 0.55,
         "gpu_bandwidth_gbps": 1008.0,
-        "gpu_vram_gb": 17.98202751159668,
+        "gpu_vram_gb": null,
         "total_ram_gb": 64.0,
         "unified_memory": false
       },
@@ -93,6 +93,6 @@
         "schema_version": 1
       }
     },
-    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n\n## Detected by llmfit\nCPU: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)\nTotal RAM: 15.79 GB\nAvailable RAM: 8.91 GB\nBackend: CPU (x86)\nGPU: Not detected"
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n\n## Detected by llmfit\n```\nSystemSpecs {\n    total_ram_gb: 31.54741668701172,\n    available_ram_gb: 7.196346282958984,\n    total_cpu_cores: 8,\n    cpu_name: \"Intel(R) Core(TM) Ultra 7 258V\",\n    has_gpu: false,\n    gpu_vram_gb: None,\n    total_gpu_vram_gb: None,\n    gpu_available_gb: None,\n    gpu_name: None,\n    gpu_count: 0,\n    unified_memory: false,\n    backend: CpuX86,\n    gpus: [],\n    cluster_mode: false,\n    cluster_node_count: 0,\n    cluster_node_gpu_counts: [],\n}\n```"
   }
 }

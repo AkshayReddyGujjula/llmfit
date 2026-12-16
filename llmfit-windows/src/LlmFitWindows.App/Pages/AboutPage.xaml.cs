@@ -89,6 +89,7 @@ public sealed partial class AboutPage : AppPageBase
         {
             Program.Log.LogWarning(ex, "Could not open a mail program.");
         }
+        if (!_loaded) return; // the page or the window was closed while Windows asked for a mail program
         SupportStatusText.Text = opened ? "" : "No mail program opened. Select the address above and copy it.";
         SupportStatusText.Visibility = opened ? Visibility.Collapsed : Visibility.Visible;
     }

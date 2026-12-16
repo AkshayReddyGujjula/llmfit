@@ -579,13 +579,13 @@ public sealed partial class ThisPcPage : AppPageBase
         TilesGrid.Children.Add(BuildPartTileCustom("\uE964", "MemoryIconStyle", "Memory", ramBody, "ThisPc_Tile_Ram"));
 
         var gpuDetail = sys.HasGpu == false
-            ? "No graphics chip that llmfit can use"
+            ? ""
             : sys.GpuVramGbText == LlmNumber.Missing
                 ? $"Count: {sys.GpuCountText}  |  VRAM: -"
                 : $"{sys.GpuVramGbText} GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |  Count: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
         TilesGrid.Children.Add(BuildPartTile(
             "\uE7F4", "NeutralIconStyle", "Graphics",
-            sys.GpuName,
+            sys.HasGpu == false ? "No graphics chip that llmfit can use" : sys.GpuName,
             gpuDetail,
             "ThisPc_Tile_Gpu"));
 
@@ -996,7 +996,7 @@ public sealed partial class ThisPcPage : AppPageBase
             FontWeight = FontWeights.SemiBold,
             IsTextSelectionEnabled = true,
         });
-        body.Children.Add(Caption(detail));
+        if (detail.Length > 0) body.Children.Add(Caption(detail));
         return BuildPartTileCustom(glyph, iconStyleKey, label, body, automationId);
     }
 
