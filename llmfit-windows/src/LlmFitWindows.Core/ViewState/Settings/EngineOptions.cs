@@ -153,7 +153,7 @@ public static class EngineOptionMetadata
 
     /// <summary>Help for the saved <c>--llama-cpp-path</c> setting.</summary>
     public const string LlamaCppPathHelp =
-        "Folder with llama-cli.exe and llama-server.exe. llmfit uses it instead of LLAMA_CPP_PATH when the folder exists.";
+        "Folder with llama-cli.exe and llama-server.exe. llmfit uses it instead of LLAMA_CPP_PATH. Clear it if you move or delete the folder.";
 
     public const string LlamaServerHostHelp =
         "Full llama-server URL for benchmarking (bench --provider llamacpp). Wins over LLAMA_SERVER_PORT unless --url is supplied.";
@@ -180,7 +180,7 @@ public static class EngineOptionMetadata
         "Address llmfit uses to find installed vLLM models (default http://localhost:8000). Enter host:port or http(s)://host:port.";
 
     public const string VllmPortHelp =
-        "Local port for vLLM benchmarks without a server URL (default 8000). For a different address, choose vLLM and enter its URL in Benchmark.";
+        "Local port for vLLM benchmarks without a server address (default 8000). For a different address, choose vllm under Server in Benchmark and enter its address.";
 
     public const string MlxLmHostHelp =
         "MLX server URL for benchmarking and detection. Must start with http:// or https://. Default: http://localhost:8080.";

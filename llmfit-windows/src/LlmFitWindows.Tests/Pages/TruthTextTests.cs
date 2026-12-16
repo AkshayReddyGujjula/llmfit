@@ -42,18 +42,17 @@ public sealed class TruthTextTests
     }
 
     [Theory]
-    [InlineData("Benchmark")]
-    [InlineData("Get models")]
-    public void Model_detail_commands_have_a_caption_pointing_to_the_in_app_action(string page)
+    [InlineData("For a terminal with llama-bench from llama.cpp and a downloaded model file. In this app, use Benchmark with a running server.")]
+    [InlineData("For a terminal where llmfit is installed on its own. In this app, use Get models.")]
+    public void Model_detail_commands_have_a_caption_pointing_to_the_in_app_action(string caption)
     {
-        Assert.Contains($"Caption(\"For a terminal where llmfit is installed on its own. In this app, use {page}.\")",
-            File.ReadAllText(AppPage("ModelDetailPage.xaml.cs")));
+        Assert.Contains($"Caption(\"{caption}\")", File.ReadAllText(AppPage("ModelDetailPage.xaml.cs")));
     }
 
     [Theory]
     [InlineData(EngineOptionMetadata.VllmHostHelp, "Address llmfit uses to find installed vLLM models (default http://localhost:8000). Enter host:port or http(s)://host:port.")]
-    [InlineData(EngineOptionMetadata.VllmPortHelp, "Local port for vLLM benchmarks without a server URL (default 8000). For a different address, choose vLLM and enter its URL in Benchmark.")]
-    [InlineData(EngineOptionMetadata.LlamaCppPathHelp, "Folder with llama-cli.exe and llama-server.exe. llmfit uses it instead of LLAMA_CPP_PATH when the folder exists.")]
+    [InlineData(EngineOptionMetadata.VllmPortHelp, "Local port for vLLM benchmarks without a server address (default 8000). For a different address, choose vllm under Server in Benchmark and enter its address.")]
+    [InlineData(EngineOptionMetadata.LlamaCppPathHelp, "Folder with llama-cli.exe and llama-server.exe. llmfit uses it instead of LLAMA_CPP_PATH. Clear it if you move or delete the folder.")]
     [InlineData(EngineOptionMetadata.CustomModelsHelp, @"Extra model catalogue JSON file loaded by llmfit. Default: %APPDATA%\llmfit\custom_models.json.")]
     [InlineData(EngineOptionMetadata.LlamaServerPortHelp, "For benchmarks, llmfit uses this local port when no llama-server URL is set (default 8080). For the hardware check, it uses this port only when it finds neither llama-cli nor llama-server.")]
     public void Settings_help_describes_the_engine_behaviour(string actual, string expected)
