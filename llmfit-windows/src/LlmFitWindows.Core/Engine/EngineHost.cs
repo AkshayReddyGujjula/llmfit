@@ -110,7 +110,8 @@ public sealed class EngineHost : IDisposable
             if (!reuse)
             {
                 _checkedKey = key;
-                _check = ProbeAsync(exe);
+                // Start on a worker: a scanner can hold up CreateProcess before the first real await.
+                _check = Task.Run(() => ProbeAsync(exe));
             }
             check = _check!;
         }

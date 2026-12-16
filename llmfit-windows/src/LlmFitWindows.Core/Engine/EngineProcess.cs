@@ -33,6 +33,9 @@ internal sealed class EngineProcess : IDisposable
     /// <summary>Tests only: makes the next job assignment fail, to check that a start without a job is refused.</summary>
     internal static volatile bool FailJobAssignmentForTests;
 
+    /// <summary>Tests only: stands in for a scanner that holds up process creation (runs on the creating thread).</summary>
+    internal static Action? BeforeCreateProcessForTests;
+
     private EngineProcess(Process process, ProcessJob job, StreamReader stdout, StreamReader stderr)
     {
         Process = process;
@@ -90,6 +93,7 @@ internal sealed class EngineProcess : IDisposable
 
             envBlock = Marshal.StringToHGlobalUni(EnvironmentBlock(environment));
             var commandLine = new StringBuilder(CommandLine(exePath, args));
+            BeforeCreateProcessForTests?.Invoke();
             if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, true,
                     CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
                     envBlock, Path.GetTempPath(), ref si, out pi))
