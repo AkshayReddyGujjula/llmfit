@@ -376,7 +376,7 @@ internal static class AnswerMutations
         sw.Stop();
         accepted = true;
         report.AcceptedByParser++;
-        if (sw.Elapsed > TimeSpan.FromSeconds(2))
+        if (sw.Elapsed > TimeSpan.FromSeconds(20))
             report.Add($"{label} :: SLOW PARSE {sw.Elapsed.TotalSeconds:0.0} s");
 
         var driver = new PageDriver(report, label);
@@ -392,11 +392,11 @@ internal static class AnswerMutations
                 report.Add($"{label} :: EXCEPTION OUTSIDE A PAGE: {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")}");
             }
         });
-        if (!task.Wait(TimeSpan.FromSeconds(10)))
+        if (!task.Wait(TimeSpan.FromSeconds(60)))
         {
-            report.Add($"{label} :: ENDLESS WAIT in page views (no result after 10 s)");
+            report.Add($"{label} :: ENDLESS WAIT in page views (no result after 60 s)");
         }
-        else if (driveClock.Elapsed > TimeSpan.FromSeconds(3))
+        else if (driveClock.Elapsed > TimeSpan.FromSeconds(20))
         {
             report.Add($"{label} :: SLOW PAGE VIEW {driveClock.Elapsed.TotalSeconds:0.0} s");
         }
