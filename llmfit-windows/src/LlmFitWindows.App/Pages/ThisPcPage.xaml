@@ -128,7 +128,7 @@
             </Grid>
 
             <!-- Loading / error states -->
-            <controls:LoadingBlock x:Name="LoadingView" Text="Detecting hardware with llmfit..." Visibility="Collapsed"
+            <controls:LoadingBlock x:Name="LoadingView" Text="Detecting hardware with llmfit...&#10;This can take a minute or more the first time or on a slow PC." Visibility="Collapsed"
                                    AutomationProperties.AutomationId="ThisPc_Loading" />
             <controls:EmptyState x:Name="ErrorView" Visibility="Collapsed"
                                  ActionClicked="ErrorView_ActionClicked"

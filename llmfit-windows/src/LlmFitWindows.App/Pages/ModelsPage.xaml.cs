@@ -845,9 +845,10 @@ public sealed partial class ModelsPage : AppPageBase
             {
                 TableEmpty.Visibility = Visibility.Collapsed;
                 TableLoading.Visibility = Visibility.Visible;
-                TableLoading.Text = catalogue
+                TableLoading.Text = (catalogue
                     ? "Running llmfit list. It reads llmfit's whole catalogue."
-                    : "Running llmfit fit. It scores every model in llmfit's catalogue for this PC.";
+                    : "Running llmfit fit. It scores every model in llmfit's catalogue for this PC.")
+                    + "\nThis can take a minute or more the first time or on a slow PC.";
                 CountText.Text = "";
                 CountText.Visibility = Visibility.Collapsed;
                 return;
