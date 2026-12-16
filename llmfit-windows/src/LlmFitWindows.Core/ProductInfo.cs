@@ -25,10 +25,10 @@ public static class ProductInfo
     public const string UniversityLine = "Developed at UCL Computer Science";
 
     /// <summary>The publisher as About shows it. The only place with this wording.</summary>
-    public const string PublisherLine = "Published by Motion Input Games Limited";
+    public const string PublisherLine = "Published by MotionInput Games Ltd.";
 
     /// <summary>The copyright line as About shows it. The only place with this wording.</summary>
-    public const string CopyrightLine = "Copyright 2026 to 2027";
+    public const string CopyrightLine = "© 2026 MotionInput Games Ltd. All rights reserved.";
 
     /// <summary>Who made the app and who publishes it, one line each, as About shows them.</summary>
     public static IReadOnlyList<string> CreditLines { get; } = [DevelopersLine, SupervisorLine, UniversityLine, PublisherLine, CopyrightLine];
@@ -37,8 +37,14 @@ public static class ProductInfo
     /// this address.</summary>
     public const string SupportEmail = "akshayreddyg07@gmail.com";
 
-    /// <summary>This app's own page, opened by the Help entry.</summary>
-    public const string HelpUrl = "https://github.com/AkshayReddyGujjula/llmfit#readme";
+    /// <summary>This app's page on the publisher's website. About links to it.</summary>
+    public const string WebsiteUrl = "https://www.motioninputapps.com/utils/llmfitforwindows";
+
+    /// <summary>Opened by the Help entry: the website.</summary>
+    public const string HelpUrl = WebsiteUrl;
+
+    /// <summary>The source code of this app (not of llmfit, see <see cref="LlmFitRepoUrl"/>). About links to it.</summary>
+    public const string SourceUrl = "https://github.com/AkshayReddyGujjula/llmfit";
 
     /// <summary>llmfit's source repository, credited in About.</summary>
     public const string LlmFitRepoUrl = "https://github.com/AlexsJones/llmfit";

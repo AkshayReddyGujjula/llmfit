@@ -108,9 +108,14 @@
                                          HorizontalAlignment="Left"
                                          AutomationProperties.AutomationId="About_RepoLink" />
                     </StackPanel>
-                    <!-- Who made the app and who publishes it (the words are in ProductInfo), then where to ask. -->
+                    <!-- Who made the app and who publishes it (the words are in ProductInfo), then its website, its own
+                         source code and where to ask. llmfit's repository is the link above. -->
                     <StackPanel x:Name="CreditsPanel" Spacing="2" AutomationProperties.AutomationId="About_Credits" />
                     <StackPanel Spacing="2">
+                        <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" IsTextSelectionEnabled="True"
+                                   AutomationProperties.AutomationId="About_Website"><Run Text="Website: " /><Hyperlink x:Name="WebsiteLink" Click="WebsiteLink_Click"><Run x:Name="WebsiteLinkText" /></Hyperlink></TextBlock>
+                        <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" IsTextSelectionEnabled="True"
+                                   AutomationProperties.AutomationId="About_Source"><Run Text="Source code: " /><Hyperlink x:Name="SourceLink" Click="SourceLink_Click"><Run x:Name="SourceLinkText" /></Hyperlink></TextBlock>
                         <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" IsTextSelectionEnabled="True"
                                    AutomationProperties.AutomationId="About_Support"><Run Text="Support: " /><Hyperlink x:Name="SupportLink" Click="SupportLink_Click"><Run x:Name="SupportLinkText" /></Hyperlink></TextBlock>
                         <TextBlock x:Name="SupportStatusText" Style="{StaticResource AppCaptionTextStyle}" Visibility="Collapsed"

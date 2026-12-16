@@ -29,6 +29,10 @@ public sealed partial class AboutPage : AppPageBase
         AutomationProperties.SetName(Logo, $"{ProductInfo.ProductName} logo");
         foreach (var line in ProductInfo.CreditLines)
             CreditsPanel.Children.Add(new TextBlock { Text = line, Style = (Style)Application.Current.Resources["AppBodySmallSecondaryTextStyle"], IsTextSelectionEnabled = true });
+        WebsiteLinkText.Text = ShortAddress(ProductInfo.WebsiteUrl);
+        AutomationProperties.SetName(WebsiteLink, $"Open this app's website, {WebsiteLinkText.Text}, in your browser");
+        SourceLinkText.Text = ShortAddress(ProductInfo.SourceUrl);
+        AutomationProperties.SetName(SourceLink, $"Open this app's source code, {SourceLinkText.Text}, in your browser");
         SupportLinkText.Text = ProductInfo.SupportEmail;
         AutomationProperties.SetName(SupportLink, $"Write an email to {ProductInfo.SupportEmail}");
         Loaded += OnLoaded;
@@ -64,18 +68,27 @@ public sealed partial class AboutPage : AppPageBase
         if (!IsToolRun) _ = LoadAsync();
     }
 
-    private async void RepoLinkButton_Click(object sender, RoutedEventArgs e)
+    private void RepoLinkButton_Click(object sender, RoutedEventArgs e) => _ = OpenAsync(_state.RepoUrl);
+
+    private void WebsiteLink_Click(Hyperlink sender, HyperlinkClickEventArgs args) => _ = OpenAsync(ProductInfo.WebsiteUrl);
+
+    private void SourceLink_Click(Hyperlink sender, HyperlinkClickEventArgs args) => _ = OpenAsync(ProductInfo.SourceUrl);
+
+    /// <summary>Opens a web page in the user's browser. Never in a tool run.</summary>
+    private async Task OpenAsync(string url)
     {
         if (IsToolRun) return;
         try
         {
-            await Launcher.LaunchUriAsync(new Uri(_state.RepoUrl, UriKind.Absolute));
+            await Launcher.LaunchUriAsync(new Uri(url, UriKind.Absolute));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Program.Log.LogWarning(ex, "Could not open repository link {Url}.", _state.RepoUrl);
+            Program.Log.LogWarning(ex, "Could not open the link {Url}.", url);
         }
     }
+
+    private static string ShortAddress(string url) => url["https://".Length..];
 
     private async void SupportLink_Click(Hyperlink sender, HyperlinkClickEventArgs args)
     {

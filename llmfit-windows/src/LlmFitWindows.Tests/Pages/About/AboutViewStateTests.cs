@@ -254,12 +254,14 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.Equal(own.VersionSummary, none.VersionSummary);
     }
 
-    /// <summary>The walk never opens a link, so the targets are checked here: Help is the app's own page, About links to
-    /// llmfit, and the support address makes a mail link.</summary>
+    /// <summary>The walk never opens a link, so the targets are checked here: Help and About go to the app's
+    /// website, About links to this app's source code and to llmfit's, and the support address makes a mail link.</summary>
     [Fact]
     public void Links_go_to_the_right_place()
     {
-        Assert.Equal("https://github.com/AkshayReddyGujjula/llmfit#readme", new Uri(ProductInfo.HelpUrl).AbsoluteUri);
+        Assert.Equal("https://www.motioninputapps.com/utils/llmfitforwindows", new Uri(ProductInfo.WebsiteUrl).AbsoluteUri);
+        Assert.Equal(ProductInfo.WebsiteUrl, ProductInfo.HelpUrl);
+        Assert.Equal("https://github.com/AkshayReddyGujjula/llmfit", new Uri(ProductInfo.SourceUrl).AbsoluteUri);
         Assert.Equal("https://github.com/AlexsJones/llmfit", new Uri(ProductInfo.LlmFitRepoUrl).AbsoluteUri);
         var mail = new Uri("mailto:" + ProductInfo.SupportEmail);
         Assert.Equal(ProductInfo.SupportEmail, $"{mail.UserInfo}@{mail.Host}");

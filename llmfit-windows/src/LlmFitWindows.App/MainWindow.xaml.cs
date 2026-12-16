@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
         };
         AutomationProperties.SetName(item, r.Title);
         AutomationProperties.SetAutomationId(item, "Shell_Nav_" + r.Key);
-        ToolTipService.SetToolTip(item, r.PageType is null ? $"{r.Title} (opens this app's page in your browser)" : r.Title);
+        ToolTipService.SetToolTip(item, r.PageType is null ? $"{r.Title} (opens this app's website in your browser)" : r.Title);
         return item;
     }
 
@@ -146,7 +146,7 @@ public sealed partial class MainWindow : Window
         if (Navigate(page) && page != AppPage.Help) ContentFrame.BackStack.Clear();
     }
 
-    /// <summary>Help: the app's own page (<see cref="ProductInfo.HelpUrl"/>) in the default browser. Never in
+    /// <summary>Help: the app's website (<see cref="ProductInfo.HelpUrl"/>) in the default browser. Never in
     /// snapshot, walk or --state runs.</summary>
     public async Task<bool> OpenHelpAsync()
     {
