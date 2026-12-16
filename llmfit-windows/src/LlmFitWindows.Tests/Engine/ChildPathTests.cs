@@ -25,11 +25,11 @@ public sealed class ChildPathTests
         finally { Environment.SetEnvironmentVariable("PATH", path); }
     }
 
-    private static void IsTodaysPath(string[] folders)
+    private static void IsTodaysPath(string[] folders, bool forLlmFit = false)
     {
         Assert.Equal([Folder, @"C:\old one", @"C:\Windows\system32"], folders.Take(3));
         foreach (var target in new[] { EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
-            foreach (var folder in Split(Environment.GetEnvironmentVariable("PATH", target)))
+            foreach (var folder in Split(Environment.GetEnvironmentVariable("PATH", target)).Where(f => !forLlmFit || ChildPath.KeepsWmic || !IsWbem(f)))
                 Assert.Contains(folder.Trim('"').TrimEnd('\\'), folders.Select(f => f.Trim('"').TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
     }
 
@@ -46,8 +46,47 @@ public sealed class ChildPathTests
 
         var paths = fake.LogLines().Where(l => l.StartsWith("ENV PATH=", StringComparison.Ordinal)).Select(l => l["ENV PATH=".Length..]).ToList();
         Assert.Equal(2, paths.Count);
-        Assert.All(paths, p => IsTodaysPath(Split(p)));
+        Assert.All(paths, p => IsTodaysPath(Split(p), forLlmFit: true));
     });
+
+    private static bool IsWbem(string folder) => folder.Trim().Trim('"').TrimEnd('\\').EndsWith(@"\Wbem", StringComparison.OrdinalIgnoreCase);
+
+    private const string PathWithWmic = @"C:\Windows\system32;C:\Windows\System32\Wbem;""C:\WINDOWS\system32\wbem\"";C:\tools\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\";
+
+    /// <summary>When PowerShell names no usable graphics card, llmfit 1.1.24 asks wmic, and then takes the heading of wmic's
+    /// answer for a card called "Name". Seen on Windows 10; every PC with only Intel UHD graphics and wmic has it. The speeds
+    /// and the memory follow from that card, so it must not come up at all.</summary>
+    [Fact]
+    public void Llmfit_DoesNotFindWmic_WhoseHeadingItTakesForAGraphicsCard() =>
+        Assert.Equal(@"C:\Windows\system32;C:\tools\Wbem;C:\Windows\System32\WindowsPowerShell\v1.0\", ChildPath.WithoutWmic(PathWithWmic));
+
+    /// <summary>Where PowerShell is blocked, wmic is the only way to a real AMD or Arc card, so it stays there.</summary>
+    [Theory]
+    [InlineData(false, "Intel(R) UHD Graphics 620")]
+    [InlineData(false, "Intel(R) Iris(R) Xe Graphics", "NVIDIA GeForce RTX 4050 Laptop GPU", "Microsoft Basic Display Adapter")]
+    [InlineData(false)]
+    [InlineData(true, "Intel(R) UHD Graphics 770", "AMD Radeon RX 7600M XT")]
+    [InlineData(true, "Radeon (TM) RX 480 Graphics")]
+    [InlineData(true, "Intel(R) Arc(TM) A370M Graphics")]
+    [InlineData(true, "Intel Arc A380")]
+    public void Wmic_StaysOnlyOnAPcWithAnAmdOrArcCard(bool stays, params string[] cards) => Assert.Equal(stays, ChildPath.IsAmdOrArc(cards));
+
+    [Fact]
+    public async Task LlmfitsPath_FollowsTheCardsOfThisPc()
+    {
+        var path = Environment.GetEnvironmentVariable("PATH");
+        Environment.SetEnvironmentVariable("PATH", PathWithWmic);
+        try
+        {
+            using var fake = new FakeEngine();
+            fake.Scenario(new { log = fake.LogFile, log_env = new[] { "PATH" }, steps = Array.Empty<object>(), exit = 0 });
+            using var host = fake.Host(SettingsWithFolder);
+            await host.Client.SystemAsync();
+            var llmfits = fake.LogLines().Single(l => l.StartsWith("ENV PATH=", StringComparison.Ordinal));
+            Assert.Equal(ChildPath.KeepsWmic, llmfits.Contains(@"C:\Windows\System32\Wbem", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { Environment.SetEnvironmentVariable("PATH", path); }
+    }
 
     [Fact]
     public void TheLlamaCppFolderIsFirst_AndEveryFolderIsThereOnce()

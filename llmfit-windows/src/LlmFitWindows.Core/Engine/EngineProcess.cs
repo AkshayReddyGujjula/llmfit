@@ -289,7 +289,7 @@ internal sealed class EngineProcess : IDisposable
                 else env[k] = v;
             }
         }
-        ChildPath.Set(env);
+        ChildPath.SetForLlmFit(env);
         var sb = new StringBuilder();
         foreach (var (k, v) in env) sb.Append(k).Append('=').Append(v).Append('\0');
         sb.Append('\0');
