@@ -158,7 +158,7 @@ state, an app state a page may show beside it and before download and update.
   it starts (llama-server) can be outside the job. If the job cannot be set up, llmfit is ended before it ran and
   the call fails with `StartFailed`. Only llmfit's own three pipe handles are inherited. When llmfit ends, anything
   left in its job is ended too; when the app exits, Windows closes the job and ends everything in it.
-- Timeout (default 120 s; hf-search 90 s; override with `invocation with { Timeout = ... }`) and cancel kill the
+- Timeout (default 300 s; hf-search 90 s; override with `invocation with { Timeout = ... }`) and cancel kill the
   whole process tree (the job, then `Process.Kill(entireProcessTree)`).
 - `LlmFitResult<T>.Status`, decided in this order: `Cancelled`, `Timeout`, `Failed` (non-zero exit), `BadOutput`
   (exit 0 but unreadable output), `Ok`. Also `EngineMissing` and `StartFailed` before a process runs.

@@ -42,7 +42,7 @@ public interface ILlmFitRunner
 public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
 {
     /// <summary>The default time a quick command may take.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(120);
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(300);
 
     /// <summary>How many llmfit processes may run at once across all command kinds.</summary>
     public const int MaxParallel = 2;
@@ -193,7 +193,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
             string stderr;
             try
             {
-                parsed = await parseTask.WaitAsync(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+                parsed = await parseTask.WaitAsync(TimeSpan.FromSeconds(60), ct).ConfigureAwait(false);
                 stderr = await stderrTask.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
