@@ -6,6 +6,7 @@ using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.About;
 using LlmFitWindows.Core.ViewState.Updates;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -70,11 +71,11 @@ public sealed partial class UpdatesPage : AppPageBase
         _refresh?.Cancel();
         using var refresh = new CancellationTokenSource();
         _refresh = refresh;
-        StatusLoading.Visibility = Visibility.Visible;
-        RenderActions();
 
         try
         {
+            StatusLoading.Visibility = Visibility.Visible;
+            RenderActions();
             var engine = await EngineHost.Shared.CheckEngineAsync(refresh.Token);
             var manifest = await Task.Run(() => EngineManifestReader.ReadFile(
                 Path.Combine(Path.GetDirectoryName(engine.ExePath) ?? "", AboutLoader.EngineManifestFileName)), refresh.Token);
@@ -97,15 +98,22 @@ public sealed partial class UpdatesPage : AppPageBase
         }
         finally
         {
-            if (ReferenceEquals(_refresh, refresh))
+            try
             {
-                _refresh = null;
-                StatusLoading.Visibility = Visibility.Collapsed;
-                if (_onPage)
+                if (ReferenceEquals(_refresh, refresh))
                 {
-                    RenderActions();
-                    IsReady = true;
+                    _refresh = null;
+                    StatusLoading.Visibility = Visibility.Collapsed;
+                    if (_onPage)
+                    {
+                        RenderActions();
+                        IsReady = true;
+                    }
                 }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                Program.Log.LogWarning(ex, "Updates: could not show the end of the engine and cache check.");
             }
         }
     }
@@ -305,15 +313,38 @@ public sealed partial class UpdatesPage : AppPageBase
 
     private async Task CompleteAsync(LongCommand command, bool refreshOnCompletion)
     {
-        var outcome = await command.Completion;
-        LlmFitWindows.Core.ViewState.Models.CatalogueRevision.AdvanceAfter(outcome);
+        try
+        {
+            var outcome = await command.Completion;
+            LlmFitWindows.Core.ViewState.Models.CatalogueRevision.AdvanceAfter(outcome);
+            if (!ReferenceEquals(_operation, command)) return;
+            command.Event -= OnCommandEvent;
+            _cancelling = false;
+            var clearing = UpdatesWorkflow.IsClear(command);
+            ShowCompleted(CatalogueResult.FromOutcome(outcome, clearing), clearing);
+            if (refreshOnCompletion) await RefreshAsync();
+            else RenderActions();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.Log.LogWarning(ex, "Updates: could not show the end of an update or cache clear.");
+            try { StopShowingRun(command); }
+            catch (Exception again) when (again is not OutOfMemoryException)
+            {
+                Program.Log.LogWarning(again, "Updates: could not show that an update or cache clear is over.");
+            }
+        }
+    }
+
+    /// <summary>After an error in showing the end: the command is over, so nothing may look as if it still ran.</summary>
+    private void StopShowingRun(LongCommand command)
+    {
         if (!ReferenceEquals(_operation, command)) return;
         command.Event -= OnCommandEvent;
         _cancelling = false;
-        var clearing = UpdatesWorkflow.IsClear(command);
-        ShowCompleted(CatalogueResult.FromOutcome(outcome, clearing), clearing);
-        if (refreshOnCompletion) await RefreshAsync();
-        else RenderActions();
+        RenderActions();
+        if (ActivityBar.Visibility == Visibility.Visible)
+            ShowOperation("The result could not be shown", "Check the status to see the catalogue as it is now.", "", running: false);
     }
 
     private void ShowCompleted(CatalogueResult result, bool clearing)

@@ -5,6 +5,7 @@ using LlmFitWindows.App.Pages;
 using LlmFitWindows.App.Themes;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Settings;
+using LlmFitWindows.Core.Shell;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -21,7 +22,8 @@ namespace LlmFitWindows.App;
 /// <summary>The shell: a plain solid title bar, the side menu, the page frame and the keyboard shortcuts.</summary>
 public sealed partial class MainWindow : Window
 {
-    public const int StartWidth = 1280, StartHeight = 800, MinWidth = 960, MinHeight = 540;
+    public const int StartWidth = WindowSizes.StartWidth, StartHeight = WindowSizes.StartHeight,
+        MinWidth = WindowSizes.MinWidth, MinHeight = WindowSizes.MinHeight;
 
     private readonly LaunchOptions _options;
 
@@ -51,6 +53,7 @@ public sealed partial class MainWindow : Window
         ColourCaptionButtons();
 
         SetSizes(options.Size);
+        WatchScreenChanges();
         BuildMenu();
         AddShortcuts();
         // Start-up focus is left to WinUI: when the window starts narrow, the menu button gets the first keyboard focus
@@ -229,26 +232,60 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Start size 1280x800 logical capped to the work area, minimum 960x540 logical. AppWindow takes physical
-    /// pixels, so multiply by the DPI scale. --size sets the client area in logical pixels, uncapped so a snapshot
-    /// gets exactly the size asked for.</summary>
+    /// <summary>Start size 1280x800 logical capped to the work area, minimum the smaller of 960x540 logical and the
+    /// work area. AppWindow takes physical pixels, so multiply by the DPI
+    /// scale. --size sets the client area in logical pixels, uncapped so a snapshot gets exactly the size asked for.</summary>
     private void SetSizes(LogicalSize? size)
     {
         var scale = Scale;
+        var work = WorkArea(DisplayAreaFallback.Primary);
+        var fit = WindowSizes.Fit(work.X, work.Y, work.Width, work.Height, scale);
         if ((!_options.IsSnapshot || size is null) && AppWindow.Presenter is OverlappedPresenter op)
         {
-            op.PreferredMinimumWidth = (int)Math.Round(MinWidth * scale);
-            op.PreferredMinimumHeight = (int)Math.Round(MinHeight * scale);
+            op.PreferredMinimumWidth = fit.MinWidth;
+            op.PreferredMinimumHeight = fit.MinHeight;
         }
         if (size is { } s)
         {
             AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)Math.Round(s.Width * scale), (int)Math.Round(s.Height * scale)));
             return;
         }
-        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var w = Math.Min((int)(StartWidth * scale), area.Width);
-        var h = Math.Min((int)(StartHeight * scale), area.Height);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(w, h));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(fit.StartWidth, fit.StartHeight));
+        // Windows chooses the place. Only when the window would stick out of the work area, it goes to the middle.
+        var (at, now) = (AppWindow.Position, AppWindow.Size);
+        if (work.Width > 0 && (at.X < work.X || at.Y < work.Y || at.X + now.Width > work.X + work.Width || at.Y + now.Height > work.Y + work.Height))
+            AppWindow.Move(new Windows.Graphics.PointInt32(fit.X, fit.Y));
+    }
+
+    /// <summary>The smallest size follows the screen: another scaling, or a move to another screen. The window itself stays
+    /// where and as large as the person made it. Snapshots and --size keep their exact size.</summary>
+    private void WatchScreenChanges()
+    {
+        if (_options.IsSnapshot || _options.Size is not null) return;
+        AppWindow.Changed += (_, e) => { if (e.DidPositionChange) FitSmallestSize(); };
+        RootGrid.Loaded += (_, _) => { if (RootGrid.XamlRoot is { } root) { root.Changed -= OnXamlRootChanged; root.Changed += OnXamlRootChanged; } };
+    }
+
+    private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitSmallestSize();
+
+    /// <summary>The screen without the task bar, or an empty area when Windows cannot name the screen, for example while
+    /// a monitor or a dock is unplugged.</summary>
+    private Windows.Graphics.RectInt32 WorkArea(DisplayAreaFallback fallback)
+    {
+        try { return DisplayArea.GetFromWindowId(AppWindow.Id, fallback)?.WorkArea ?? default; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return default; }
+    }
+
+    private void FitSmallestSize()
+    {
+        if (AppWindow?.Presenter is not OverlappedPresenter op) return;
+        if (op.State == OverlappedPresenterState.Minimized) return; // minimized, it stands far outside every screen
+        var work = WorkArea(DisplayAreaFallback.Nearest);
+        if (work.Width <= 0 || work.Height <= 0) return;
+        var fit = WindowSizes.Fit(work.X, work.Y, work.Width, work.Height, Scale);
+        if (op.PreferredMinimumWidth == fit.MinWidth && op.PreferredMinimumHeight == fit.MinHeight) return;
+        op.PreferredMinimumWidth = fit.MinWidth;
+        op.PreferredMinimumHeight = fit.MinHeight;
     }
 
     private Microsoft.UI.System.ThemeSettings? _themeSettings;
