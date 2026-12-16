@@ -99,7 +99,7 @@ public sealed class GetModelsSession
         get { lock (_gate) return _state.ModelsDir; }
         set
         {
-            var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            var normalized = ModelFiles.CleanPath(value) is { Length: > 0 } path ? path : null;
             var changed = false;
             lock (_gate)
             {
@@ -312,6 +312,7 @@ public sealed class GetModelsSession
     {
         repo = repo.Trim();
         if (repo.Length == 0) return RefuseDownload("Type a repository first.");
+        if (FolderProblem() is { } problem) return RefuseDownload(problem);
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -428,6 +429,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
+        if (FolderProblem() is { } problem) return RefuseDownload(problem);
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -599,6 +601,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseServer("Type a model file name or path first.");
+        if (FolderProblem() is { } problem) return RefuseServer(problem);
         if (_host.Long.BusyKind is { } busyKind) return RefuseServer(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseServer(BusyReason());
         var op = new object();
@@ -779,6 +782,7 @@ public sealed class GetModelsSession
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseChat(model, "Type a model file name or path first.");
+        if (FolderProblem() is { } problem) return RefuseChat(model, problem);
         if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseChat(model, BusyReason());
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1016,6 +1020,9 @@ public sealed class GetModelsSession
 
     /// <summary>Why a run was refused: the page then opens the list of the files that fit.</summary>
     public const string SeveralFiles = "Several of your model files fit this name. Choose one in Model file.";
+
+    private string? FolderProblem() =>
+        ModelsDir is { } folder && !Path.IsPathFullyQualified(folder) ? ModelFiles.FullFolder : null;
 
     /// <summary>The models folder gave no answer, so nothing is known about the typed name and nothing starts.</summary>
     public const string ModelsNoAnswer =

@@ -1,4 +1,5 @@
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.GetModels;
 
 namespace LlmFitWindows.Core.ViewState.Settings;
 
@@ -14,25 +15,24 @@ public static class LlamaCppSetting
     /// <summary>Validates a candidate llama.cpp folder path before saving. Blank clears the setting.</summary>
     public static ValidationOutcome Validate(string? rawPath, Func<string, bool>? directoryExists = null)
     {
-        if (string.IsNullOrWhiteSpace(rawPath))
+        var path = ModelFiles.CleanPath(rawPath);
+        if (path.Length == 0)
         {
             return ValidationOutcome.Ok(null);
         }
-
-        var trimmed = rawPath.Trim().Trim('"');
-        if (trimmed.Length == 0)
+        if (!Path.IsPathFullyQualified(path))
         {
-            return ValidationOutcome.Ok(null);
+            return ValidationOutcome.Fail(@"Type the full path of the folder, for example C:\llama.cpp.");
         }
 
         string full;
         try
         {
-            full = Path.GetFullPath(trimmed);
+            full = Path.GetFullPath(path);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            return ValidationOutcome.Fail($"The path \"{trimmed}\" is not a valid Windows folder path.");
+            return ValidationOutcome.Fail($"The path \"{path}\" is not a valid Windows folder path.");
         }
 
         var check = directoryExists ?? Directory.Exists;
