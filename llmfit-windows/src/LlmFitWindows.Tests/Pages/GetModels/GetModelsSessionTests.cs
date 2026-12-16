@@ -101,7 +101,7 @@ public sealed class GetModelsSessionTests
         var text = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hf-search-none.txt"));
         var s = GetModelsStateData.FromSearchText(new SearchState(), text);
         Assert.Equal(SearchPhase.NoResults, s.Phase);
-        Assert.Contains("cannot reach Hugging Face", s.Message);
+        Assert.Contains("Hugging Face cannot be reached or reports an error", s.Message);
         Assert.Empty(s.Rows);
     }
 
@@ -133,7 +133,7 @@ public sealed class GetModelsSessionTests
             await session.SearchAsync("qwen2.5 gguf", null);
             Assert.Equal(SearchPhase.NoResults, session.State.Search.Phase);
             var message = session.State.Search.Message;
-            Assert.Contains("cannot reach Hugging Face", message);
+            Assert.Contains("Hugging Face cannot be reached or reports an error", message);
             Assert.Contains("no GGUF models", message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("firewall or proxy", message);
         }

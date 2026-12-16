@@ -27,8 +27,8 @@ public enum ServerPhase
 public sealed record SearchState
 {
     internal const string NoResultsMessage =
-        "llmfit found no GGUF models for these words. It gives the same answer when it cannot reach Hugging Face. " +
-        "Check your internet connection and whether a firewall or proxy blocks llmfit.";
+        "llmfit found no GGUF models for these words. It gives the same answer when Hugging Face cannot be reached or " +
+        "reports an error. Check your internet connection and whether a firewall or proxy blocks llmfit.";
 
     public SearchPhase Phase { get; init; }
     public string Query { get; init; } = "";
