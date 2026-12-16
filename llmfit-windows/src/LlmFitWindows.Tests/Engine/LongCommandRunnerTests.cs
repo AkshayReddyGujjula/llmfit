@@ -124,7 +124,8 @@ public sealed class LongCommandRunnerTests
     [Fact]
     public async Task Download_CancelDuringProgress_KillsTheTree_AndEndsCancelled()
     {
-        using var fake = new FakeEngine().Fixtures().Case("download/progress").LineDelay(300).SpawnChild().Log();
+        // The test may observe progress late. Keep the process alive until it actually receives Cancel.
+        using var fake = new FakeEngine().Fixtures().Case("download/progress").LineDelay(300).SpawnChild().HangAfter().Log();
         using var runner = fake.LongRunner();
         var (cmd, events) = Start(runner, InvocationFor("download"));
         await LlmFitRunnerTests.WaitForAsync(() => events.Any(e => e is ProgressEvent));
