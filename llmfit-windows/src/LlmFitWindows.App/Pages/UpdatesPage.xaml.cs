@@ -247,7 +247,7 @@ public sealed partial class UpdatesPage : AppPageBase
             if (_onPage)
             {
                 RenderActions();
-                ClearButton.Focus(FocusState.Programmatic); // it was off while the question was open, so the focus left it
+                (ClearButton.IsEnabled ? ClearButton : CancelButton).Focus(FocusState.Programmatic); // it was off while the question was open, so the focus left it
             }
         }
     }
