@@ -30,7 +30,7 @@ public enum AppPage
     /// <summary>llmfit <c>update</c>, the catalogue date, engine and app versions.</summary>
     Updates,
 
-    /// <summary>Opens llmfit's documentation in the browser.</summary>
+    /// <summary>Opens the app's website (<see cref="ProductInfo.HelpUrl"/>) in the browser.</summary>
     Help,
 
     /// <summary>Versions, llmfit's licence and credit, third-party notices.</summary>

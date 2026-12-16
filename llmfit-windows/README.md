@@ -63,6 +63,8 @@ loading screen. Windows cannot load the app from a very long folder path (239 ch
 
 The product name lives in `ProductInfo.ProductName` (Core), in the `$ProductName` variable at the top of
 `tools\publish.ps1`, in `src\Launcher\launcher.ini` and in this README. Renaming the app changes those places only.
+The people, the publisher, the copyright line, the support address and the website that the app shows are in
+`ProductInfo` too, each in one place.
 The sentence "Community app. Not part of the llmfit project." lives in `ProductInfo.CommunityNotice`. A test checks that
 the launcher, the notices file and this README say the same.
 

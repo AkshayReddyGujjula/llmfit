@@ -82,7 +82,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Opens a page. <paramref name="parameter"/> is a model name: required for <see cref="AppPage.ModelDetail"/>,
     /// optional for Get models, Compare, Plan and Benchmark, and refused by every other page (see
-    /// <see cref="RouteParameter"/>). Help opens the documentation in the browser. False when it does not fit.</summary>
+    /// <see cref="RouteParameter"/>). Help opens the app's own page in the browser. False when it does not fit.</summary>
     public bool Navigate(AppPage page, string? parameter = null)
     {
         if (page == AppPage.Help) { _ = OpenHelpAsync(); return true; }
@@ -134,7 +134,7 @@ public sealed partial class MainWindow : Window
         };
         AutomationProperties.SetName(item, r.Title);
         AutomationProperties.SetAutomationId(item, "Shell_Nav_" + r.Key);
-        ToolTipService.SetToolTip(item, r.PageType is null ? $"{r.Title} (opens llmfit's documentation in your browser)" : r.Title);
+        ToolTipService.SetToolTip(item, r.PageType is null ? $"{r.Title} (opens this app's website in your browser)" : r.Title);
         return item;
     }
 
@@ -146,7 +146,7 @@ public sealed partial class MainWindow : Window
         if (Navigate(page) && page != AppPage.Help) ContentFrame.BackStack.Clear();
     }
 
-    /// <summary>Help: llmfit's documentation (<see cref="ProductInfo.LlmFitDocsUrl"/>) in the default browser. Never in
+    /// <summary>Help: the app's website (<see cref="ProductInfo.HelpUrl"/>) in the default browser. Never in
     /// snapshot, walk or --state runs.</summary>
     public async Task<bool> OpenHelpAsync()
     {
@@ -157,7 +157,7 @@ public sealed partial class MainWindow : Window
         }
         try
         {
-            if (await Launcher.LaunchUriAsync(new Uri(ProductInfo.LlmFitDocsUrl, UriKind.Absolute))) return true;
+            if (await Launcher.LaunchUriAsync(new Uri(ProductInfo.HelpUrl, UriKind.Absolute))) return true;
             Program.Log.LogWarning("Windows could not open the Help page.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

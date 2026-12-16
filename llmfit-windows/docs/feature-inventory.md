@@ -38,7 +38,7 @@ The spec also calls for app-owned light and dark themes, a Help link, and static
 | cmd-cluster-plan | cluster plan | command | left-out | - | Ranks vLLM server layouts for a saved GPU cluster. Servers, not this PC. New in 1.1.24. |
 | cmd-cluster-clear | cluster clear | command | left-out | - | Remove the saved cluster configuration. |
 | cmd-cluster-help | cluster help | command | left-out | - | Clap help for cluster commands. |
-| cmd-help | help | command | left-out | - | Clap help text. The Help page opens llmfit's documentation URL. |
+| cmd-help | help | command | left-out | - | Clap help text. The Help entry opens the app's website in the browser. |
 | flag-claim-min-tps | claim --min-tps | flag | left-out | - | Kubernetes claim only. |
 | flag-claim-quant | claim --quant | flag | left-out | - | Kubernetes claim only. |
 | flag-claim-efficiency | claim --efficiency | flag | left-out | - | Kubernetes claim only. |

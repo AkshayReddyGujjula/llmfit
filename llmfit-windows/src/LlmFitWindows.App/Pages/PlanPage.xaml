@@ -37,6 +37,10 @@
                         <StackPanel Spacing="12">
                             <TextBlock Style="{StaticResource AppCaptionTextStyle}" TextWrapping="Wrap"
                                        Text="Change one or more values, then choose Apply. An empty box means what llmfit detects. These apply only on this page. The two context boxes affect Sessions, Storage, and Models on this hardware." />
+                            <!-- With shared memory, llmfit counts all of a typed RAM size as graphics memory. Without graphics it can
+                                 use, a Graphics memory value would add a made-up card, so the line names what This PC shows. -->
+                            <TextBlock Style="{StaticResource AppCaptionTextStyle}" AutomationProperties.AutomationId="Plan_SharedMemoryHint"
+                                       Text="If the This PC page shows a shared pool under Graphics, fill in Graphics memory too when you change RAM, about half of the RAM. Otherwise more models seem to fit than really do." />
                             <detail:DetailWrapPanel HorizontalSpacing="12" VerticalSpacing="12">
                                 <TextBox x:Name="MemoryBox" Header="Graphics memory" Width="200" PlaceholderText="for example 16G"
                                          ToolTipService.ToolTip="The graphics card's own memory (VRAM). llmfit option: --memory"
