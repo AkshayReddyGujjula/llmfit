@@ -1,6 +1,6 @@
 # LLMFit for Windows
 
-A native Windows 11 app (WinUI 3) that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
+A native app (WinUI 3) for Windows 10 and 11 that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
 llmfit detects a computer's hardware and scores which local AI models will run on it. This app runs `llmfit.exe` as a
 child process, reads its JSON output and shows it. Every feature, number and verdict comes from llmfit itself; the app
 adds nothing llmfit does not do. One thing does not go through llmfit: "Chat in a terminal" opens llama.cpp's `llama-cli`
@@ -14,7 +14,7 @@ lists its other third-party parts in `THIRD-PARTY-NOTICES.txt`.
 
 | Path | What |
 | --- | --- |
-| `src/LlmFitWindows.App/` | The WinUI 3 app (unpackaged, self-contained). Exe: `LlmFitWindows.exe` |
+| `src/LlmFitWindows.App/` | The WinUI 3 app (self-contained; runs from a plain folder or inside an MSIX package). Exe: `LlmFitWindows.exe` |
 | `src/LlmFitWindows.Core/` | The llmfit runner, llmfit's JSON wire types, parsing and settings. No UI types |
 | `src/LlmFitWindows.Tests/` | Unit, contract and gate tests, and the fake llmfit used by them |
 | `tests/ui-states/` | States for the UI walk |
