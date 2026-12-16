@@ -497,7 +497,8 @@ public sealed partial class GetModelsPage : AppPageBase
         const string checking = "Checking...";
         if (Live is not { } s || InstallStatus.Text == checking) return;
         InstallStatus.Text = checking;
-        InstallStatus.Text = !await CheckRunToolsAsync(s) ? "llmfit gave no answer. Try again."
+        var answered = await CheckRunToolsAsync(s);
+        InstallStatus.Text = !_loaded ? "" : !answered ? "llmfit gave no answer. Try again."
             : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
@@ -680,7 +681,7 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         var folder = s.ModelsDir;
         var files = await Task.Run(() => ModelFiles.List(folder));
-        if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
+        if (!_loaded || folder != s.ModelsDir) return; // the page was left or another folder was chosen meanwhile
         _modelFiles = files;
         RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
         if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
@@ -695,8 +696,22 @@ public sealed partial class GetModelsPage : AppPageBase
     private async Task OpenModelListAsync()
     {
         if (Live is not { } s) return;
+        UseModelsDir(); // a folder just typed counts, also when this box hears of the click before that one
+        var folder = s.ModelsDir;
+        var focus = FocusManager.GetFocusedElement(XamlRoot);
         await LoadModelFilesAsync(s, fill: false);
+        if (!_loaded || folder != s.ModelsDir || MovedElsewhere(focus)) return;
         ShowModelFiles("");
+    }
+
+    /// <summary>True when the focus went to something outside the Model file box since it was at <paramref name="before"/>.
+    /// The arrow in the box can be clicked while the focus is elsewhere: that alone is no move.</summary>
+    private bool MovedElsewhere(object? before)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject now || now.Equals(before)) return false;
+        for (var e = now; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
+            if (e.Equals(RunModelBox)) return false;
+        return true;
     }
 
     private static bool CanHoldFocus(UIElement element)
@@ -732,10 +747,11 @@ public sealed partial class GetModelsPage : AppPageBase
 
     /// <summary>After a start from this card: llama.cpp may have been installed since the note was shown, and a name
     /// that fits several files needs a choice.</summary>
-    private void AfterRunStart(GetModelsSession s, string? refusal)
+    private void AfterRunStart(GetModelsSession s, string? folder, string? refusal)
     {
+        if (!_loaded) return;
         if (s.State.LlamaCppRunToolsAvailable == false) _ = CheckRunToolsAsync(s);
-        if (refusal != GetModelsSession.SeveralFiles) return;
+        if (refusal != GetModelsSession.SeveralFiles || folder != s.ModelsDir) return;
         RunModelBox.Focus(FocusState.Programmatic);
         ShowModelFiles(RunModelBox.Text);
     }
@@ -770,7 +786,8 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { AfterRunStart(s, (await s.StartServerAsync(request!)).Reason); }
+        var folder = s.ModelsDir;
+        try { AfterRunStart(s, folder, (await s.StartServerAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
@@ -785,7 +802,8 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { AfterRunStart(s, (await s.OpenChatAsync(request!)).Reason); }
+        var folder = s.ModelsDir;
+        try { AfterRunStart(s, folder, (await s.OpenChatAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: chat"); }
     }
 
