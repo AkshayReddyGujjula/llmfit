@@ -367,7 +367,7 @@ public static class ThisPcViewStateBuilder
             HasGpu = s.HasGpu,
             UnifiedMemory = s.UnifiedMemory,
             UnifiedMemoryText = BoolYesNo(s.UnifiedMemory),
-            GpuName = s.HasGpu == false ? "Not detected" : TextOrMissing(s.GpuName),
+            GpuName = s.HasGpu == false ? ThisPcLine.NoGraphics : TextOrMissing(s.GpuName),
             GpuCountText = LlmNumber.Show(s.GpuCount),
             GpuVramGbText = LlmNumber.Show(s.GpuVramGb),
             GpuAvailableGbText = LlmNumber.Show(s.GpuAvailableGb),
@@ -437,6 +437,8 @@ public static class ThisPcViewStateBuilder
                 ServerRunningText = p.ServerRunning switch
                 {
                     true => "Running",
+                    false when !string.IsNullOrWhiteSpace(p.LlamaCliPath) || !string.IsNullOrWhiteSpace(p.LlamaServerPath)
+                        => "Not checked by llmfit",
                     false => "Not running",
                     _ => Missing,
                 },

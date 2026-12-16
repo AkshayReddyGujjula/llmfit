@@ -151,18 +151,18 @@ public static class EngineOptionMetadata
         EnvFerrumHost,
     ];
 
-    /// <summary>Wording from <c>llmfit --help</c> for <c>--llama-cpp-path</c>.</summary>
+    /// <summary>Help for the saved <c>--llama-cpp-path</c> setting.</summary>
     public const string LlamaCppPathHelp =
-        "Directory containing llama.cpp binaries (llama-cli, llama-server). Overrides LLAMA_CPP_PATH for this invocation when the directory exists.";
+        "Folder with llama-cli.exe and llama-server.exe. llmfit uses it instead of LLAMA_CPP_PATH when the folder exists.";
 
     public const string LlamaServerHostHelp =
         "Full llama-server URL for benchmarking (bench --provider llamacpp). Wins over LLAMA_SERVER_PORT unless --url is supplied.";
 
     public const string LlamaServerPortHelp =
-        "Local port probed for a running llama-server in system and bench --provider llamacpp when LLAMA_SERVER_HOST is unset. Default: 8080.";
+        "For benchmarks, llmfit uses this local port when no llama-server URL is set (default 8080). For the hardware check, it uses this port only when it finds neither llama-cli nor llama-server.";
 
     public const string CustomModelsHelp =
-        "Extra model catalogue JSON file loaded by llmfit (list and fit). Default: <AppData>\\llmfit\\custom_models.json.";
+        "Extra model catalogue JSON file loaded by llmfit. Default: %APPDATA%\\llmfit\\custom_models.json.";
 
     public const string OllamaHostHelp =
         "Ollama base URL for provider detection and benchmarking. Expected host:port or http(s)://host:port. Default: http://localhost:11434.";
@@ -177,10 +177,10 @@ public static class EngineOptionMetadata
         "Docker Model Runner URL for installed model detection. Expected host:port or http(s)://host:port. Default: http://localhost:12434.";
 
     public const string VllmHostHelp =
-        "Address of the vLLM server, used to find installed models and for benchmarks. Expected host:port or http(s)://host:port. Default: http://localhost with the vLLM port below.";
+        "Address llmfit uses to find installed vLLM models (default http://localhost:8000). Enter host:port or http(s)://host:port.";
 
     public const string VllmPortHelp =
-        "Port of a vLLM server on this PC (http://localhost:<port>). Used only when the vLLM host above is empty. Default: 8000.";
+        "Local port for vLLM benchmarks without a server URL (default 8000). For a different address, choose vLLM and enter its URL in Benchmark.";
 
     public const string MlxLmHostHelp =
         "MLX server URL for benchmarking and detection. Must start with http:// or https://. Default: http://localhost:8080.";

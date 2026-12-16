@@ -51,7 +51,9 @@ public sealed class ThisPcParityTests
         Assert.Equal(RawNumber(rawSys, "gpu_available_gb"), sys.GpuAvailableGbText);
         Assert.Equal(RawNumber(rawSys, "gpu_count"), sys.GpuCountText);
         Assert.Equal(RawString(rawSys, "backend") ?? "-", sys.Backend);
-        Assert.Equal(RawString(rawSys, "gpu_name") ?? "Not detected", sys.GpuName);
+        Assert.Equal(rawSys.GetProperty("has_gpu").GetBoolean()
+            ? RawString(rawSys, "gpu_name") ?? LlmNumber.Missing
+            : "None that llmfit can use", sys.GpuName);
         Assert.Equal(RawBool(rawSys, "unified_memory"), sys.UnifiedMemoryText);
 
         var rawGpus = rawSys.GetProperty("gpus");
@@ -423,6 +425,8 @@ public sealed class ThisPcParityTests
         return b switch
         {
             true => "Running",
+            false when !string.IsNullOrWhiteSpace(RawString(obj, "llama_cli_path"))
+                || !string.IsNullOrWhiteSpace(RawString(obj, "llama_server_path")) => "Not checked by llmfit",
             false => "Not running",
             _ => LlmNumber.Missing,
         };

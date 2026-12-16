@@ -553,7 +553,7 @@ public sealed partial class ThisPcPage : AppPageBase
             : $"CPU: {sys.CpuName} ({sys.CpuCoresText} cores)";
         var ramSummary = $"RAM: {sys.AvailableRamGbText} GB avail / {sys.TotalRamGbText} GB total";
         var gpuSummary = sys.HasGpu == false
-            ? $"GPU: none ({sys.Backend})"
+            ? $"GPU: none that llmfit can use ({sys.Backend})"
             : $"GPU: {sys.GpuBarSummary}";
         SystemBarText.Text = $"{cpuSummary}   |   {ramSummary}   |   {gpuSummary}";
 
