@@ -238,7 +238,7 @@ public sealed partial class MainWindow : Window
     private void SetSizes(LogicalSize? size)
     {
         var scale = Scale;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var work = WorkArea(DisplayAreaFallback.Primary);
         var fit = WindowSizes.Fit(work.X, work.Y, work.Width, work.Height, scale);
         if ((!_options.IsSnapshot || size is null) && AppWindow.Presenter is OverlappedPresenter op)
         {
@@ -268,10 +268,18 @@ public sealed partial class MainWindow : Window
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitSmallestSize();
 
+    /// <summary>The screen without the task bar, or an empty area when Windows cannot name the screen, for example while
+    /// a monitor or a dock is unplugged.</summary>
+    private Windows.Graphics.RectInt32 WorkArea(DisplayAreaFallback fallback)
+    {
+        try { return DisplayArea.GetFromWindowId(AppWindow.Id, fallback)?.WorkArea ?? default; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return default; }
+    }
+
     private void FitSmallestSize()
     {
-        if (AppWindow.Presenter is not OverlappedPresenter op) return;
-        var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        if (AppWindow?.Presenter is not OverlappedPresenter op) return;
+        var work = WorkArea(DisplayAreaFallback.Nearest);
         if (work.Width <= 0 || work.Height <= 0) return;
         var fit = WindowSizes.Fit(work.X, work.Y, work.Width, work.Height, Scale);
         if (op.PreferredMinimumWidth == fit.MinWidth && op.PreferredMinimumHeight == fit.MinHeight) return;
