@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Compare;
 using LlmFitWindows.Core.ViewState.Models;
+using LlmFitWindows.Core.ViewState.Plan;
 using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 using LlmFitWindows.Tests.TestSupport;
@@ -107,13 +109,22 @@ public sealed class HomeStripTests
     }
 
     [Theory]
-    [InlineData("""{"has_gpu":false}""", "None found")]
+    [InlineData("""{"has_gpu":false}""", "None that llmfit can use")]
     [InlineData("""{"has_gpu":true}""", "-")]
     [InlineData("""{"has_gpu":true,"gpu_name":"RTX 4090","gpu_vram_gb":23.99}""", "RTX 4090, 23.99 GB memory")]
     [InlineData("""{"has_gpu":true,"gpus":[{"name":"RTX 4090","vram_gb":24.0,"count":2}]}""", "2 x RTX 4090, 24.0 GB each")]
     [InlineData("""{"has_gpu":true,"gpus":[{"name":"RTX 4090","vram_gb":24.0,"count":1},{"name":"RTX 3060","vram_gb":12.0,"count":1}]}""", "RTX 4090, 24.0 GB memory, and 1 more")]
     public void Graphics_says_what_llmfit_found(string system, string shown) =>
         Assert.Equal(shown, ThisPcLine.From(Specs(system)).Graphics);
+
+    [Fact]
+    public void Compare_and_plan_say_the_same_about_missing_graphics()
+    {
+        var compare = CompareViewStateBuilder.SystemRows(new DiffSystem { HasGpu = false });
+        Assert.Equal(ThisPcLine.NoGraphics, compare.Single(r => r.Label == "GPU").Value);
+        var plan = WhatIfViewBuilder.FromDocument(new FitDocument { System = new SystemSpecs { HasGpu = false }, Models = [] }, WhatIfInput.None).View!;
+        Assert.Equal(ThisPcLine.NoGraphics, plan.System.Single(l => l.Label == "GPU").Value);
+    }
 
     [Fact]
     public void A_system_reading_is_shared_only_for_the_same_engine_and_settings()

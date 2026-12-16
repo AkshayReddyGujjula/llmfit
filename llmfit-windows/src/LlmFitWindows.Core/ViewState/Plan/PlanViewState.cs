@@ -1,6 +1,7 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.Compare;
+using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Plan;
@@ -493,7 +494,7 @@ public static class WhatIfViewBuilder
             new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.CpuCores)} cores)"),
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
-            new("GPU", s.HasGpu == false ? "Not detected" : PlanViewBuilder.Show(s.GpuName)),
+            new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)),
             new("GPU memory", Gb(s.GpuVramGb)),
             new("Backend", PlanViewBuilder.Show(s.Backend)),
         };

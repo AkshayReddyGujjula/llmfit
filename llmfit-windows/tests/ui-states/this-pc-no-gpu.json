@@ -1,0 +1,98 @@
+{
+  "name": "this-pc-no-gpu",
+  "page": "ThisPc",
+  "description": "This PC on a laptop whose graphics chip llmfit leaves out (Intel UHD): no graphics chip that llmfit can use.",
+  "data": {
+    "system": {
+      "providers": {
+        "llama.cpp": {
+          "available": false,
+          "binary_style": "separate",
+          "detection_hint": "not in PATH, set LLAMA_CPP_PATH",
+          "llama_cli_path": null,
+          "llama_server_path": null,
+          "server_running": false
+        }
+      },
+      "system": {
+        "available_ram_gb": 8.91,
+        "backend": "CPU (x86)",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz",
+        "gpu_available_gb": null,
+        "gpu_count": 0,
+        "gpu_name": null,
+        "gpu_vram_gb": null,
+        "gpus": [],
+        "has_gpu": false,
+        "total_ram_gb": 15.79,
+        "unified_memory": false
+      }
+    },
+    "hardwareList": {
+      "errors": [],
+      "profiles": [
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 400.0,
+          "gpu_compute_tflops_fp16": null,
+          "gpu_memory_bandwidth_gbps": 400.0,
+          "name": "apple-m3-max-128gb",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "name": "nvidia-rtx-4090",
+          "origin": "bundled",
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        {
+          "calibration_entries": 1,
+          "ddr_bandwidth_gbps": 256.0,
+          "gpu_compute_tflops_fp16": 29.7,
+          "gpu_memory_bandwidth_gbps": 256.0,
+          "name": "ryzen-ai-max-plus-395",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        }
+      ]
+    },
+    "hardwarePath": {
+      "exists": false,
+      "path": "C:\\Users\\user\\AppData\\Roaming\\llmfit\\hardware"
+    },
+    "hardwareShow": {
+      "calibration_applied": false,
+      "effective": {
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": 1008.0,
+        "gpu_vram_gb": 17.98202751159668,
+        "total_ram_gb": 64.0,
+        "unified_memory": false
+      },
+      "origin": "bundled",
+      "profile": {
+        "hardware": {
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        "match": {
+          "gpu_name_contains": "RTX 4090"
+        },
+        "name": "nvidia-rtx-4090",
+        "schema_version": 1
+      }
+    },
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n\n## Detected by llmfit\nCPU: Intel(R) Core(TM) i5-10210U CPU @ 1.60GHz (8 cores)\nTotal RAM: 15.79 GB\nAvailable RAM: 8.91 GB\nBackend: CPU (x86)\nGPU: Not detected"
+  }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
@@ -101,6 +102,16 @@ public sealed class ThisPcViewStateTests
 
         Assert.Equal(ThisPcSectionState.Ready, view.State);
         Assert.Equal(doctorText, view.Markdown);
+    }
+
+    /// <summary>llmfit's report asks for a post on llmfit's GitHub; what Copy report copies says where it really goes.</summary>
+    [Fact]
+    public void Copied_report_says_where_to_send_it_and_keeps_llmfits_text()
+    {
+        const string report = "# llmfit doctor report\n\nPaste this whole report into a GitHub issue\r\n  raw\ttext \n";
+        Assert.Equal("LLMFit for Windows 1.0.2\nEmail this report to " + ProductInfo.SupportEmail
+            + "\nPlease do not post it on the llmfit project.\nRead it before you send it.\n\n" + report, DoctorView.EmailText(report, "1.0.2"));
+        Assert.Contains(ProductInfo.SupportEmail + ".", DoctorView.EmailHint);
     }
 
     [Fact]

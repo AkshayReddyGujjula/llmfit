@@ -198,6 +198,16 @@ public sealed record DoctorView
         ErrorMessage = "Stopped before llmfit finished the doctor report.",
     };
 
+    /// <summary>The line above the report. llmfit's report asks for a post on llmfit's own GitHub, but a problem with this
+    /// app belongs to the people who make the app.</summary>
+    public const string EmailHint = "Something looks wrong? Run doctor, copy the report and email it to " + ProductInfo.SupportEmail
+        + ". Please do not post it on the llmfit project.";
+
+    /// <summary>What Copy report copies: the app's version and where to send it, then llmfit's report unchanged.</summary>
+    public static string EmailText(string markdown, string appVersion) =>
+        $"{ProductInfo.ProductName} {appVersion}\nEmail this report to {ProductInfo.SupportEmail}\n"
+        + "Please do not post it on the llmfit project.\nRead it before you send it.\n\n" + markdown;
+
     public required ThisPcSectionState State { get; init; }
     public string? Markdown { get; init; }
     public string? ErrorMessage { get; init; }

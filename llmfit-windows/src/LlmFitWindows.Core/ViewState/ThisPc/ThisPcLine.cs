@@ -7,6 +7,10 @@ public sealed record ThisPcLine(string Processor, string Memory, string Graphics
 {
     private const string Missing = LlmNumber.Missing;
 
+    /// <summary>llmfit found no graphics it works with. It leaves out some built-in chips on purpose (Intel HD and UHD on
+    /// Windows), so "none found" would be wrong; these words are also true when the search itself failed.</summary>
+    public const string NoGraphics = "None that llmfit can use";
+
     public static ThisPcLine From(SystemSpecs s)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -18,7 +22,7 @@ public sealed record ThisPcLine(string Processor, string Memory, string Graphics
 
     private static string GraphicsText(SystemSpecs s)
     {
-        if (s.HasGpu == false) return "None found";
+        if (s.HasGpu == false) return NoGraphics;
         // gpus[] holds one entry per group of identical cards, the main group first; its memory is per card.
         var main = s.Gpus is { Count: > 0 } groups ? groups[0] : null;
         var name = main?.Name ?? s.GpuName;

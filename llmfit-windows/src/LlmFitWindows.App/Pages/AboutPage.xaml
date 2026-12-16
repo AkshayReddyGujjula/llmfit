@@ -108,6 +108,14 @@
                                          HorizontalAlignment="Left"
                                          AutomationProperties.AutomationId="About_RepoLink" />
                     </StackPanel>
+                    <!-- Who made the app and who publishes it (the words are in ProductInfo), then where to ask. -->
+                    <StackPanel x:Name="CreditsPanel" Spacing="2" AutomationProperties.AutomationId="About_Credits" />
+                    <StackPanel Spacing="2">
+                        <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" IsTextSelectionEnabled="True"
+                                   AutomationProperties.AutomationId="About_Support"><Run Text="Support: " /><Hyperlink x:Name="SupportLink" Click="SupportLink_Click"><Run x:Name="SupportLinkText" /></Hyperlink></TextBlock>
+                        <TextBlock x:Name="SupportStatusText" Style="{StaticResource AppCaptionTextStyle}" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="About_SupportStatus" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

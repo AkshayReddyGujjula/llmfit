@@ -271,8 +271,8 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Diagnostic report (doctor)" Style="{StaticResource AppSubtitleTextStyle}"
                                            AutomationProperties.HeadingLevel="Level2" />
-                                <TextBlock Text="Raw Markdown output from llmfit doctor for bug reports."
-                                           Style="{StaticResource AppBodySmallSecondaryTextStyle}" />
+                                <TextBlock x:Name="DoctorHintText" TextWrapping="Wrap" Style="{StaticResource AppBodySmallSecondaryTextStyle}"
+                                           AutomationProperties.AutomationId="ThisPc_DoctorHint" />
                             </StackPanel>
                             <detail:DetailWrapPanel Grid.Column="1" HorizontalSpacing="8" VerticalSpacing="6">
                                 <Button x:Name="RunDoctorButton" Click="RunDoctorButton_Click"
@@ -284,7 +284,7 @@
                                         IsEnabled="False"
                                         AutomationProperties.AutomationId="ThisPc_CopyDoctor"
                                         AutomationProperties.Name="Copy doctor report to clipboard"
-                                        ToolTipService.ToolTip="Copy the full Markdown report for bug reports">
+                                        ToolTipService.ToolTip="Copy the full report, ready to paste into an email">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <FontIcon Glyph="&#xE8C8;" FontSize="14" AutomationProperties.AccessibilityView="Raw" />
                                         <TextBlock Text="Copy report" />

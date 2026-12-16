@@ -33,6 +33,7 @@ public sealed partial class ThisPcPage : AppPageBase
     public ThisPcPage()
     {
         InitializeComponent();
+        DoctorHintText.Text = DoctorView.EmailHint;
         PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -274,7 +275,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (_state.Doctor.Markdown is { Length: > 0 } md)
         {
-            CopyToClipboard(md, "Copied doctor report to clipboard.", CopyStatusText);
+            CopyToClipboard(DoctorView.EmailText(md, AboutPage.ReadAppVersion()), "Copied doctor report to clipboard.", CopyStatusText);
         }
     }
 
@@ -578,7 +579,7 @@ public sealed partial class ThisPcPage : AppPageBase
         TilesGrid.Children.Add(BuildPartTileCustom("\uE964", "MemoryIconStyle", "Memory", ramBody, "ThisPc_Tile_Ram"));
 
         var gpuDetail = sys.HasGpu == false
-            ? "No GPU detected"
+            ? "No graphics chip that llmfit can use"
             : sys.GpuVramGbText == LlmNumber.Missing
                 ? $"Count: {sys.GpuCountText}  |  VRAM: -"
                 : $"{sys.GpuVramGbText} GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |  Count: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card

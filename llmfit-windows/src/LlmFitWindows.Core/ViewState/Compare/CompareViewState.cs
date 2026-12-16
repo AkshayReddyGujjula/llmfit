@@ -1,5 +1,6 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Compare;
@@ -303,7 +304,7 @@ public static class CompareViewStateBuilder
             ("Total RAM", s.TotalRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.TotalRamGb, 2) + " GB"),
             ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
             ("Backend", LlmFitCliFormat.Backend(s.Backend)),
-            ("GPU", s.HasGpu == false ? "Not detected" : Show(s.GpuName)),
+            ("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : Show(s.GpuName)),
             ("GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
         };
         if (s.UnifiedMemory is bool u) rows.Add(("Unified memory", u ? "Yes" : "No"));
