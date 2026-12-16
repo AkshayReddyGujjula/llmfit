@@ -207,7 +207,7 @@ public static class PlanViewBuilder
     public static KvAlternativeView Kv(KvAlternative a)
     {
         var label = Show(a.KvQuant);
-        var savings = a.SavingsFraction is { } s && s.Value > 0.0
+        var savings = a.SavingsFraction is { } s && s.Value > 0.0 && double.IsFinite(s.Value * 100.0)
             ? "-" + LlmFitCliFormat.Fixed(s.Value * 100.0, 0) + "%"
             : "-";
         return new KvAlternativeView
