@@ -83,6 +83,8 @@ public sealed record DownloadState
 public sealed record ServerState
 {
     public ServerPhase Phase { get; init; }
+    /// <summary>True in the first part of Starting, while the file of the typed name is looked up. llmfit does not run yet.</summary>
+    public bool FindingModel { get; init; }
     public string Model { get; init; } = "";
     /// <summary>The port llmfit printed in its start line.</summary>
     public string? Port { get; init; }

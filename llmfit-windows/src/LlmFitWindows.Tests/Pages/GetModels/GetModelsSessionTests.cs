@@ -1037,7 +1037,7 @@ public sealed class GetModelsSessionTests
             Assert.Null(host.Long.BusyKind);
 
             var svTask = session.StartServerAsync(new RunRequest { Model = ModelFile });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
             Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
             session.StopServer();
             Assert.False((await svTask).Started);

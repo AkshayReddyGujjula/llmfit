@@ -37,6 +37,7 @@ public sealed class GetModelsSession
     private readonly EngineHost _host;
     private readonly INetworkStatus _network;
     private readonly ITerminalLauncher _terminal;
+    private readonly SlowFolder _folders;
     private readonly Lock _gate = new();
     private GetModelsViewState _state = new();
     private LongCommand? _download;
@@ -58,7 +59,11 @@ public sealed class GetModelsSession
     public static GetModelsSession Shared => s_shared.Value;
 
     public GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal)
+        : this(host, network, terminal, new SlowFolder()) { }
+
+    internal GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal, SlowFolder folders)
     {
+        _folders = folders;
         _host = host;
         _network = network;
         _terminal = terminal;
@@ -595,21 +600,36 @@ public sealed class GetModelsSession
         if (!BeginStart()) return RefuseServer(BusyReason());
         var op = new object();
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var folder = ModelsDir;
+        var handedOver = false;
         try
         {
-            if (await FindModelAsync(model).ConfigureAwait(false) is not { } file) return RefuseServer(SeveralFiles);
-            var inv = (r with { Model = file }).ToInvocation(server: true, ModelsDir);
+            // Before the name is looked up, so that Stop works from the first moment.
             lock (_gate)
             {
                 _serverOp = op;
                 _serverStartCts = startCts;
-                _state = _state with { Server = new ServerState { Phase = ServerPhase.Starting, Model = model }, ServerNotice = null };
+                _state = _state with
+                {
+                    Server = new ServerState { Phase = ServerPhase.Starting, FindingModel = true, Model = model },
+                    ServerNotice = null,
+                };
             }
             RaiseChanged();
             LongStart start;
             try
             {
-                start = await _host.Long.TryStartAsync(inv, e => OnServerEvent(op, e), startCts.Token).ConfigureAwait(false);
+                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(false) is { } file)
+                {
+                    Update(s => s with { Server = s.Server with { FindingModel = false } });
+                    var inv = (r with { Model = file }).ToInvocation(server: true, folder);
+                    start = await _host.Long.TryStartAsync(inv, e => OnServerEvent(op, e), startCts.Token).ConfigureAwait(false);
+                }
+                else start = Refused(SeveralFiles);
+            }
+            catch (FolderNoAnswerException ex)
+            {
+                start = Refused(ex.Message);
             }
             catch (OperationCanceledException)
             {
@@ -637,6 +657,7 @@ public sealed class GetModelsSession
             }
             if (start.Started)
             {
+                handedOver = true;
                 bool cancelNow;
                 lock (_gate)
                 {
@@ -665,19 +686,29 @@ public sealed class GetModelsSession
         }
         finally
         {
-            lock (_gate) if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+            lock (_gate)
+            {
+                if (ReferenceEquals(_serverStartCts, startCts)) _serverStartCts = null;
+                if (!handedOver && ReferenceEquals(_serverOp, op))
+                {
+                    // Only after an error nobody expected: never leave the page on "starting".
+                    _serverOp = null;
+                    _state = _state with { Server = new ServerState { Model = model } };
+                }
+            }
             startCts.Dispose();
             EndStart();
         }
     }
 
-    /// <summary>Stops the server (including during the version check): kills llmfit and llama-server.</summary>
+    /// <summary>Stops the server (including while its file is looked up and during the version check): kills llmfit and
+    /// llama-server.</summary>
     public void StopServer()
     {
         LongCommand? c;
         lock (_gate)
         {
-            _serverStartCts?.Cancel();
+            _ = _serverStartCts?.CancelAsync(); // what waits for it goes on elsewhere, not in here under the lock
             c = _server;
         }
         if (c is { IsRunning: true }) c.Stop();
@@ -748,10 +779,12 @@ public sealed class GetModelsSession
         if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseChat(model, BusyReason());
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var folder = ModelsDir;
         IDisposable? hold = null;
         var handedOver = false;
         try
         {
+            lock (_gate) _chatStartCts = startCts; // first, so that a Stop or an app close right after the hold is not lost
             // Reserve the shared slot before the async version check so app close sees the pending chat immediately.
             hold = _host.Long.TryHold(LlmFitCommandKind.Run, StopChat, out var busyWhy);
             if (hold is null)
@@ -763,7 +796,6 @@ public sealed class GetModelsSession
 
             lock (_gate)
             {
-                _chatStartCts = startCts;
                 _state = _state with
                 {
                     Chat = new ChatState { Model = model, Opened = false, Running = true, Message = "Starting terminal chat..." },
@@ -787,19 +819,37 @@ public sealed class GetModelsSession
                 FinishChatRefused(model, status.Message, startCts);
                 return new ChatStart(false, status.Message);
             }
+
+            System.Diagnostics.ProcessStartInfo? startInfo;
+            string? buildWhy;
+            try
+            {
+                if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(false) is not { } file)
+                {
+                    FinishChatRefused(model, SeveralFiles, startCts);
+                    return new ChatStart(false, SeveralFiles);
+                }
+                // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
+                var defaults = _host.Defaults;
+                (startInfo, buildWhy) = await _folders.RunAsync(
+                    () => (ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why), why),
+                    ChatNoAnswer, startCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                FinishChatCancelled(model, startCts);
+                return new ChatStart(false, LlmFitMessages.Cancelled);
+            }
+            catch (FolderNoAnswerException ex)
+            {
+                FinishChatRefused(model, ex.Message, startCts);
+                return new ChatStart(false, ex.Message);
+            }
             if (_host.Long.IsClosing)
             {
                 FinishChatRefused(model, LlmFitMessages.Closing, startCts);
                 return new ChatStart(false, LlmFitMessages.Closing);
             }
-
-            if (await FindModelAsync(model).ConfigureAwait(false) is not { } file)
-            {
-                FinishChatRefused(model, SeveralFiles, startCts);
-                return new ChatStart(false, SeveralFiles);
-            }
-
-            var startInfo = ChatTerminal.Build(status.ExePath, _host.Defaults, r with { Model = file }, ModelsDir, out var buildWhy);
             if (startInfo is null)
             {
                 var why = buildWhy ?? "Chat could not start.";
@@ -854,20 +904,26 @@ public sealed class GetModelsSession
         }
         finally
         {
+            lock (_gate)
+            {
+                // Every expected end has taken it out already, so this is an error: never leave the page on "starting".
+                if (!handedOver && ReferenceEquals(_chatStartCts, startCts))
+                    _state = _state with { Chat = new ChatState { Model = model, Message = "Chat did not start." } };
+                if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
+            }
             if (!handedOver) hold?.Dispose();
-            lock (_gate) if (ReferenceEquals(_chatStartCts, startCts)) _chatStartCts = null;
             startCts.Dispose();
             EndStart();
         }
     }
 
-    /// <summary>Stops the running interactive terminal chat (or cancels it during the version check).</summary>
+    /// <summary>Stops the running interactive terminal chat (or cancels it while it starts).</summary>
     public void StopChat()
     {
         ITerminalSession? session;
         lock (_gate)
         {
-            _chatStartCts?.Cancel();
+            _ = _chatStartCts?.CancelAsync(); // as in StopServer
             session = _chatSession;
         }
         session?.Stop();
@@ -958,12 +1014,18 @@ public sealed class GetModelsSession
     /// <summary>Why a run was refused: the page then opens the list of the files that fit.</summary>
     public const string SeveralFiles = "Several of your model files fit this name. Choose one in Model file.";
 
-    /// <summary><see cref="ModelFiles.Resolve"/> away from the UI thread: the models folder can be on a slow drive.</summary>
-    private Task<string?> FindModelAsync(string text)
-    {
-        var folder = ModelsDir;
-        return Task.Run(() => ModelFiles.Resolve(text, folder));
-    }
+    /// <summary>The models folder gave no answer, so nothing is known about the typed name and nothing starts.</summary>
+    public const string ModelsNoAnswer =
+        "The models folder does not answer in time. Check the connection, or type the full path of the file.";
+
+    /// <summary>The same for what Chat looks for after that.</summary>
+    public const string ChatNoAnswer =
+        "Windows got no answer about the model file or llama.cpp. Check the connection to their folders and start again.";
+
+    /// <summary><see cref="ModelFiles.Resolve"/> away from the UI thread: the models folder can be on a drive that does
+    /// not answer.</summary>
+    private Task<string?> FindModelAsync(string text, string? folder, CancellationToken ct) =>
+        _folders.RunAsync(() => ModelFiles.Resolve(text, folder), ModelsNoAnswer, ct);
 
     private int _starting;
 
