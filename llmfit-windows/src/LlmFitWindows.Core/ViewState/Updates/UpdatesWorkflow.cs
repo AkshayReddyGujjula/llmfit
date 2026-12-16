@@ -93,7 +93,7 @@ public sealed class UpdatesWorkflow(EngineHost host, INetworkStatus network)
 
     /// <summary>Starts <c>update --clear</c> through the shared long-command runner.</summary>
     public Task<LongStart> TryClearAsync(CancellationToken ct = default) =>
-        host.Long.TryStartAsync(LlmFitCommands.Update(new UpdateOptions { Clear = true }) with { Timeout = LlmFitRunner.DefaultTimeout },
+        host.Long.TryStartAsync(LlmFitCommands.Update(new UpdateOptions { Clear = true }) with { Timeout = TimeSpan.FromMinutes(2) },
             ct: ct);
 
     public static bool IsClear(LongCommand command) => command.Invocation.Flags is ["--clear"];

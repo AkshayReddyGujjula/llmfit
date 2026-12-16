@@ -7,7 +7,7 @@ namespace LlmFitWindows.Core.Engine;
 public static class EngineProbe
 {
     /// <summary>How long <c>--version</c> may take before the engine counts as broken.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>Checks the engine at <paramref name="exePath"/>, or at <see cref="EngineLocator.Resolve"/> when null.</summary>
     public static async Task<EngineStatus> CheckAsync(string? exePath = null, TimeSpan? timeout = null,

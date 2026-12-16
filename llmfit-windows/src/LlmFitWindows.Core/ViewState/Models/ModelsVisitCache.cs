@@ -47,6 +47,11 @@ public sealed class ModelsVisitCache
 
     public bool IsActive(Visit visit) => visit.Id == _current && string.Equals(visit.Stamp, _stamp, StringComparison.Ordinal);
 
+    /// <summary>Wait for fit's own hardware reading. If it ends without one, try system once for this visit.</summary>
+    public bool NeedsSystem(Visit visit, ModelsQuery? pendingTable, bool hasReading, bool alreadyRequested) =>
+        IsActive(visit) && !hasReading && !alreadyRequested &&
+        (pendingTable is not { Source: ModelsSource.Fit } || ModelsCallRules.SkipsCall(pendingTable));
+
     /// <summary>Forgets every llmfit result.</summary>
     public void Forget()
     {

@@ -19,6 +19,78 @@ public sealed class ModelsLoaderTests
     }
 
     [Fact]
+    public async Task Fit_supplies_the_pc_line_without_a_parallel_system_call()
+    {
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("engine");
+        Assert.False(cache.NeedsSystem(visit, ModelsQuery.Default, hasReading: false, alreadyRequested: false));
+        var fit = await Fit(new { steps = new object[] { new { out_file = Real("fit-n5.json") } } });
+        Assert.NotNull(fit.System);
+        Assert.False(cache.NeedsSystem(visit, null, fit.System is not null, alreadyRequested: false));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_or_stopped_fit_falls_back_to_one_system_call(bool stop)
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new
+        {
+            by_command = new
+            {
+                fit = new { log = fake.LogFile, steps = stop ? new object[] { new { hang = true } } : [], exit = 2 },
+                system = new { steps = new object[] { new { out_file = Real("system.json") } } },
+            },
+        });
+        using var runner = fake.Runner();
+        var client = new LlmFitClient(runner);
+        var cache = new ModelsVisitCache();
+        var visit = cache.Begin("engine");
+        using var cts = new CancellationTokenSource();
+        var task = ModelsLoader.FitAsync(client, ModelsQuery.Default, GlobalOptions.None, cts.Token);
+        if (stop)
+        {
+            await Engine.LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("PID").Count > 0);
+            cts.Cancel();
+        }
+        var fit = await task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(stop ? ModelsOutcome.Cancelled : ModelsOutcome.Failed, fit.Outcome);
+        Assert.True(cache.NeedsSystem(visit, null, fit.System is not null, alreadyRequested: false));
+        Assert.NotNull(await ModelsLoader.SystemAsync(client, GlobalOptions.None, default));
+        Assert.False(cache.NeedsSystem(visit, null, hasReading: false, alreadyRequested: true));
+    }
+
+    [Fact]
+    public async Task Leaving_during_system_cancels_it_and_back_can_use_fit()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } } });
+        using var runner = fake.Runner();
+        var client = new LlmFitClient(runner);
+        var cache = new ModelsVisitCache();
+        var first = cache.Begin("engine");
+        var fit = ModelsQuery.Default;
+        Assert.True(cache.NeedsSystem(first, fit with { Source = ModelsSource.Catalogue }, false, false));
+        Assert.True(cache.NeedsSystem(first, fit with { Providers = [] }, false, false));
+        using var cts = new CancellationTokenSource();
+        var pending = ModelsLoader.SystemAsync(client, GlobalOptions.None, cts.Token);
+        await Engine.LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("PID").Count > 0);
+        cts.Cancel();
+        cache.End(first);
+        var back = cache.Begin("engine");
+        Assert.Null(await pending.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(FakeEngine.WaitGone(Assert.Single(fake.LoggedPids("PID")), TimeSpan.FromSeconds(5)));
+        Assert.False(cache.NeedsSystem(first, null, false, false));
+        Assert.False(cache.NeedsSystem(back, fit, false, false));
+        fake.Scenario(new { steps = new object[] { new { out_file = Real("fit-n5.json") } } });
+        var load = await ModelsLoader.FitAsync(client, fit, GlobalOptions.None, default);
+        Assert.True(cache.StoreTable(back, fit, load));
+        Assert.NotNull(load.System);
+        Assert.False(cache.NeedsSystem(back, null, load.System is not null, false));
+    }
+
+    [Fact]
     public async Task Fit_rows_load_in_llmfits_order()
     {
         var load = await Fit(new { steps = new object[] { new { out_file = Real("fit-n5.json") } }, exit = 0 });
