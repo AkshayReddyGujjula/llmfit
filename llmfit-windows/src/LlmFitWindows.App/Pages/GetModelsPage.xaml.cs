@@ -30,6 +30,8 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
+    private int _modelLooks;
+    private bool _fillModel;
     private ModelFileBox _model = new();
     private bool _focusHandedOn;
     /// <summary>What the boxes held when the page was last left: they hold it again on the next visit.</summary>
@@ -37,8 +39,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
-    private string? _downloadKey;
-    private string? _serverKey;
+    private readonly ResultScroll _scroll = new();
     private SearchState? _lastSearch;
     private FileListState? _lastFiles;
     private readonly List<Button> _searchRowButtons = [];
@@ -86,6 +87,7 @@ public sealed partial class GetModelsPage : AppPageBase
             var live = _session.State;
             var handoff = ModelDetailHandoff.Take();
             Prefill(live, handoff);
+            _scroll.Opened(live); // an earlier result is no news: the page opens at its top
             Render(live);
             if (handoff is { Action: ModelHandoffAction.FindGguf }) FindGguf(handoff.ModelName);
             if (OpenAtRunCard)
@@ -251,22 +253,19 @@ public sealed partial class GetModelsPage : AppPageBase
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
         RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 
-        ChatStatusText.Text = s.ChatText ?? "";
-        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
+        ChatStatusText.Text = s.ChatLine ?? "";
+        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.ChatLine));
 
-        // When a download or the server starts or ends, bring its part of the page into view (once per change, so
-        // the user's own scrolling is never fought).
-        var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
-        // Not while the name is looked up: it may end in a question at the Model file box.
-        var serverKey = s.Server.Phase == ServerPhase.Idle || s.Server.FindingModel ? null : s.Server.Phase.ToString();
-        FrameworkElement? target = null;
-        if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
-        else if (downloadKey is not null && downloadKey != _downloadKey)
-            target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
-        if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
-            _ = LoadModelFilesAsync(live, fill: true);
-        _downloadKey = downloadKey;
-        _serverKey = serverKey;
+        // When a download or the server starts or ends, bring its part of the page into view.
+        FrameworkElement? target = _scroll.Changed(s, out var downloadDone) switch
+        {
+            ResultPlace.Download => DownloadButton,
+            ResultPlace.Files => FilesPanel,
+            ResultPlace.RunSetup => RunPrerequisite,
+            ResultPlace.RunButtons => RunButtons,
+            _ => null,
+        };
+        if (downloadDone && Live is { } live) _ = LoadModelFilesAsync(live, fill: true);
         if (target is not null) ScrollTo(target, onScrolled);
         else onScrolled?.Invoke();
     }
@@ -726,12 +725,28 @@ public sealed partial class GetModelsPage : AppPageBase
     private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
     {
         var folder = s.ModelsDir;
-        var files = await Task.Run(() => ModelFiles.List(folder));
-        if (!_loaded || folder != s.ModelsDir) return; // the page was left or another folder was chosen meanwhile
+        var look = ++_modelLooks;
+        _fillModel |= fill;
+        var reading = s.ListModelsAsync();
+        if (await Task.WhenAny(reading, Task.Delay(1000)) != reading && _loaded && look == _modelLooks)
+            ShowModelFilesStatus("Looking in the models folder...");
+        var (files, problem) = await reading;
+        // The page was left, another folder was chosen, or a newer look is under way, which then fills the box.
+        if (!_loaded || look != _modelLooks || folder != s.ModelsDir) return;
+        ShowModelFilesStatus(problem);
         _modelFiles = files;
         RunModelBox.PlaceholderText = folder is not null && !Path.IsPathFullyQualified(folder) ? ModelFiles.FullFolder
-            : files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
-        if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+            : files.Count > 0 || problem is not null ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+        if (!_fillModel) return;
+        _fillModel = false;
+        SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+    }
+
+    /// <summary>The line under the box, only while a models folder is slow or gives no answer.</summary>
+    private void ShowModelFilesStatus(string? text)
+    {
+        ModelFilesStatus.Text = text ?? "";
+        ModelFilesStatus.Visibility = Vis(!string.IsNullOrEmpty(text));
     }
 
     private void ShowModelFiles(string text)
