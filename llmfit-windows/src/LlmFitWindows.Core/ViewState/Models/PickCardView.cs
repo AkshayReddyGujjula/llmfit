@@ -33,7 +33,8 @@ public sealed record PickCardView
     /// llmfit gave none.</summary>
     public required string SpeedBasis { get; init; }
 
-    /// <summary>"Needs 10.23 of 17.98 GB memory".</summary>
+    /// <summary>"Needs 10.23 of 17.98 GB memory", or for a MoE model partly in RAM "Needs 1.64 of 8.0 GB graphics memory and
+    /// 12.16 GB RAM".</summary>
     public required string MemoryText { get; init; }
 
     /// <summary>The bar's length parts; null when llmfit gave no usable pair, and then there is no bar.</summary>
@@ -61,6 +62,9 @@ public sealed record PickCardView
         var basis = r.Tps == Missing || r.Confidence == Missing ? "" : r.Confidence;
         var memory = r.MemoryGb == Missing ? Missing
             : r.AvailableGb == Missing ? $"Needs {r.MemoryGb} GB of memory" : $"Needs {r.MemoryGb} of {r.AvailableGb} GB memory";
+        // A MoE model beside the graphics memory needs RAM too: the two are named, and the bar is the graphics memory.
+        if (r.RamBesideGb != Missing && r.MemoryGb != Missing && r.AvailableGb != Missing)
+            memory = $"Needs {r.MemoryGb} of {r.AvailableGb} GB graphics memory and {r.RamBesideGb}\u00A0GB\u00A0RAM";
         var need = r.Source?.MemoryRequiredGb?.Value;
         var have = r.Source?.MemoryAvailableGb?.Value;
         var bar = need is >= 0 && have is > 0;

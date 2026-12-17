@@ -73,12 +73,13 @@ public sealed partial class ModelsPage : AppPageBase
     internal static bool? IsInstalled(string name) => Session.EngineStamp == CurrentEngineStamp() ? Session.InstalledNames.Has(name) : null;
 
     /// <summary>For a model page opened after a download, before Models has read its table again: asks llmfit whether this
-    /// model is installed now. Null at once, without a call, when there was no download or the answer is known.</summary>
+    /// model is installed now. At once, without a call, when the answer is known or there was no download (null then).</summary>
     internal static async Task<bool?> AskInstalledAsync(string name, string provider, CancellationToken ct)
     {
         var stamp = CurrentEngineStamp();
-        if (Session.EngineStamp != stamp || !Session.InstalledNames.NeedsAsking(name)) return null;
+        if (Session.EngineStamp != stamp) return null;
         var names = Session.InstalledNames;
+        if (!names.NeedsAsking(name)) return names.Has(name);
         if (await ModelsLoader.InstalledAsync(Client, name, provider, Globals, ct) is not { } answer) return null;
         names.Take(name, answer.Installed, answer.At);
         return answer.Installed;
@@ -456,6 +457,7 @@ public sealed partial class ModelsPage : AppPageBase
             {
                 EndPicksWait(load);
                 Render();
+                ReadAgainAfterDownload();
                 return;
             }
             if (load.IsReady && !ReferenceEquals(call, query))
@@ -498,6 +500,7 @@ public sealed partial class ModelsPage : AppPageBase
             _tableFor = query;
             EndPicksWait(_table);
             Render();
+            ReadAgainAfterDownload();
         }
     }
 
@@ -996,6 +999,7 @@ public sealed partial class ModelsPage : AppPageBase
         MeasuredNote.Visibility = view.AnyMeasured ? Visibility.Visible : Visibility.Collapsed;
 
         var notes = new List<string>();
+        if (_table.CustomModelsSkipped is { } skipped) notes.Add(CustomModelsWarning.Sentence(skipped));
         // Rows for other options stay on screen, dimmed and labelled, until a matching result arrives: while the new
         // call runs, and after it was stopped (Stop or Esc).
         var tableStale = ModelsCallRules.TableStale(_query, _tableFor);

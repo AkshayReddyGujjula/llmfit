@@ -67,7 +67,7 @@ public sealed partial class ModelRow : UserControl
         TpsCell.Text = ModelsText.TpsWithConfidence(row);
         ModeCell.Text = row.Mode;
         MemPctCell.Text = ModelsText.Percent(row.MemPct);
-        MemoryCell.Text = ModelsText.Memory(row);
+        MemoryCell.Text = row.MemoryCell;
         QuantCell.Text = row.Quant;
         ContextCell.Text = row.Context;
 

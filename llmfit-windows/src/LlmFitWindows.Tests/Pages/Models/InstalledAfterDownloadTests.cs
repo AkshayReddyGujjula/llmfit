@@ -74,6 +74,20 @@ public sealed class InstalledAfterDownloadTests
         Assert.False((load with { InstalledAt = null }).IsBeforeDownload);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task One_more_download_during_the_question_takes_back_only_a_not_installed(bool installed)
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { sleep_ms = 1500 }, new { @out = $$"""{"models":[{"name":"m/new","provider":"m","fit_level":"Good","installed":{{(installed ? "true" : "false")}}}]}""" } } });
+        using var runner = fake.Runner();
+        var asked = ModelsLoader.InstalledAsync(new LlmFitClient(runner), "m/new", "m", null, default);
+        await Engine.LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("PID").Count > 0);
+        InstalledRevision.Advance();
+        Assert.Equal(installed ? true : null, (await asked)?.Installed);
+    }
+
     [Fact]
     public async Task A_model_page_opened_after_the_download_gets_llmfits_own_answer()
     {
