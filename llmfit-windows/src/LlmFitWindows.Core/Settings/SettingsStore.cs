@@ -58,8 +58,9 @@ public sealed class JsonSettingsStore : ISettingsStore
     private bool _unsaved;
     /// <summary>True when the file could not be read at start: each Update reads it again before saving.</summary>
     private bool _pendingReload;
-    /// <summary>Changes made while the file could not be read, kept to apply on top of the file once it can be read.</summary>
-    private Func<AppSettings, AppSettings>? _pendingChange;
+    /// <summary>Fields the user changed while the file could not be read, kept to apply on top of the file once it
+    /// can be read again. Fields the page only showed with their defaults stay as they are in the file.</summary>
+    private readonly HashSet<string> _pendingFields = new(StringComparer.Ordinal);
     /// <summary>True when load found broken content: copy it to settings.broken.json before the first save replaces it.</summary>
     private bool _brokenBackupPending;
 
@@ -103,41 +104,31 @@ public sealed class JsonSettingsStore : ISettingsStore
                     var previous = _current;
                     var proposedNow = change(_current) ?? _current;
                     var inMemory = PrepareSecretForSave(_current, proposedNow, _protector, out var protectProblem);
+                    if (inMemory != previous)
+                        foreach (var field in ChangedFields(previous, inMemory)) _pendingFields.Add(field);
                     _current = inMemory;
                     _problem = protectProblem is null
                         ? UnreadableChangeProblem(reload.ReadError)
                         : protectProblem + " The saved file was not changed.";
                     if (inMemory == previous) return;
-                    var earlier = _pendingChange;
-                    _pendingChange = earlier is null ? change : s => change(earlier(s));
                     changed = inMemory;
                 }
                 else
                 {
                     _pendingReload = false;
-                    switch (reload.Status)
-                    {
-                        case SettingsLoadStatus.Loaded:
-                            _current = reload.Settings;
-                            _brokenBackupPending = false;
-                            break;
-                        case SettingsLoadStatus.Missing:
-                            _current = AppSettings.Default;
-                            _brokenBackupPending = false;
-                            break;
-                        default:
-                            _current = AppSettings.Default;
-                            _brokenBackupPending = true;
-                            break;
-                    }
+                    var visibleBefore = _current;
+                    var baseSettings = reload.Status == SettingsLoadStatus.Loaded ? reload.Settings : AppSettings.Default;
+                    _brokenBackupPending = reload.Status == SettingsLoadStatus.Broken;
+                    _current = baseSettings;
                     _unsaved = false;
 
-                    // The change now goes on top of the file (and any changes made while it could not be read).
-                    var baseSettings = _current;
-                    var withPending = _pendingChange is null ? baseSettings : _pendingChange(baseSettings) ?? baseSettings;
-                    _pendingChange = null;
-                    var proposed = change(withPending) ?? withPending;
-                    var next = PrepareSecretForSave(baseSettings, proposed, _protector, out var protectProblem);
+                    // The page built its change from what it showed (the defaults after a failed read). Only the
+                    // fields that change in that view are applied on top of the file, never its unseen values.
+                    var proposedFromVisible = change(visibleBefore) ?? visibleBefore;
+                    foreach (var field in ChangedFields(visibleBefore, proposedFromVisible)) _pendingFields.Add(field);
+                    var next = PrepareSecretForSave(baseSettings,
+                        CopyFields(baseSettings, proposedFromVisible, _pendingFields), _protector, out var protectProblem);
+                    _pendingFields.Clear();
                     _problem = Persist(next, protectProblem);
                     changed = next;
                 }
@@ -383,6 +374,52 @@ public sealed class JsonSettingsStore : ISettingsStore
             // The copy is only a courtesy: a failed copy must not stop the save.
         }
     }
+
+    private static IEnumerable<string> ChangedFields(AppSettings before, AppSettings after)
+    {
+        if (before.Version != after.Version) yield return nameof(AppSettings.Version);
+        if (before.Theme != after.Theme) yield return nameof(AppSettings.Theme);
+        if (before.ColourBlindFriendly != after.ColourBlindFriendly) yield return nameof(AppSettings.ColourBlindFriendly);
+        if (before.LlamaCppPath != after.LlamaCppPath) yield return nameof(AppSettings.LlamaCppPath);
+        if (before.LlamaServerHost != after.LlamaServerHost) yield return nameof(AppSettings.LlamaServerHost);
+        if (before.LlamaServerPort != after.LlamaServerPort) yield return nameof(AppSettings.LlamaServerPort);
+        if (before.CustomModelsPath != after.CustomModelsPath) yield return nameof(AppSettings.CustomModelsPath);
+        if (before.OllamaHost != after.OllamaHost) yield return nameof(AppSettings.OllamaHost);
+        if (before.LmStudioHost != after.LmStudioHost) yield return nameof(AppSettings.LmStudioHost);
+        if (before.LmStudioApiKey != after.LmStudioApiKey) yield return nameof(AppSettings.LmStudioApiKey);
+        if (before.LmStudioApiKeyProtected != after.LmStudioApiKeyProtected) yield return nameof(AppSettings.LmStudioApiKeyProtected);
+        if (before.LmStudioApiKeyUnreadable != after.LmStudioApiKeyUnreadable) yield return nameof(AppSettings.LmStudioApiKeyUnreadable);
+        if (before.DockerModelRunnerHost != after.DockerModelRunnerHost) yield return nameof(AppSettings.DockerModelRunnerHost);
+        if (before.VllmHost != after.VllmHost) yield return nameof(AppSettings.VllmHost);
+        if (before.VllmPort != after.VllmPort) yield return nameof(AppSettings.VllmPort);
+        if (before.MlxLmHost != after.MlxLmHost) yield return nameof(AppSettings.MlxLmHost);
+        if (before.RamaLamaHost != after.RamaLamaHost) yield return nameof(AppSettings.RamaLamaHost);
+        if (before.FerrumHost != after.FerrumHost) yield return nameof(AppSettings.FerrumHost);
+        if (!ReferenceEquals(before.ExtraFields, after.ExtraFields)) yield return nameof(AppSettings.ExtraFields);
+    }
+
+    private static AppSettings CopyFields(AppSettings target, AppSettings source, HashSet<string> fields) => target with
+    {
+        Version = fields.Contains(nameof(AppSettings.Version)) ? source.Version : target.Version,
+        Theme = fields.Contains(nameof(AppSettings.Theme)) ? source.Theme : target.Theme,
+        ColourBlindFriendly = fields.Contains(nameof(AppSettings.ColourBlindFriendly)) ? source.ColourBlindFriendly : target.ColourBlindFriendly,
+        LlamaCppPath = fields.Contains(nameof(AppSettings.LlamaCppPath)) ? source.LlamaCppPath : target.LlamaCppPath,
+        LlamaServerHost = fields.Contains(nameof(AppSettings.LlamaServerHost)) ? source.LlamaServerHost : target.LlamaServerHost,
+        LlamaServerPort = fields.Contains(nameof(AppSettings.LlamaServerPort)) ? source.LlamaServerPort : target.LlamaServerPort,
+        CustomModelsPath = fields.Contains(nameof(AppSettings.CustomModelsPath)) ? source.CustomModelsPath : target.CustomModelsPath,
+        OllamaHost = fields.Contains(nameof(AppSettings.OllamaHost)) ? source.OllamaHost : target.OllamaHost,
+        LmStudioHost = fields.Contains(nameof(AppSettings.LmStudioHost)) ? source.LmStudioHost : target.LmStudioHost,
+        LmStudioApiKey = fields.Contains(nameof(AppSettings.LmStudioApiKey)) ? source.LmStudioApiKey : target.LmStudioApiKey,
+        LmStudioApiKeyProtected = fields.Contains(nameof(AppSettings.LmStudioApiKeyProtected)) ? source.LmStudioApiKeyProtected : target.LmStudioApiKeyProtected,
+        LmStudioApiKeyUnreadable = fields.Contains(nameof(AppSettings.LmStudioApiKeyUnreadable)) ? source.LmStudioApiKeyUnreadable : target.LmStudioApiKeyUnreadable,
+        DockerModelRunnerHost = fields.Contains(nameof(AppSettings.DockerModelRunnerHost)) ? source.DockerModelRunnerHost : target.DockerModelRunnerHost,
+        VllmHost = fields.Contains(nameof(AppSettings.VllmHost)) ? source.VllmHost : target.VllmHost,
+        VllmPort = fields.Contains(nameof(AppSettings.VllmPort)) ? source.VllmPort : target.VllmPort,
+        MlxLmHost = fields.Contains(nameof(AppSettings.MlxLmHost)) ? source.MlxLmHost : target.MlxLmHost,
+        RamaLamaHost = fields.Contains(nameof(AppSettings.RamaLamaHost)) ? source.RamaLamaHost : target.RamaLamaHost,
+        FerrumHost = fields.Contains(nameof(AppSettings.FerrumHost)) ? source.FerrumHost : target.FerrumHost,
+        ExtraFields = fields.Contains(nameof(AppSettings.ExtraFields)) ? source.ExtraFields : target.ExtraFields,
+    };
 
     private static AppSettings PrepareSecretForSave(
         AppSettings previous,
