@@ -63,8 +63,8 @@ public static partial class ModelFiles
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            // A folder that is only missing is an answer: llmfit makes it with the first download.
-            answered = ex is not IOException || (ex is DirectoryNotFoundException && Directory.Exists(Path.GetPathRoot(folder)));
+            // A folder that is only missing is an answer: llmfit makes it with the first download. A file in its place is one too.
+            answered = ex is not IOException || File.Exists(folder) || (ex is DirectoryNotFoundException && Directory.Exists(Path.GetPathRoot(folder)));
             return [];
         }
     }

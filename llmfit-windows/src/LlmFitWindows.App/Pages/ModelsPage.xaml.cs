@@ -82,7 +82,7 @@ public sealed partial class ModelsPage : AppPageBase
         if (!names.NeedsAsking(name)) return names.Has(name);
         if (await ModelsLoader.InstalledAsync(Client, name, provider, Globals, ct) is not { } answer) return null;
         names.Take(name, answer.Installed, answer.At);
-        return answer.Installed;
+        return names.Has(name); // not known, when another download finished during the call
     }
 
     private ModelsQuery _query = ModelsQuery.Default;

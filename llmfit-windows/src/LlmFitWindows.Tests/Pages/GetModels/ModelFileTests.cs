@@ -78,6 +78,15 @@ public sealed class ModelFileTests : IDisposable
     }
 
     [Fact]
+    public void AFileTypedAsTheModelsFolder_IsNotAFolderWithoutAnAnswer()
+    {
+        var file = Path.Combine(_models, "notes.txt");
+        File.WriteAllText(file, "");
+        Assert.Empty(ModelFiles.List(file, out var answered));
+        Assert.True(answered);
+    }
+
+    [Fact]
     public void LlamaCli_IsTheFirstOneOnThePath()
     {
         WithLlamaCli();
