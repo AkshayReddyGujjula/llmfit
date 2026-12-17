@@ -50,6 +50,9 @@ public sealed record EngineDefaults
     /// first time: ends when there is one or the time is up.</summary>
     internal Task? FirstLook { get; init; }
 
+    /// <summary>Set by <see cref="EngineHost"/> for its calls: passes the proxy of Windows to those that go online.</summary>
+    internal WindowsProxy? Proxy { get; init; }
+
     /// <summary>These defaults without the llama.cpp folder from Settings, as when none is saved.</summary>
     internal EngineDefaults WithoutLlamaCppFolder() => this with
     {
@@ -103,6 +106,8 @@ public sealed record EngineDefaults
         foreach (var (k, v) in invocation.Environment)
             if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = ValueFor(k.Trim(), v);
 
+        Proxy?.AddTo(env, invocation);
+
         return invocation with
         {
             Globals = globals,
@@ -110,11 +115,13 @@ public sealed record EngineDefaults
         };
     }
 
-    /// <summary>As <see cref="Read"/>, but waits for the first answer about a slow llama.cpp folder. Without one it is done at
-    /// once. Never throws: a cancelled caller finds out at its next step.</summary>
-    internal static async ValueTask<EngineDefaults> ReadSettledAsync(Func<EngineDefaults>? provider, CancellationToken ct)
+    /// <summary>As <see cref="Read"/>, but waits for the first answer about a slow llama.cpp folder, and before a call that
+    /// goes online for the proxy of Windows. For any other call it is done at once. Never throws: a cancelled caller finds out at its next step.</summary>
+    internal static async ValueTask<EngineDefaults> ReadSettledAsync(Func<EngineDefaults>? provider, LlmFitInvocation invocation,
+        CancellationToken ct)
     {
         var defaults = Read(provider);
+        if (defaults.Proxy is { } proxy && WindowsProxy.GoesOnline(invocation)) await proxy.LookAsync(invocation, ct).ConfigureAwait(false);
         if (defaults.FirstLook is not { } look) return defaults;
         try { await look.WaitAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) { return defaults; }

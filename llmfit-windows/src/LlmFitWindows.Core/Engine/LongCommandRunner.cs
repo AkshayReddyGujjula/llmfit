@@ -512,7 +512,7 @@ public sealed class LongCommandRunner : IDisposable
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        _ = await EngineDefaults.ReadSettledAsync(_defaults, ct).ConfigureAwait(false); // a slow llama.cpp folder answers first
+        _ = await EngineDefaults.ReadSettledAsync(_defaults, invocation, ct).ConfigureAwait(false); // a slow llama.cpp folder and the proxy answer first
         if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
 
         var slot = IsServer(invocation, args) ? _server : _job;
