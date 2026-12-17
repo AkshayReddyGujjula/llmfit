@@ -37,7 +37,7 @@ public sealed partial class ModelsPage : AppPageBase
     private static class Session
     {
         public static ModelsQuery Query = ModelsQuery.Default;
-        public static PicksQuery Picks = PicksQuery.Default;
+        public static PicksQuery Picks = PicksQuery.Start;
         /// <summary>The finished results, written only by the current visit (<see cref="ModelsVisitCache"/>).</summary>
         public static readonly ModelsVisitCache Cache = new();
         public static string? RawParamsProblem;
@@ -71,7 +71,7 @@ public sealed partial class ModelsPage : AppPageBase
         Session.EngineStamp == CurrentEngineStamp() && Session.InstalledNames?.Contains(name) == true ? true : ScoredNames is null ? null : false;
 
     private ModelsQuery _query = ModelsQuery.Default;
-    private PicksQuery _picksQuery = PicksQuery.Default;
+    private PicksQuery _picksQuery = PicksQuery.Start;
     private ModelsLoad _table = ModelsLoad.Loading;
     private ModelsQuery? _tableFor;
     /// <summary>The query of the latest table call started (running, or the one that last finished).</summary>

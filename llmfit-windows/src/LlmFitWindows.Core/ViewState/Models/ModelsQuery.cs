@@ -1,4 +1,5 @@
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Models;
 
@@ -124,7 +125,13 @@ public sealed record ModelsQuery
 /// <summary>The top picks' <c>recommend</c> flags (main.rs:786-830). Null or empty = llmfit's default.</summary>
 public sealed record PicksQuery
 {
+    /// <summary>llmfit's own defaults: no flag.</summary>
     public static readonly PicksQuery Default = new();
+
+    /// <summary>What the page starts with: only models llmfit rates for llama.cpp (<c>--runtime llamacpp</c>), because that
+    /// is what Get models can download and run. On a PC with an NVIDIA card llmfit also rates models for vLLM, which this
+    /// app cannot run. On other PCs the picks are the same with and without it.</summary>
+    public static readonly PicksQuery Start = new() { Runtime = "llamacpp" };
 
     /// <summary>llmfit's default limit for recommend.</summary>
     public const int DefaultLimit = 5;
@@ -174,7 +181,8 @@ public sealed record PicksQuery
     {
         var purpose = Purposes.FirstOrDefault(p => p.UseCase is not null && string.Equals(p.UseCase, UseCase, StringComparison.OrdinalIgnoreCase)).Label;
         return "Picked by llmfit for this PC" + (purpose is null ? "" : $", for {purpose.ToLowerInvariant()}")
-            + (Providers is null ? "" : ", from well-known makers");
+            + (Providers is null ? "" : ", from well-known makers")
+            + (Runtime is null ? "" : ", to run with " + LlmFitTerms.ShowRuntime(Runtime));
     }
 
     /// <summary>The llmfit command that gives the same picks, for the tooltip.</summary>

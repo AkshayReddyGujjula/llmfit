@@ -23,7 +23,7 @@ public sealed record PickCardView
     /// <summary>The owner part of the name, or llmfit's provider when the name has none.</summary>
     public required string Owner { get; init; }
 
-    /// <summary>The line under the title: owner, use case and llmfit's installed mark.</summary>
+    /// <summary>The line under the title: owner, use case, the runtime when it is not llama.cpp, and llmfit's installed mark.</summary>
     public required string SubLine { get; init; }
 
     /// <summary>The speed with its unit ("10.7 tok/s"), or "-".</summary>
@@ -53,7 +53,9 @@ public sealed record PickCardView
         ArgumentNullException.ThrowIfNull(r);
         var (owner, title) = Split(r.Name);
         if (owner.Length == 0) owner = r.Provider;
-        var sub = new[] { owner, r.UseCase, r.Installed ? "Installed " + ModelRowView.MeasuredMark : Missing }
+        // Get models runs models with llama.cpp. A pick for something else says so on its face, not only under Details.
+        var needs = r.Source?.RuntimeKind is null or Runtime.LlamaCpp or Runtime.Unsupported ? Missing : "Needs " + r.Runtime;
+        var sub = new[] { owner, r.UseCase, needs, r.Installed ? "Installed " + ModelRowView.MeasuredMark : Missing }
             .Where(s => s != Missing && s.Length > 0).ToList();
         var speed = r.Tps == Missing ? Missing : r.Tps + " tok/s" + (r.TpsMeasured ? " " + ModelRowView.MeasuredMark : "");
         var basis = r.Tps == Missing || r.Confidence == Missing ? "" : r.Confidence;
@@ -75,7 +77,7 @@ public sealed record PickCardView
             MemoryNeeded = bar ? need : null,
             MemoryAvailable = bar ? have : null,
             Facts = FactsOf(r),
-            AccessibleName = string.Join(", ", new[] { r.Name, r.FitText, speed, basis, memory }.Where(s => s.Length > 0 && s != Missing)),
+            AccessibleName = string.Join(", ", new[] { r.Name, r.FitText, speed, basis, memory, needs }.Where(s => s.Length > 0 && s != Missing)),
         };
     }
 
