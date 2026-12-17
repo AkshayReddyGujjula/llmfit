@@ -373,7 +373,12 @@ public sealed partial class BenchmarkPage : AppPageBase
         if (s.SavedNote is { } note) ResultPanel.Children.Add(Text(note, "AppBodySmallSecondaryTextStyle", select: true));
     }
 
+    /// <summary>A count, as llmfit gave it. Measured values go through <see cref="One"/> and <see cref="Whole"/>.</summary>
     private static string N(LlmNumber? n) => LlmNumber.Show(n);
+
+    private static string One(LlmNumber? n) => BenchText.OneDecimal(n);
+
+    private static string Whole(LlmNumber? n) => BenchText.Whole(n);
 
     private static Border Card(UIElement content) => new()
     {
@@ -405,10 +410,10 @@ public sealed partial class BenchmarkPage : AppPageBase
         p.Children.Add(CardHeading($"{ModelLabel.Short(r.Model) ?? "-"} via {r.Provider ?? "-"}"));
         var sum = r.Summary;
         p.Children.Add(Tiles(
-            Tile("Speed", N(sum?.AvgTps), "tok/s avg", $"{N(sum?.MinTps)} min / {N(sum?.MaxTps)} max"),
-            Tile("First token", N(sum?.AvgTtftMs), sum?.AvgTtftMs is null ? "" : "ms avg", sum?.AvgTtftMs is null ? "n/a (streaming required)" : ""),
-            Tile("Latency", N(sum?.AvgTotalMs), "ms avg"),
-            Tile("Output", N(sum?.AvgOutputTokens), "tokens avg"),
+            Tile("Speed", One(sum?.AvgTps), "tok/s avg", $"{One(sum?.MinTps)} min / {One(sum?.MaxTps)} max"),
+            Tile("First token", Whole(sum?.AvgTtftMs), sum?.AvgTtftMs is null ? "" : "ms avg", sum?.AvgTtftMs is null ? "n/a (streaming required)" : ""),
+            Tile("Latency", Whole(sum?.AvgTotalMs), "ms avg"),
+            Tile("Output", Whole(sum?.AvgOutputTokens), "tokens avg"),
             Tile("Runs", N(sum?.NumRuns))));
 
         var runs = r.Runs ?? [];
@@ -421,7 +426,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             {
                 var run = runs[i];
                 table.Children.Add(Divider());
-                var row = Row([(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), N(run.Tps), "", N(run.TtftMs), N(run.TotalMs), N(run.PromptTokens), N(run.OutputTokens)], firstWeight: 0.6);
+                var row = Row([(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), One(run.Tps), "", Whole(run.TtftMs), Whole(run.TotalMs), N(run.PromptTokens), N(run.OutputTokens)], firstWeight: 0.6);
                 var bar = Bar(run.Tps?.Value ?? 0, max);
                 Grid.SetColumn(bar, 2);
                 row.Children.Add(bar);
@@ -459,9 +464,9 @@ public sealed partial class BenchmarkPage : AppPageBase
         var p = new StackPanel { Spacing = 12 };
         p.Children.Add(CardHeading($"{ModelLabel.Short(q.Model) ?? "-"} via {q.Provider ?? "-"}"));
         p.Children.Add(Tiles(
-            Tile("Quality", N(q.OverallQuality), "of 10"),
-            Tile("Speed", N(q.OverallSpeed), "t/s"),
-            Tile("Composite", N(q.OverallComposite))));
+            Tile("Quality", One(q.OverallQuality), "of 10"),
+            Tile("Speed", One(q.OverallSpeed), "t/s"),
+            Tile("Composite", One(q.OverallComposite))));
         var roles = q.Roles ?? [];
         if (roles.Count > 0)
         {
@@ -470,7 +475,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             foreach (var r in roles)
             {
                 table.Children.Add(Divider());
-                table.Children.Add(Row([r.Role ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), N(r.TestCount)]));
+                table.Children.Add(Row([r.Role ?? "-", One(r.Quality), One(r.Speed), One(r.Composite), N(r.TestCount)]));
             }
             p.Children.Add(table);
         }
@@ -483,7 +488,7 @@ public sealed partial class BenchmarkPage : AppPageBase
                 var item = new StackPanel { Spacing = 2 };
                 item.Children.Add(Text($"{t.TestName ?? "-"} ({t.Role ?? "-"})", "AppBodySmallTextStyle", semiBold: true, select: true));
                 item.Children.Add(Text(
-                    $"Quality {N(t.Quality)} · {N(t.TokPerSec)} tok/s · Composite {N(t.Composite)} · First token {N(t.TtftMs)} ms · {N(t.WallTimeSec)} s · {N(t.EvalTokens)} tokens",
+                    $"Quality {One(t.Quality)} · {One(t.TokPerSec)} tok/s · Composite {One(t.Composite)} · First token {Whole(t.TtftMs)} ms · {One(t.WallTimeSec)} s · {N(t.EvalTokens)} tokens",
                     "AppCaptionTextStyle", select: true));
                 if (!string.IsNullOrEmpty(t.Error)) item.Children.Add(Text("Error: " + t.Error, "AppBodySmallTextStyle", select: true));
                 if (!string.IsNullOrEmpty(t.ResponsePreview))
@@ -513,7 +518,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         foreach (var r in routing)
         {
             p.Children.Add(Divider());
-            p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite)]));
+            p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", One(r.Quality), One(r.Speed), One(r.Composite)]));
         }
         if (runnerUps.Count > 0)
         {
@@ -522,7 +527,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             foreach (var r in runnerUps)
             {
                 p.Children.Add(Divider());
-                p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), r.Note ?? "-"]));
+                p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", One(r.Quality), One(r.Speed), One(r.Composite), r.Note ?? "-"]));
             }
         }
         return Card(p);
