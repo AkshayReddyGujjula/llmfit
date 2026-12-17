@@ -75,7 +75,7 @@ public sealed class UpdatesWorkflowTests
     {
         const string said = "No cache found at cache.json\nRun 'llmfit update' to fetch the latest models.";
         var status = new CatalogueStatus(said, Failed: false);
-        Assert.Contains("uses the model list that came with llmfit", status.Meaning);
+        Assert.Contains("uses its built-in model list", status.Meaning);
         Assert.Equal(said, status.Text);
         Assert.Null(new CatalogueStatus("Cache file : cache.json\nModels     : 118", Failed: false).Meaning);
         Assert.Null(new CatalogueStatus(said, Failed: true).Meaning);

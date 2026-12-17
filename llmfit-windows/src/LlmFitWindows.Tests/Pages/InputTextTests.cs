@@ -29,6 +29,7 @@ public sealed class InputTextTests
     [InlineData("8k", 1, CliInteger.Int32Max, "Context in tokens: enter a whole number of 1 or more.")]
     [InlineData("0", 1, CliInteger.Int32Max, "Context in tokens: enter a whole number of 1 or more.")]
     [InlineData("-5", 1, CliInteger.Int32Max, "Context in tokens: enter a whole number of 1 or more.")]
+    [InlineData("++1", 1, CliInteger.Int32Max, "Context in tokens: enter a whole number of 1 or more.")]
     [InlineData("3000000000", 1, CliInteger.Int32Max, "Context in tokens: this number is too large.")]
     [InlineData("99999999999999999999999", 1, CliInteger.Int32Max, "Context in tokens: this number is too large.")]
     [InlineData("500", 1, 200, "Context in tokens: enter a whole number from 1 to 200.")]

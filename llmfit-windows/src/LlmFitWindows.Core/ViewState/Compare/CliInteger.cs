@@ -31,7 +31,8 @@ public readonly record struct CliInteger
     public static string Refusal(string text, string box, ulong minimum, ulong maximum)
     {
         if (maximum < Int32Max) return $"{box}: enter a whole number from {minimum} to {maximum}.";
-        var digits = text.Trim().TrimStart('+');
+        var digits = text.Trim();
+        if (digits.StartsWith('+')) digits = digits[1..];
         return digits.Length > 0 && digits.All(char.IsAsciiDigit) && digits.Any(c => c != '0')
             ? $"{box}: this number is too large."
             : $"{box}: enter a whole number of {minimum} or more.";

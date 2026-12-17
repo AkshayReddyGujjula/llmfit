@@ -32,6 +32,7 @@ public sealed partial class PlanPage : AppPageBase
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
     /// <summary>The section whose run button was pressed, until its answer is there: what it shows is brought into view.</summary>
     private PlanTab? _pressed;
+    private AnswerView? _answer;
     /// <summary>What the page held when it was left, the boxes as they were typed, and whether a plan was on screen or
     /// running: a visit without a model of its own (the menu) goes on from there.</summary>
     private static (PlanPageState Inputs, TypedBoxes Typed, bool Planned)? _lastVisit;
@@ -468,6 +469,7 @@ public sealed partial class PlanPage : AppPageBase
     {
         if (PlanSection is null) return;
         var tab = CurrentTab;
+        _pressed = null; // the user went to another section
         ShowSection(tab);
         if (IsToolRun || !_loaded) return;
         // Hardware plan starts from its Run button, with the user's explicit context.
@@ -488,6 +490,7 @@ public sealed partial class PlanPage : AppPageBase
     private void RunPressed(PlanTab tab)
     {
         _pressed = tab;
+        (_answer ??= new(PageScroller)).Press();
         Run(tab);
     }
 
@@ -739,7 +742,7 @@ public sealed partial class PlanPage : AppPageBase
         // The answer ends the press. Idle is one too: it says which box is still empty.
         if (s.Kind != SectionKind.Loading) _pressed = null;
         if (tab == CurrentTab)
-            AnswerView.Show(PageScroller, s.Kind switch { SectionKind.Loading => loading, SectionKind.Ready => result, _ => status });
+            _answer?.Show(s.Kind switch { SectionKind.Loading => loading, SectionKind.Ready => result, _ => status });
     }
 
     private void DrawPlan(PlanView v, StackPanel p)

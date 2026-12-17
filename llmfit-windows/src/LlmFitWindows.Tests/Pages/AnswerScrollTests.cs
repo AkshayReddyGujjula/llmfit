@@ -27,4 +27,13 @@ public sealed class AnswerScrollTests
     [InlineData(double.NaN, 700, 80)]
     public void StaysBeforeThePageIsLaidOut(double view, double top, double height) =>
         Assert.Null(AnswerScroll.Offset(0, view, top, height));
+
+    [Theory]
+    [InlineData(null, 300, 900, false)] // no scroll of this press yet
+    [InlineData(300.0, 300.4, 900, false)] // where the page was left
+    [InlineData(300.0, 100, 900, true)]  // scrolled up
+    [InlineData(300.0, 600, 900, true)]  // scrolled down
+    [InlineData(300.0, 200, 200, false)] // at the very end: the page got shorter
+    public void KnowsWhenTheUserScrolledOn(double? left, double offset, double scrollable, bool expected) =>
+        Assert.Equal(expected, AnswerScroll.UserScrolled(left, offset, scrollable));
 }

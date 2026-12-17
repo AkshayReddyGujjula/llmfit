@@ -113,7 +113,7 @@ public sealed record BenchmarkViewState
     /// <summary>What to do when no model server answered llmfit. Shown before llmfit's own text.</summary>
     public string? Advice => Problem == BenchProblem.ProviderNotRunning ? NoServerAdvice : null;
     public const string NoServerAdvice =
-        "llmfit got no answer from a model server. Start one on Get models, or open Ollama or LM Studio, then choose Start benchmark again.";
+        "llmfit found no model server it can use. Start one on Get models, or open Ollama or LM Studio. If one is running, check the server and its address. Then choose Start benchmark again.";
     /// <summary>Why Start is off: another long task runs. Null when it may be used.</summary>
     public string? Busy { get; init; }
     /// <summary>Start refusal or option error, kept in state so queued renders never hide it.</summary>

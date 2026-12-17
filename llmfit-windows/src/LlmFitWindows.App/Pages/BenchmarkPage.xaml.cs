@@ -29,6 +29,7 @@ public sealed partial class BenchmarkPage : AppPageBase
     private int _tileColumns;
     /// <summary>Start was pressed here, until the end is there: the running card and then the end are brought into view, once each.</summary>
     private (bool Pressed, bool RunningShown) _start;
+    private AnswerView? _answer;
     /// <summary>The app's server whose address the form was given, so it is filled in once and taken out when it ends.</summary>
     private BenchServer? _filled;
 
@@ -325,12 +326,12 @@ public sealed partial class BenchmarkPage : AppPageBase
         var refused = !string.IsNullOrEmpty(s.StartNotice);
         if (s.Phase == BenchPhase.Running && !refused)
         {
-            if (!_start.RunningShown) AnswerView.Show(Scroller, RunningCard);
+            if (!_start.RunningShown) _answer?.Show(RunningCard);
             _start.RunningShown = true;
             return;
         }
         _start = default;
-        AnswerView.Show(Scroller, refused ? StartBar
+        _answer?.Show(refused ? StartBar
             : s.Phase == BenchPhase.Cancelled ? EndBar
             : ProblemView.Visibility == Visibility.Visible ? ProblemView : ResultPanel);
     }
@@ -551,6 +552,7 @@ public sealed partial class BenchmarkPage : AppPageBase
     {
         if (IsToolRun || _session is not { } s) return;
         _start = (true, false);
+        (_answer ??= new(Scroller)).Press();
         if (!TryBuildRequest(out var request, out var error))
         {
             s.SetStartNotice(error);

@@ -17,7 +17,7 @@ public sealed record CatalogueStatus(string Text, bool Failed)
     /// <summary>What llmfit's "No cache found" (llmfit-tui/src/main.rs, run_update) means, shown above its own text.</summary>
     public string? Meaning => !Failed && Text.StartsWith("No cache found", StringComparison.Ordinal) ? NoUpdateMeaning : null;
     public const string NoUpdateMeaning =
-        "There is no downloaded update on this PC. The app uses the model list that came with llmfit. Choose Update to fetch the latest models.";
+        "llmfit found no downloaded update for your Windows account. It uses its built-in model list. Choose Update to fetch the latest models.";
 
     internal static CatalogueStatus FromResult(LlmFitResult<string> result) =>
         !string.IsNullOrWhiteSpace(result.Stderr) ? new(result.Stderr, true)

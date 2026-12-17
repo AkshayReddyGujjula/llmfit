@@ -17,4 +17,9 @@ public static class AnswerScroll
         if (!(viewHeight > 0) || !(height > 0)) return null; // not laid out
         return top >= 0 && top + Math.Min(height, Enough) <= viewHeight ? null : Math.Max(0, offset + top - Gap);
     }
+
+    /// <summary>True when the page no longer stands where the last scroll of this press left it (<paramref name="left"/>;
+    /// null: no scroll yet). At the very end it may stand there only because the page got shorter.</summary>
+    public static bool UserScrolled(double? left, double offset, double scrollable) =>
+        left is { } at && Math.Abs(offset - at) > 1 && offset < scrollable - 1;
 }

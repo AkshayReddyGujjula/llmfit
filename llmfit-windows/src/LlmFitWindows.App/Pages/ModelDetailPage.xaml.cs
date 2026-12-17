@@ -518,7 +518,7 @@ public sealed partial class ModelDetailPage : AppPageBase
 
         if (m.VerifyCommand is { } verifyCmd)
         {
-            basisPanel.Children.Add(SubHeading("Verify on this machine"));
+            basisPanel.Children.Add(SubHeading("Verify on this PC"));
             var cmdGrid = new Grid { ColumnSpacing = 8 };
             cmdGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cmdGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -607,7 +607,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             ("Category", m.Category),
             ("Use case", m.UseCase),
             ("Capabilities", m.CapabilitiesText),
-            ("License", m.License),
+            ("Licence", m.License),
             ("Released", m.ReleaseDate),
             ("Runnable", m.RunnableText),
             ("Installed", m.InstalledText),
