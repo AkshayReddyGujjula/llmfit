@@ -18,11 +18,13 @@ internal static class ChildPath
     /// <summary>Sets PATH for llmfit: the same, but without the folder of Windows' old program wmic, unless
     /// <see cref="KeepsWmic"/>. When PowerShell names no usable graphics card, llmfit 1.1.24 asks wmic, takes the heading
     /// of its answer for a card called "Name", and works out memory and speeds for it. Without wmic it goes on as on a new
-    /// Windows 11, which has no wmic any more.</summary>
+    /// Windows 11, which has no wmic any more. And without network folders that give no answer, see
+    /// <see cref="NetworkFolders"/>: that can wait a moment, so not on the window's thread.</summary>
     public static void SetForLlmFit(IDictionary<string, string?> env)
     {
         Set(env);
         if (!KeepsWmic) env["PATH"] = WithoutWmic(env["PATH"]!);
+        env["PATH"] = NetworkFolders.Shared.WithoutSilent(env["PATH"]!);
     }
 
     /// <summary>The entries of a PATH as Windows programs read it: a ";" inside quotes belongs to the folder's name. With a
