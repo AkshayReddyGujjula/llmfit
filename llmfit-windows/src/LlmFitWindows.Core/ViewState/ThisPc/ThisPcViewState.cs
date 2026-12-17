@@ -394,10 +394,16 @@ public static class ThisPcViewStateBuilder
                     ? $"Gen {gen.Text} x{w.Text}"
                     : l.Generation is { } genOnly
                         ? $"Gen {genOnly.Text}"
-                        : Missing;
+                        : l.Width is { } wOnly
+                            ? $"x{wOnly.Text}"
+                            : Missing;
                 var max = l.MaxGeneration is { } mg && l.MaxWidth is { } mw
                     ? $" (max Gen {mg.Text} x{mw.Text})"
-                    : "";
+                    : l.MaxGeneration is { } mgOnly
+                        ? $" (max Gen {mgOnly.Text})"
+                        : l.MaxWidth is { } mwOnly
+                            ? $" (max x{mwOnly.Text})"
+                            : "";
                 links.Add($"{idx}{cur}{max}");
             }
         }
