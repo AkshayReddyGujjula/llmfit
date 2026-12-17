@@ -38,6 +38,11 @@ public static class ModelsCallRules
         return rowsFor is null || !next.SameCall(rowsFor);
     }
 
+    /// <summary>What a visit must ask llmfit for, given what it kept for the same options: what is missing, and what was
+    /// read before a download finished. The old rows may stay on screen meanwhile, only their Installed marks are old.</summary>
+    public static (bool Table, bool Picks) ToRead(ModelsLoad? table, PicksLoad? picks) =>
+        (table is null or { IsBeforeDownload: true }, picks is null or { Load.IsBeforeDownload: true });
+
     /// <summary>True for a query that runs no llmfit call: no provider selected in the fit table.</summary>
     public static bool SkipsCall(ModelsQuery q) => q.Source == ModelsSource.Fit && q.NoProviders;
 

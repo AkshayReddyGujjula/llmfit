@@ -61,6 +61,13 @@ public sealed record ModelsLoad
     /// <summary>The arguments that were run, for the error details.</summary>
     public string Command { get; init; } = "";
 
+    /// <summary>The <see cref="InstalledRevision"/> a <c>fit</c> or <c>recommend</c> call started under; null for calls that
+    /// say nothing about installed models.</summary>
+    public int? InstalledAt { get; init; }
+
+    /// <summary>True when a download finished after this call started: its Installed marks may be old.</summary>
+    public bool IsBeforeDownload => InstalledAt is { } at && at != InstalledRevision.Current;
+
     public static ModelsLoad Loading { get; } = new() { Outcome = ModelsOutcome.Loading };
 
     /// <summary>The app failed while running or reading the call (the exception is logged, not shown).</summary>
@@ -151,8 +158,9 @@ public static class ModelsLoader
     public static Task<ModelsLoad> FitAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
         {
+            var installedAt = InstalledRevision.Current;
             var r = await client.FitAsync(q.ToFitOptions(), g, ct).ConfigureAwait(false);
-            var load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System);
+            var load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System) with { InstalledAt = installedAt };
             return load.IsReady ? load with { Facts = TableFacts.From(load.Rows) } : load;
         }, CancellationToken.None);
 
@@ -164,6 +172,14 @@ public static class ModelsLoader
             var r = await client.SystemAsync(g, ct).ConfigureAwait(false);
             return r.IsOk ? r.Value?.System : null;
         }, CancellationToken.None);
+
+    /// <summary>Asks <c>fit</c> whether one model is installed (<c>info</c> does not look), or null when it gave no answer.
+    /// Only for a model page opened after a download, before Models has read its table again.</summary>
+    public static async Task<(bool Installed, int At)?> InstalledAsync(LlmFitClient client, string name, string provider, GlobalOptions? g, CancellationToken ct)
+    {
+        var load = await FitAsync(client, ModelsQuery.Default with { Providers = [provider], ShowIncompatible = true }, g, ct).ConfigureAwait(false);
+        return load is { IsReady: true, InstalledAt: { } at } && load.Rows.FirstOrDefault(r => r.Name == name) is { } row ? (row.Installed, at) : null;
+    }
 
     public static Task<ModelsLoad> CatalogueAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
@@ -192,7 +208,9 @@ public static class ModelsLoader
     public static Task<PicksLoad> PicksAsync(LlmFitClient client, PicksQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
         {
+            var installedAt = InstalledRevision.Current;
             var r = await client.RecommendAsync(q.ToRecommendOptions(), g, ct).ConfigureAwait(false);
-            return PicksLoad.From(r is { IsOk: true, Value: { } all } ? r with { Value = PicksFromFit.KeepProviders(all, q) } : r);
+            var picks = PicksLoad.From(r is { IsOk: true, Value: { } all } ? r with { Value = PicksFromFit.KeepProviders(all, q) } : r);
+            return picks with { Load = picks.Load with { InstalledAt = installedAt } };
         }, CancellationToken.None);
 }
