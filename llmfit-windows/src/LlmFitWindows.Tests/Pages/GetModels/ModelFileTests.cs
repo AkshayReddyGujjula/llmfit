@@ -84,6 +84,11 @@ public sealed class ModelFileTests : IDisposable
         var folder = Path.Combine(_fake.Dir, "llama cpp");
         Assert.Equal(Path.Combine(folder, "llama-cli.exe"), ChatTerminal.LlamaCli($"{_models};;relative; \"{folder}\" ;C:\\Windows"));
         Assert.Null(ChatTerminal.LlamaCli(@"C:\Windows;relative"));
+
+        // A ";" in the name of the folder: it stands on PATH in quotes.
+        var odd = Directory.CreateDirectory(Path.Combine(_models, "llama;cpp")).FullName;
+        File.WriteAllText(Path.Combine(odd, "llama-cli.exe"), "");
+        Assert.Equal(Path.Combine(odd, "llama-cli.exe"), ChatTerminal.LlamaCli($"{_models};\"{odd}\""));
         Assert.Null(ChatTerminal.LlamaCli(null));
     }
 
