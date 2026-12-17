@@ -875,7 +875,7 @@ public sealed class GetModelsSession
                 }
                 // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
                 var defaults = _host.Defaults;
-                var singleProgram = KnownRunTools() != false;
+                var singleProgram = KnownRunTools() == true; // llmfit tried it: other tools have a llama.exe too
                 (startInfo, buildWhy, withoutLlamaCli) = await _chatFolders.RunAsync(
                     () =>
                     {

@@ -419,8 +419,8 @@ public static class ChatTerminal
 
     /// <summary>What starts llama.cpp's chat with this PATH: the first llama-cli.exe, else "llama.exe cli", else null.
     /// The same choice as llmfit: llama.exe counts only when there is no llama-server.exe either.</summary>
-    /// <param name="singleProgram">False when llmfit looked and found no llama.cpp: a llama.exe is then another program
-    /// with that name.</param>
+    /// <param name="singleProgram">True only when llmfit itself found llama.cpp: without that, a llama.exe can be another
+    /// program with the same name.</param>
     internal static IReadOnlyList<string>? ChatProgram(string? path, bool singleProgram) =>
         LlamaCli(path) is { } cli ? [cli]
         : singleProgram && First(path, "llama-server.exe") is null && First(path, "llama.exe") is { } llama ? [llama, "cli"]
