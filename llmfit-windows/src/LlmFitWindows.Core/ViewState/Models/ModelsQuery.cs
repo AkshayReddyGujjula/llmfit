@@ -182,7 +182,7 @@ public sealed record PicksQuery
         var purpose = Purposes.FirstOrDefault(p => p.UseCase is not null && string.Equals(p.UseCase, UseCase, StringComparison.OrdinalIgnoreCase)).Label;
         return "Picked by llmfit for this PC" + (purpose is null ? "" : $", for {purpose.ToLowerInvariant()}")
             + (Providers is null ? "" : ", from well-known makers")
-            + (Runtime is null ? "" : ", to run with " + LlmFitTerms.ShowRuntime(Runtime));
+            + (Runtime is null ? "" : ", estimated for " + LlmFitTerms.ShowRuntime(Runtime));
     }
 
     /// <summary>The llmfit command that gives the same picks, for the tooltip.</summary>

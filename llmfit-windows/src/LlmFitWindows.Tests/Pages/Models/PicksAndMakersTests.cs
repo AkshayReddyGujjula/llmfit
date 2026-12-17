@@ -113,8 +113,8 @@ public sealed class PicksAndMakersTests
         Assert.Equal("llamacpp", PicksQuery.Start.Runtime);
         Assert.Equal(PicksQuery.Default, PicksQuery.Start with { Runtime = null, Capabilities = PicksQuery.Default.Capabilities, Licenses = PicksQuery.Default.Licenses });
         Assert.Contains("--runtime=llamacpp", LlmFitCommands.Recommend(PicksQuery.Start.ToRecommendOptions()).ToArgumentList());
-        Assert.Equal("Picked by llmfit for this PC, to run with llama.cpp", PicksQuery.Start.Sentence());
-        Assert.Equal("Picked by llmfit for this PC, for coding, from well-known makers, to run with llama.cpp",
+        Assert.Equal("Picked by llmfit for this PC, estimated for llama.cpp", PicksQuery.Start.Sentence());
+        Assert.Equal("Picked by llmfit for this PC, for coding, from well-known makers, estimated for llama.cpp",
             (PicksQuery.Start with { UseCase = "coding", Providers = KnownMakers.Providers }).Sentence());
         Assert.Equal("The same as: llmfit recommend --runtime=llamacpp", PicksQuery.Start.CommandText());
 
