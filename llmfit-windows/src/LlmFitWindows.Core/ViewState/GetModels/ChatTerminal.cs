@@ -38,6 +38,9 @@ public interface ITerminalSession : IDisposable
 
     /// <summary>Terminates the terminal and every child process it started. Safe to call more than once.</summary>
     void Stop();
+
+    /// <summary>True when the window closed by itself right after it opened, before llmfit or llama.cpp ended in it.</summary>
+    bool ClosedAtOnce => false;
 }
 
 /// <summary>Opens a new contained console window and returns a handle to watch and stop it.</summary>
@@ -169,7 +172,11 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
         private readonly CancellationTokenSource _consoleCts = new();
         private ProcessJob? _job;
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(2);
+        private readonly long _opened = Stopwatch.GetTimestamp();
         private volatile bool _consoleExited;
+        private volatile bool _closedAtOnce;
+        private volatile bool _stopped;
         private bool _disposed;
 
         public ConsoleTerminalSession(Process process, ProcessJob job, string? signalPath)
@@ -184,6 +191,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 
         public int ProcessId => _processId;
         public bool HasConsoleExited => _consoleExited;
+        public bool ClosedAtOnce => _closedAtOnce;
         public Task Exited => _exited.Task;
 
         public void Stop()
@@ -191,6 +199,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             lock (_gate)
             {
                 if (_disposed) return;
+                _stopped = true;
                 _job?.Terminate(1);
                 try
                 {
@@ -258,6 +267,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
             finally
             {
+                _closedAtOnce = !_stopped && !_exited.Task.IsCompleted && Stopwatch.GetElapsedTime(_opened) < AtOnce;
                 _consoleExited = true;
                 try { _consoleCts.Cancel(); } catch (ObjectDisposedException) { }
                 var ownCleanup = false;

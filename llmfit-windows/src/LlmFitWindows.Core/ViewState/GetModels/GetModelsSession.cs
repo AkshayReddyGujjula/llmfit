@@ -985,7 +985,7 @@ public sealed class GetModelsSession
                             WithoutLlamaCli = _state.Chat.WithoutLlamaCli,
                             Message = consoleStillOpen
                                 ? "Terminal chat ended. The terminal window stays open so you can read its output."
-                                : "Terminal chat ended.",
+                                : term.ClosedAtOnce ? ChatClosedAtOnce : "Terminal chat ended.",
                         },
                     };
                     updated = true;
@@ -1053,6 +1053,10 @@ public sealed class GetModelsSession
     /// <summary>The models folder gave no answer, so nothing is known about the typed name and nothing starts.</summary>
     public const string ModelsNoAnswer =
         "The models folder does not answer in time. Check the connection, or type the full path of the file.";
+
+    /// <summary>The chat's window closed by itself at once. cmd.exe does that where a policy forbids it.</summary>
+    public const string ChatClosedAtOnce =
+        "Terminal chat ended: its window closed at once. This can happen when your company blocks the command prompt on this PC.";
 
     /// <summary>The same for what Chat looks for after that.</summary>
     public const string ChatNoAnswer =
