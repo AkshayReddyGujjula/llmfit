@@ -1133,12 +1133,13 @@ public sealed class GetModelsSession
     /// out and shows the winget command instead.</summary>
     private static bool IsHomebrewHint(string line) => line.Contains("brew install llama.cpp", StringComparison.Ordinal);
 
-    /// <summary>What a page shows as llmfit's own words: its stderr lines, blank edges trimmed (all lines: the
-    /// "Model not found" list must stay whole). When stderr is empty, the last stdout lines.</summary>
+    /// <summary>What a page shows as llmfit's own words: its stderr lines, blank edges trimmed. Of more than 60 (a long
+    /// list of files) the first lines stay, because they name the error, and the last ones. When stderr is empty, the
+    /// last stdout lines.</summary>
     public static IReadOnlyList<string> ErrorLinesOf(LongCommandOutcome o)
     {
         var err = TrimBlank(o.StderrLines.Where(l => !IsHomebrewHint(l)).ToList());
-        if (err.Count > 0) return err.Count > 60 ? err.TakeLast(60).ToList() : err;
+        if (err.Count > 0) return err.Count > 60 ? [.. err.Take(4), "...", .. err.TakeLast(55)] : err;
         return o.State == LongCommandState.Failed ? TrimBlank(o.StdoutLines.TakeLast(6).ToList()) : [];
     }
 
