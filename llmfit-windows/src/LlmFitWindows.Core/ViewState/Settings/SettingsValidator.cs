@@ -1,4 +1,5 @@
 using System.Globalization;
+using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.GetModels;
 
 namespace LlmFitWindows.Core.ViewState.Settings;
@@ -61,7 +62,7 @@ public static class SettingsValidator
     public static ValidationOutcome ValidateEndpoint(string? rawValue, string envName, bool requireScheme)
     {
         if (string.IsNullOrWhiteSpace(rawValue)) return ValidationOutcome.Ok(null);
-        var trimmed = rawValue.Trim();
+        var trimmed = EngineDefaults.WithLowerCaseScheme(rawValue.Trim());
 
         if (trimmed.Any(char.IsWhiteSpace))
         {
