@@ -21,8 +21,8 @@ public sealed class PlanMultipleGraphicsCardsTests
              "gpus":[{"name":"RTX 3060","vram_gb":12.0,"count":1},{"name":"RX 6600","vram_gb":8.0,"count":1}]}
             """);
 
-        Assert.Equal("RTX 3060, 12.0 GB, 1 card", view.System.Single(l => l.Label == "GPU").Value);
-        Assert.Equal("RX 6600, 8.0 GB, 1 card", view.System.Single(l => l.Label == "GPU 2").Value);
+        Assert.Equal("RTX 3060, 12.0 GB", view.System.Single(l => l.Label == "GPU").Value);
+        Assert.Equal("RX 6600, 8.0 GB", view.System.Single(l => l.Label == "GPU 2").Value);
         Assert.DoesNotContain(view.System, l => l.Label.StartsWith("GPU memory", StringComparison.Ordinal));
     }
 
@@ -34,7 +34,7 @@ public sealed class PlanMultipleGraphicsCardsTests
              "gpus":[{"name":"RTX 4090","vram_gb":24.0,"count":2}]}
             """);
 
-        Assert.Equal("RTX 4090, 24.0 GB, 2 cards", view.System.Single(l => l.Label == "GPU").Value);
+        Assert.Equal("RTX 4090, 2 cards with 24.0 GB each", view.System.Single(l => l.Label == "GPU").Value);
     }
 
     [Fact]

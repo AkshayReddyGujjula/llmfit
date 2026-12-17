@@ -506,8 +506,8 @@ public static class WhatIfViewBuilder
             {
                 var g = groups[i];
                 var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
-                var cards = g.Count?.AsLong == 1 ? "1 card" : $"{LlmNumber.Show(g.Count)} cards";
-                system.Add(new PlanLine(label, $"{PlanViewBuilder.Show(g.Name)}, {Gb(g.VramGb)}, {cards}"));
+                var memory = g.Count?.AsLong > 1 ? $"{LlmNumber.Show(g.Count)} cards with {Gb(g.VramGb)} each" : Gb(g.VramGb);
+                system.Add(new PlanLine(label, $"{PlanViewBuilder.Show(g.Name)}, {memory}"));
             }
         }
         else
