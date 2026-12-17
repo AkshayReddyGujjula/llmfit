@@ -1,0 +1,15 @@
+{
+  "name": "settings-folder-gone",
+  "page": "Settings",
+  "parameter": null,
+  "description": "Settings page whose saved llama.cpp folder is on a drive that is not there now.",
+  "data": {
+    "theme": "System",
+    "storageKind": "Portable",
+    "storagePath": "D:\\Tools\\LlmFitWindows",
+    "llamaCppFolderNote": "The saved llama.cpp folder is not there right now: E:\\llama-b7349-bin-win-vulkan-x64. The app uses it again as soon as it is back.",
+    "options": {
+      "llamaCppPath": "E:\\llama-b7349-bin-win-vulkan-x64"
+    }
+  }
+}

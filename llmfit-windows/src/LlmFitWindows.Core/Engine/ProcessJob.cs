@@ -5,8 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace LlmFitWindows.Core.Engine;
 
 /// <summary>
-/// A Windows Job Object that kills every process in it when it is terminated or its handle closes. llmfit is put
-/// in one while it is still suspended (see <see cref="EngineProcess"/>), so Cancel and app exit also end anything
+/// A Windows Job Object that kills every process in it when it is terminated or its handle closes. llmfit is created
+/// in one, still suspended (see <see cref="EngineProcess"/>), so Cancel and app exit also end anything
 /// llmfit started (llama-server, for example). Never throws.
 /// </summary>
 internal sealed class ProcessJob : IDisposable
@@ -39,6 +39,9 @@ internal sealed class ProcessJob : IDisposable
             return null;
         }
     }
+
+    /// <summary>The job's handle, for the start attributes of a new process. Valid while this object is.</summary>
+    internal IntPtr Handle => _handle.DangerousGetHandle();
 
     /// <summary>Puts the process with handle <paramref name="process"/> in the job. The caller creates the process
     /// suspended, so it cannot start anything before this.</summary>

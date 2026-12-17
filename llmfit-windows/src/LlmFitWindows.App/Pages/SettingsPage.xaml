@@ -228,6 +228,8 @@
                             </StackPanel>
                             <TextBlock x:Name="LlamaCppErrorText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
                                        AutomationProperties.AutomationId="Settings_LlamaCppError" />
+                            <TextBlock x:Name="LlamaCppFolderNoteText" Style="{StaticResource SettingsErrorStyle}" Visibility="Collapsed"
+                                       AutomationProperties.AutomationId="Settings_LlamaCppFolderNote" />
                         </StackPanel>
                     </Grid>
 

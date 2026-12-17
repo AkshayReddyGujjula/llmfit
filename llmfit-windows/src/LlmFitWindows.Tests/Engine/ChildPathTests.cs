@@ -69,7 +69,21 @@ public sealed class ChildPathTests
     [InlineData(true, "Radeon (TM) RX 480 Graphics")]
     [InlineData(true, "Intel(R) Arc(TM) A370M Graphics")]
     [InlineData(true, "Intel Arc A380")]
-    public void Wmic_StaysOnlyOnAPcWithAnAmdOrArcCard(bool stays, params string[] cards) => Assert.Equal(stays, ChildPath.IsAmdOrArc(cards));
+    [InlineData(false, "AMD Radeon 780M Graphics")]
+    [InlineData(false, "AMD Radeon(TM) Graphics")]
+    [InlineData(false, "AMD Radeon(TM) Vega 8 Graphics", "Microsoft Basic Display Adapter")]
+    [InlineData(false, "AMD Radeon(TM) RX Vega 11 Graphics")]
+    [InlineData(false, "AMD Radeon(TM) 8060S Graphics")]
+    [InlineData(false, "Intel(R) Arc(TM) 140V GPU (16GB)")]
+    [InlineData(false, "Intel(R) Arc(TM) Graphics")]
+    [InlineData(true, "AMD Radeon RX Vega 56")]
+    [InlineData(true, "AMD Radeon RX Vega")]
+    [InlineData(true, "AMD Radeon PRO W6600")]
+    [InlineData(true, "Intel(R) Arc(TM) A770 Graphics")]
+    [InlineData(true, "Intel(R) Arc(TM) Pro B60 Graphics")]
+    [InlineData(true, "AMD Radeon(TM) Graphics", "AMD Radeon RX 7600M XT")]
+    [InlineData(true, "AMD Radeon R7 Graphics")]
+    public void Wmic_StaysOnlyOnAPcWithASeparateAmdOrArcCard(bool stays, params string[] cards) => Assert.Equal(stays, ChildPath.HasSeparateAmdOrArc(cards));
 
     [Fact]
     public async Task LlmfitsPath_FollowsTheCardsOfThisPc()

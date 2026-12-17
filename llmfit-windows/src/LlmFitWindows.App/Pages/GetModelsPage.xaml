@@ -220,6 +220,8 @@
                                 <FontIcon Glyph="&#xE70D;" FontSize="12" />
                             </AutoSuggestBox.QueryIcon>
                         </AutoSuggestBox>
+                        <TextBlock x:Name="ModelFilesStatus" Style="{StaticResource FieldLabelStyle}" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="GetModels_ModelFilesStatus" />
                     </StackPanel>
                     <Grid x:Name="RunOptionsGrid" ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>

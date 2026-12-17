@@ -1,5 +1,6 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Models;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.GetModels;
@@ -40,6 +41,7 @@ public sealed class GetModelsSession
     private readonly ITerminalLauncher _terminal;
     private readonly SlowFolder _folders;
     private readonly SlowFolder _chatFolders;
+    private readonly SlowFolder _listFolders;
     private readonly Lock _gate = new();
     private GetModelsViewState _state = new();
     private LongCommand? _download;
@@ -61,13 +63,14 @@ public sealed class GetModelsSession
     public static GetModelsSession Shared => s_shared.Value;
 
     public GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal)
-        : this(host, network, terminal, new SlowFolder(), new SlowFolder()) { }
+        : this(host, network, terminal, new SlowFolder(), new SlowFolder(), new SlowFolder()) { }
 
     internal GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal, SlowFolder folders,
-        SlowFolder? chatFolders = null)
+        SlowFolder? chatFolders = null, SlowFolder? listFolders = null)
     {
         _folders = folders;
         _chatFolders = chatFolders ?? folders;
+        _listFolders = listFolders ?? folders;
         _host = host;
         _network = network;
         _terminal = terminal;
@@ -118,7 +121,14 @@ public sealed class GetModelsSession
     public void SetDownloadNotice(string? message) => Update(s => s with { DownloadNotice = message });
 
     /// <summary>Stores a Run (server/chat) start notice in state so queued renders never hide it.</summary>
-    public void SetServerNotice(string? message) => Update(s => s with { ServerNotice = message });
+    public void SetServerNotice(string? message) => Update(s => WithServerNotice(s, message));
+
+    /// <summary>The new notice. The reason a chat was refused with before goes with the old one.</summary>
+    private static GetModelsViewState WithServerNotice(GetModelsViewState s, string? message) => s with
+    {
+        Chat = s.Chat.Message == s.ServerNotice ? new ChatState() : s.Chat,
+        ServerNotice = message,
+    };
 
     private (string Stamp, bool? Available) _runTools = ("", null);
 
@@ -431,6 +441,8 @@ public sealed class GetModelsSession
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
         if (FolderProblem() is { } problem) return RefuseDownload(problem);
+        var dir = ModelFiles.CleanPath(r.OutputDir) is { Length: > 0 } typed ? typed : null;
+        if (dir is not null && !Path.IsPathFullyQualified(dir)) return RefuseDownload(ModelFiles.FullSaveFolder);
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -439,7 +451,6 @@ public sealed class GetModelsSession
         try
         {
             var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
-            var dir = string.IsNullOrWhiteSpace(r.OutputDir) ? null : r.OutputDir.Trim();
             var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = model, Quant = quant, Budget = r.Budget, OutputDir = dir }), ModelsDir);
             var running = new DownloadState
             {
@@ -531,6 +542,9 @@ public sealed class GetModelsSession
     private void OnDownloadEvent(object op, LongCommandEvent e)
     {
         var updated = false;
+        DownloadState? stopped = null;
+        // Before the page hears of the end, so that whoever looks again then asks llmfit again.
+        if (e is EndedEvent { Outcome.State: LongCommandState.Done }) InstalledRevision.Advance();
         lock (_gate)
         {
             if (!ReferenceEquals(_downloadOp, op)) return;
@@ -550,10 +564,30 @@ public sealed class GetModelsSession
                 case EndedEvent { Outcome: var o }:
                     _state = _state with { Download = Finish(_state.Download, o) };
                     updated = true;
+                    if (o.State == LongCommandState.Cancelled) stopped = _state.Download;
                     break;
             }
         }
         if (updated) RaiseChanged();
+        if (stopped is not null) _ = NameUnfinishedFileAsync(stopped);
+    }
+
+    /// <summary>After Cancel: says that the file llmfit had begun stays, when it is really there.</summary>
+    private async Task NameUnfinishedFileAsync(DownloadState stopped)
+    {
+        if (DownloadText.Plan(stopped.Log) is not { } plan) return;
+        try
+        {
+            var name = await _listFolders.RunAsync(
+                () => plan.Files.Select(file => file + DownloadText.Unfinished).FirstOrDefault(file => File.Exists(Path.Combine(plan.Folder, file))),
+                ModelsNoAnswer).ConfigureAwait(false);
+            if (name is null) return;
+            Update(s => !ReferenceEquals(s.Download, stopped) ? s : s with
+            {
+                Download = stopped with { Message = $"{stopped.Message} The unfinished file {name} stays in {plan.Folder}." },
+            });
+        }
+        catch (FolderNoAnswerException) { }
     }
 
     private static DownloadState Finish(DownloadState d, LongCommandOutcome o)
@@ -620,6 +654,7 @@ public sealed class GetModelsSession
                 {
                     Server = new ServerState { Phase = ServerPhase.Starting, FindingModel = true, Model = model },
                     ServerNotice = null,
+                    Chat = new ChatState(), // a chat and the server never run together: what it said is over
                 };
             }
             RaiseChanged();
@@ -840,11 +875,12 @@ public sealed class GetModelsSession
                 }
                 // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
                 var defaults = _host.Defaults;
+                var singleProgram = KnownRunTools() == true; // llmfit tried it: other tools have a llama.exe too
                 (startInfo, buildWhy, withoutLlamaCli) = await _chatFolders.RunAsync(
                     () =>
                     {
-                        var start = ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why);
-                        return (start, why, start is not null && ChatTerminal.LlamaCli(start.Environment["PATH"]) is null);
+                        var start = ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, singleProgram, out var why);
+                        return (start, why, start is not null && ChatTerminal.ChatProgram(start.Environment["PATH"], singleProgram) is null);
                     },
                     ChatNoAnswer, startCts.Token).ConfigureAwait(false);
             }
@@ -970,7 +1006,7 @@ public sealed class GetModelsSession
                             WithoutLlamaCli = _state.Chat.WithoutLlamaCli,
                             Message = consoleStillOpen
                                 ? "Terminal chat ended. The terminal window stays open so you can read its output."
-                                : "Terminal chat ended.",
+                                : term.ClosedAtOnce ? ChatClosedAtOnce : "Terminal chat ended.",
                         },
                     };
                     updated = true;
@@ -986,9 +1022,9 @@ public sealed class GetModelsSession
     private ChatStart RefuseChat(string model, string? reason)
     {
         var why = reason ?? "Chat did not start.";
-        Update(s => s with
+        Update(s => s.ServerRunning || s.ChatRunning ? s : s with
         {
-            Chat = s.Chat.Running ? s.Chat : new ChatState { Model = model, Opened = false, Running = false, Message = why },
+            Chat = new ChatState { Model = model, Opened = false, Running = false, Message = why },
             ServerNotice = why,
         });
         return new ChatStart(false, why);
@@ -1039,6 +1075,10 @@ public sealed class GetModelsSession
     public const string ModelsNoAnswer =
         "The models folder does not answer in time. Check the connection, or type the full path of the file.";
 
+    /// <summary>The chat's window closed by itself at once. cmd.exe does that where a policy forbids it.</summary>
+    public const string ChatClosedAtOnce =
+        "Terminal chat ended: its window closed at once. This can happen when your company blocks the command prompt on this PC.";
+
     /// <summary>The same for what Chat looks for after that.</summary>
     public const string ChatNoAnswer =
         "Windows got no answer about the model file or llama.cpp. Check the connection to their folders and start again.";
@@ -1050,6 +1090,25 @@ public sealed class GetModelsSession
         ModelFiles.FullPath(text) is { } path
             ? Task.FromResult<string?>(path)
             : _folders.RunAsync(() => ModelFiles.Resolve(text, folder), ModelsNoAnswer, ct);
+
+    /// <summary>The model files for the list on the page, or why nothing is known about them. With looks of its own, so
+    /// that opening the page again and again does not use up those of Start server.</summary>
+    public async Task<(IReadOnlyList<ModelFile> Files, string? Problem)> ListModelsAsync(CancellationToken ct = default)
+    {
+        var folder = ModelsDir;
+        try
+        {
+            return await _listFolders.RunAsync(() =>
+            {
+                var files = ModelFiles.List(folder, out var answered);
+                return (files, answered ? null : ModelsNoAnswer);
+            }, ModelsNoAnswer, ct).ConfigureAwait(false);
+        }
+        catch (FolderNoAnswerException ex)
+        {
+            return ([], ex.Message);
+        }
+    }
 
     private int _starting;
 
@@ -1072,14 +1131,14 @@ public sealed class GetModelsSession
     private LongStart RefuseDownload(string? reason)
     {
         var why = reason ?? "llmfit did not start.";
-        Update(s => s with { DownloadNotice = why });
+        Update(s => s.DownloadRunning ? s : s with { DownloadNotice = why }); // a second click says nothing about the first
         return new LongStart(false, null, why);
     }
 
     private LongStart RefuseServer(string? reason)
     {
         var why = reason ?? "llmfit did not start.";
-        Update(s => s with { ServerNotice = why });
+        Update(s => s.ServerRunning || s.ChatRunning ? s : WithServerNotice(s, why)); // as in RefuseDownload
         return new LongStart(false, null, why);
     }
 
@@ -1099,12 +1158,13 @@ public sealed class GetModelsSession
     /// out and shows the winget command instead.</summary>
     private static bool IsHomebrewHint(string line) => line.Contains("brew install llama.cpp", StringComparison.Ordinal);
 
-    /// <summary>What a page shows as llmfit's own words: its stderr lines, blank edges trimmed (all lines: the
-    /// "Model not found" list must stay whole). When stderr is empty, the last stdout lines.</summary>
+    /// <summary>What a page shows as llmfit's own words: its stderr lines, blank edges trimmed. Of more than 60 (a long
+    /// list of files) the first lines stay, because they name the error, and the last ones. When stderr is empty, the
+    /// last stdout lines.</summary>
     public static IReadOnlyList<string> ErrorLinesOf(LongCommandOutcome o)
     {
         var err = TrimBlank(o.StderrLines.Where(l => !IsHomebrewHint(l)).ToList());
-        if (err.Count > 0) return err.Count > 60 ? err.TakeLast(60).ToList() : err;
+        if (err.Count > 0) return err.Count > 60 ? [.. err.Take(4), "...", .. err.TakeLast(55)] : err;
         return o.State == LongCommandState.Failed ? TrimBlank(o.StdoutLines.TakeLast(6).ToList()) : [];
     }
 

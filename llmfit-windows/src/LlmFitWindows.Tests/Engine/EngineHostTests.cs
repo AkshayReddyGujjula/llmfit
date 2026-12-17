@@ -146,7 +146,7 @@ public sealed class EngineHostTests
     [Fact]
     public void UseDefaults_IsReadOnEveryCall()
     {
-        using var host = new EngineHost(() => "unused.exe");
+        using var host = new EngineHost(() => "unused.exe", llamaCppFolder: new LlamaCppFolder(_ => true, TimeSpan.FromSeconds(5)));
         Assert.Same(EngineDefaults.None, host.Defaults);
         var path = @"C:\one";
         host.UseDefaults(() => new EngineDefaults { LlamaCppPath = path });

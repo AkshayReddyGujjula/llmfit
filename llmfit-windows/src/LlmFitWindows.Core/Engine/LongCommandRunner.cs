@@ -450,8 +450,9 @@ public sealed class LongCommandRunner : IDisposable
     /// (including an hf-search), the invocation is not a long command, the arguments are refused, the engine is
     /// missing, too old or broken, or it would not start. With a host, if the engine's version check has not finished
     /// (the first use of an engine), it waits at most <see cref="GateWaitOnStart"/> and then refuses with
-    /// <see cref="CheckingEngineMessage"/>; the check goes on in the background, so trying again works. Safe on the
-    /// UI thread. <see cref="TryStartAsync"/> waits for the check instead.</summary>
+    /// <see cref="CheckingEngineMessage"/>; the check goes on in the background, so trying again works. It returns
+    /// when Windows has created llmfit, which a virus scanner can hold up, so on the UI thread use
+    /// <see cref="TryStartAsync"/>: it blocks nobody and waits for the check too.</summary>
     public bool TryStart(LlmFitInvocation invocation, out LongCommand? command, out string? reason) =>
         TryStart(invocation, null, out command, out reason);
 
@@ -483,7 +484,10 @@ public sealed class LongCommandRunner : IDisposable
                 return false;
             }
         }
-        return Launch(invocation, args, exe, onEvent, out command, out reason);
+        var (wanted, commandArgs, engine) = (invocation, args, exe);
+        var start = Task.Run(() => StartAsync(wanted, commandArgs, engine, onEvent, null, CancellationToken.None)).GetAwaiter().GetResult();
+        (command, reason) = (start.Command, start.Reason);
+        return start.Started;
     }
 
     /// <summary>True once <see cref="BeginClosing"/> or <see cref="Dispose"/> has been called.</summary>
@@ -512,16 +516,25 @@ public sealed class LongCommandRunner : IDisposable
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
+        _ = await EngineDefaults.ReadSettledAsync(_defaults, ct).ConfigureAwait(false); // a slow llama.cpp folder answers first
         if (!Prepare(ref invocation, out var args, out var exe, out var reason)) return LongStart.Refused(reason!);
+        return await StartAsync(invocation, args, exe, onEvent, EngineCheck, ct).ConfigureAwait(false);
+    }
 
-        var slot = IsServer(invocation, args) ? _server : _job;
+    /// <summary>Reserves the slot before the first wait, waits for <paramref name="engineCheck"/> (if any) and for
+    /// Windows to create llmfit, and lets it run only if the start is still wanted then. The lock is never held while
+    /// Windows works.</summary>
+    private async Task<LongStart> StartAsync(LlmFitInvocation invocation, IReadOnlyList<string> args, string exe,
+        Action<LongCommandEvent>? onEvent, Func<string, CancellationToken, Task<EngineStatus>>? engineCheck, CancellationToken ct)
+    {
+        var server = IsServer(invocation, args);
+        var slot = server ? _server : _job;
         var reservation = new object();
         using var pendingCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (_gate)
         {
             ct.ThrowIfCancellationRequested();
-            reason = Refusal(invocation.Kind);
-            if (reason is not null) return LongStart.Refused(reason);
+            if (Refusal(invocation.Kind) is { } busy) return LongStart.Refused(busy);
             slot.Held = invocation.Kind;
             slot.Reservation = reservation;
             slot.HeldCancel = () =>
@@ -531,10 +544,11 @@ public sealed class LongCommandRunner : IDisposable
         }
         RaiseBusyChanged();
 
+        EngineProcess? proc = null;
         var handedOver = false;
         try
         {
-            if (EngineCheck is { } check)
+            if (engineCheck is { } check)
             {
                 EngineStatus status;
                 try
@@ -547,15 +561,35 @@ public sealed class LongCommandRunner : IDisposable
                 }
                 if (!status.IsReady) return LongStart.Refused(status.Message);
             }
-            if (Launch(invocation, args, exe, onEvent, out var command, out reason, ct, reservation))
+            lock (_gate)
+                if (NotWanted() is { } stopped) return LongStart.Refused(stopped);
+
+            var created = new LongCommand(invocation, args, Limits);
+            if (onEvent is not null) created.Event += onEvent;
+            // A bench may start once the server listens, so the pages must hear about it.
+            if (server) created.Event += e => { if (e is RunStartedEvent) RaiseBusyChanged(); };
+            string? failure = null;
+            proc = await Task.Run(() => EngineProcess.TryCreate(exe, args, invocation.Environment, out failure)).ConfigureAwait(false);
+            lock (_gate)
             {
+                // Under the lock, so that nothing starts to run after BeginClosing or Dispose came back.
+                var reason = NotWanted();
+                if (reason is null && proc?.TryResume(out failure) != true) reason = failure ?? "llmfit did not start.";
+                if (reason is not null) return LongStart.Refused(reason);
+                slot.Release();
+                created.StartDelivery();
+                slot.Command = created;
+                var running = proc!;
+                proc = null;
                 handedOver = true;
-                return new LongStart(true, command, null);
+                _ = Task.Run(() => WatchAsync(created, running));
             }
-            return LongStart.Refused(reason!);
+            RaiseChanged(created);
+            return new LongStart(true, created, null);
         }
         finally
         {
+            proc?.Dispose(); // created, but not wanted any more: it never ran
             if (!handedOver)
             {
                 var released = false;
@@ -569,6 +603,15 @@ public sealed class LongCommandRunner : IDisposable
                 }
                 if (released) RaiseBusyChanged();
             }
+        }
+
+        // Why this start must not go on, or null. Throws when the caller cancelled. Call under the lock.
+        string? NotWanted()
+        {
+            var cancelled = pendingCts.IsCancellationRequested; // read first: it follows ct
+            ct.ThrowIfCancellationRequested();
+            if (_disposed || _closing) return LlmFitMessages.Closing;
+            return cancelled || !ReferenceEquals(slot.Reservation, reservation) ? LlmFitMessages.Cancelled : null;
         }
     }
 
@@ -597,59 +640,6 @@ public sealed class LongCommandRunner : IDisposable
             reason = LlmFitMessages.Missing(exe);
             return false;
         }
-        return true;
-    }
-
-    /// <summary>Starts llmfit if the slot is still free (or owned by <paramref name="reservation"/>), checked under the lock.</summary>
-    private bool Launch(LlmFitInvocation invocation, IReadOnlyList<string> args, string exe,
-        Action<LongCommandEvent>? onEvent, out LongCommand? command, out string? reason,
-        CancellationToken ct = default, object? reservation = null)
-    {
-        command = null;
-        var server = IsServer(invocation, args);
-        var slot = server ? _server : _job;
-        lock (_gate)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (_disposed || _closing)
-            {
-                reason = LlmFitMessages.Closing;
-                return false;
-            }
-            if (reservation is null)
-            {
-                reason = Refusal(invocation.Kind);
-                if (reason is not null) return false;
-            }
-            else if (!ReferenceEquals(slot.Reservation, reservation))
-            {
-                reason = LlmFitMessages.Cancelled;
-                return false;
-            }
-            else if (slot.Command is { IsRunning: true } running)
-            {
-                reason = LlmFitMessages.Busy(Word(running.Kind));
-                return false;
-            }
-            var created = new LongCommand(invocation, args, Limits);
-            if (onEvent is not null) created.Event += onEvent;
-            // A bench may start once the server listens, so the pages must hear about it.
-            if (server) created.Event += e => { if (e is RunStartedEvent) RaiseBusyChanged(); };
-            var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
-            if (proc is null)
-            {
-                reason = failure ?? "llmfit did not start.";
-                return false;
-            }
-            if (reservation is not null) slot.Release();
-            created.StartDelivery();
-            command = created;
-            slot.Command = command;
-            var cmd = command;
-            _ = Task.Run(() => WatchAsync(cmd, proc));
-        }
-        RaiseChanged(command);
-        reason = null;
         return true;
     }
 

@@ -182,6 +182,9 @@ public sealed record GetModelsViewState
         ? NeedsLlamaCpp + ". " + Chat.Message
         : LlamaCppFirst(Chat.Message);
 
+    /// <summary>The line under the buttons: <see cref="ChatText"/>, except when the message bar gives the same reason.</summary>
+    public string? ChatLine => Chat.Message == ServerNotice ? null : ChatText;
+
     /// <summary>llmfit looks for the model file before it looks for llama-server, so it names only the file when both
     /// are missing.</summary>
     public bool ModelAndLlamaCppMissing => LlamaCppRunToolsAvailable == false && Server.Phase == ServerPhase.Failed
