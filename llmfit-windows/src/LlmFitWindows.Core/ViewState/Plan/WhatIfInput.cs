@@ -1,11 +1,14 @@
+using System.Globalization;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.Compare;
+using LlmFitWindows.Core.ViewState.GetModels;
 
 namespace LlmFitWindows.Core.ViewState.Plan;
 
 /// <summary>
 /// The Plan page's what-if: llmfit's own hardware overrides and profile. The context cap applies to concurrency,
-/// storage and the what-if <c>fit</c>. Values are passed as typed;
+/// storage and the what-if <c>fit</c>. Values are passed as typed, except the RAM speed, which is read as a
+/// plain number here (llmfit's variable takes a point and silently ignores the rest);
 /// llmfit checks them and its own error text is shown. The only rule enforced here is llmfit's own flag conflicts
 /// (<c>main.rs:244-270</c>): <c>--profile</c> with any sizing flag, <c>--memory</c> with <c>--memory-percent</c>, and
 /// <c>--ram</c> with <c>--ram-percent</c>.
@@ -35,6 +38,23 @@ public sealed record WhatIfInput
 
     public const string OllamaContextLengthVariable = "OLLAMA_CONTEXT_LENGTH";
     public const string DdrBandwidthVariable = "LLMFIT_DDR_BANDWIDTH";
+
+    /// <summary>The sentence shown at the RAM speed box for text that is not a plain number above 0.</summary>
+    public const string DdrBandwidthRefusal = "RAM speed (GB/s): enter a number above 0, for example 90.5.";
+
+    /// <summary>The RAM speed as llmfit reads it: a point decimal, whatever Windows language it was typed in.
+    /// Blank stays null; other text throws <see cref="FormatException"/> with <see cref="DdrBandwidthRefusal"/>,
+    /// because llmfit would silently plan with another speed while the page says this one.</summary>
+    public static string? NormalizeDdrBandwidth(string? text)
+    {
+        if (Blank(text) is not { } entered) return null;
+        return CliNumber.TryReadDouble(entered, out var value) && double.IsFinite(value) && value > 0
+            ? value.ToString(CultureInfo.InvariantCulture)
+            : throw new FormatException(DdrBandwidthRefusal);
+    }
+
+    /// <summary><see cref="DdrBandwidth"/> normalized for llmfit and for the page's own line about it.</summary>
+    public string? NormalizedDdrBandwidth => NormalizeDdrBandwidth(DdrBandwidth);
 
     public bool HasProfile => !string.IsNullOrWhiteSpace(Profile);
 
@@ -87,7 +107,7 @@ public sealed record WhatIfInput
     {
         var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (Blank(OllamaContextLength) is { } o) env[OllamaContextLengthVariable] = o;
-        if (Blank(DdrBandwidth) is { } d) env[DdrBandwidthVariable] = d;
+        if (NormalizedDdrBandwidth is { } d) env[DdrBandwidthVariable] = d;
         return env.Count == 0 ? LlmFitInvocation.NoEnvironment : env;
     }
 
@@ -128,7 +148,7 @@ public sealed record WhatIfInput
         if (Blank(Ram) is { } ram) parts.Add(ram + " of RAM");
         if (RamPercent is { } rp) parts.Add(Number(rp) + "% of the RAM");
         if (CpuCores is { } cores) parts.Add(cores.Text + " CPU cores");
-        if (Blank(DdrBandwidth) is { } ddr) parts.Add($"a RAM speed of {ddr} GB/s");
+        if (NormalizedDdrBandwidth is { } ddr) parts.Add($"a RAM speed of {ddr} GB/s");
         if (MaxContext is { } cap) parts.Add($"a longest context of {cap.Text}");
         if (Blank(OllamaContextLength) is { } ollama) parts.Add($"an Ollama context of {ollama}");
         var machine = Blank(Profile) ?? "this PC";
