@@ -70,6 +70,16 @@ public sealed class ModelRowView
     /// <summary><c>memory_available_gb</c> as printed.</summary>
     public string AvailableGb { get; init; } = Missing;
 
+    /// <summary><c>moe_offloaded_gb</c> as printed: the RAM a MoE model needs beside <see cref="MemoryGb"/>, which is then its
+    /// graphics memory alone. "-" when llmfit gave none or zero.</summary>
+    public string RamBesideGb { get; init; } = Missing;
+
+    /// <summary>The memory cell, as llmfit's detail view words it: "required / available GB" (display.rs:307), and the RAM
+    /// beside it when there is some. That part stays on one line.</summary>
+    public string MemoryCell =>
+        (MemoryGb == Missing ? Missing : AvailableGb == Missing ? $"{MemoryGb} GB" : $"{MemoryGb} / {AvailableGb} GB")
+        + (MemoryGb == Missing || RamBesideGb == Missing ? "" : $" +\u00A0{RamBesideGb}\u00A0GB\u00A0RAM");
+
     /// <summary><c>disk_size_gb</c> as printed.</summary>
     public string DiskGb { get; init; } = Missing;
 
@@ -115,6 +125,7 @@ public sealed class ModelRowView
             MemPct = LlmNumber.Show(m.UtilizationPct),
             MemoryGb = LlmNumber.Show(m.MemoryRequiredGb),
             AvailableGb = LlmNumber.Show(m.MemoryAvailableGb),
+            RamBesideGb = m.MoeOffloadedGb is { Value: > 0 } ? LlmNumber.Show(m.MoeOffloadedGb) : Missing,
             DiskGb = LlmNumber.Show(m.DiskSizeGb),
             Context = ContextCell(m.ContextLength, m.UsableContext),
             Confidence = Show(m.EstimateConfidenceLabel ?? m.EstimateConfidence),

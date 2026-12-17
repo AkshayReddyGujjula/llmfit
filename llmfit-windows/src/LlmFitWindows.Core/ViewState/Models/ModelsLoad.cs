@@ -86,7 +86,7 @@ public sealed record ModelsLoad
     /// <summary>The same for the top picks.</summary>
     public static ModelsLoad UnexpectedPicks { get; } = Unexpected with
     {
-        Message = "The top picks could not be loaded. The details are in the app's log. Refresh (F5) tries again.",
+        Message = "The top picks could not be loaded. The details are in the app's log. Press Refresh (F5) to try again.",
     };
 
     public bool IsReady => Outcome == ModelsOutcome.Ready;
@@ -190,7 +190,9 @@ public static class ModelsLoader
     public static async Task<(bool Installed, int At)?> InstalledAsync(LlmFitClient client, string name, string provider, GlobalOptions? g, CancellationToken ct)
     {
         var load = await FitAsync(client, ModelsQuery.Default with { Providers = [provider], ShowIncompatible = true }, g, ct).ConfigureAwait(false);
-        return load is { IsReady: true, InstalledAt: { } at } && load.Rows.FirstOrDefault(r => r.Name == name) is { } row ? (row.Installed, at) : null;
+        if (load is not { IsReady: true, InstalledAt: { } at } || load.Rows.FirstOrDefault(r => r.Name == name) is not { } row) return null;
+        // "Not installed" from before one more download is no answer: that download may be this model.
+        return row.Installed || !load.IsBeforeDownload ? (row.Installed, at) : null;
     }
 
     public static Task<ModelsLoad> CatalogueAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>

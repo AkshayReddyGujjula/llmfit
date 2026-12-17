@@ -54,13 +54,6 @@ internal static class ModelsText
     /// <summary>llmfit's Mem % cell: the value and a % sign (display.rs:169).</summary>
     public static string Percent(string value) => value == Missing ? Missing : value + "%";
 
-    /// <summary>Memory as llmfit's detail view words it: "required / available GB" (display.rs:307).</summary>
-    public static string Memory(ModelRowView r)
-    {
-        if (r.MemoryGb == Missing) return Missing;
-        return r.AvailableGb == Missing ? $"{r.MemoryGb} GB" : $"{r.MemoryGb} / {r.AvailableGb} GB";
-    }
-
     /// <summary>The stacked layout's labelled values, in the table's order.</summary>
     public static IReadOnlyList<(string Label, string Value)> Facts(ModelRowView r) =>
     [
@@ -69,7 +62,7 @@ internal static class ModelsText
         ("Estimate", r.Confidence),
         ("Mode", r.Mode),
         ("Mem %", Percent(r.MemPct)),
-        ("Memory", Memory(r)),
+        ("Memory", r.MemoryCell),
         ("Quant", r.Quant),
         ("Context", r.Context),
         ("Runtime", r.Runtime),
