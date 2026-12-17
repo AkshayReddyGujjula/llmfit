@@ -27,7 +27,8 @@ namespace LlmFitWindows.Core.ViewState.Models;
 ///   "picksQuery": { "limit": 5, "useCase": "coding", ... },
 ///   "showFilters": false, "showPickOptions": false,  // open the page's option panels
 ///   "picksRunning": false,         // new picks are being chosen: the ones given are dimmed
-///   "showPickDetails": false       // open Details on the first pick
+///   "showPickDetails": false,      // open Details on the first pick
+///   "stderr": "Warning: ..."       // what llmfit printed on stderr with the table
 /// }
 /// </code>
 /// </summary>
@@ -49,12 +50,13 @@ public sealed class ModelsStateData
     /// <summary>The picks on screen are the previous ones, and llmfit is choosing new ones.</summary>
     public bool PicksRunning { get; init; }
     public bool ShowPickDetails { get; init; }
+    public string? CustomModelsSkipped { get; init; }
 
     /// <summary>llmfit's unrounded parameter counts, when the state gives a <c>list</c> with the fit view.</summary>
     public RawParams? RawParams { get; init; }
 
     /// <summary>The table's load for this state.</summary>
-    public ModelsLoad Load => new() { Outcome = Outcome, Message = Message, Rows = Returned, System = System,
+    public ModelsLoad Load => new() { Outcome = Outcome, Message = Message, Rows = Returned, System = System, CustomModelsSkipped = CustomModelsSkipped,
         Facts = Outcome == ModelsOutcome.Ready && Query.Source == ModelsSource.Fit ? TableFacts.From(Returned) : null };
 
     /// <summary>The shown list for this state.</summary>
@@ -122,6 +124,7 @@ public sealed class ModelsStateData
             ShowFilters = Bool(d, "showFilters"),
             ShowPickOptions = Bool(d, "showPickOptions"),
             ShowPickDetails = Bool(d, "showPickDetails"),
+            CustomModelsSkipped = CustomModelsWarning.Reason(Str(d, "stderr")),
         };
     }
 
