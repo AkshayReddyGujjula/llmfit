@@ -15,12 +15,19 @@ public sealed class FileLoggerProvider : ILoggerProvider
     private readonly string _folder;
     private readonly object _lock = new();
     private readonly Mutex? _crossProcess;
+    private readonly Func<DateTimeOffset> _now;
     private bool _disposed;
-    private bool _pruned;
+    private DateOnly? _prunedDay;
 
     public FileLoggerProvider(string logsFolder)
+        : this(logsFolder, null)
+    {
+    }
+
+    internal FileLoggerProvider(string logsFolder, Func<DateTimeOffset>? now)
     {
         _folder = Path.GetFullPath(logsFolder);
+        _now = now ?? (() => DateTimeOffset.Now);
         try
         {
             var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
@@ -70,7 +77,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
     internal void Write(LogLevel level, string category, string message, Exception? ex)
     {
         if (level < LogLevel.Information || level == LogLevel.None) return;
-        var now = DateTimeOffset.Now;
+        var now = _now();
         var sb = new StringBuilder()
             .Append(now.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture))
             .Append(" [").Append(level switch
@@ -89,7 +96,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
                 catch (ObjectDisposedException) { locked = false; }
                 Directory.CreateDirectory(_folder);
                 var today = DateOnly.FromDateTime(now.Date);
-                if (!_pruned) { _pruned = true; DeleteOldLogs(today); }
+                if (_prunedDay != today) { _prunedDay = today; DeleteOldLogs(today); }
                 using var fs = new FileStream(FileFor(today), FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
                 var bytes = Encoding.UTF8.GetBytes(sb.ToString());
                 fs.Write(bytes, 0, bytes.Length);
