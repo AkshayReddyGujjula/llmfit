@@ -82,6 +82,10 @@ public sealed record GpuGroupView
     /// <summary>Graphics built into the processor have no memory of their own: the number is a share of the PC's memory.</summary>
     public string VramLabel => UnifiedMemory == true ? "Shared memory" : "VRAM (per card)";
     public required string FreeVramGbText { get; init; }
+    /// <summary>How many cards this group has, when llmfit gave a whole number.</summary>
+    public long? CountValue { get; init; }
+    /// <summary>llmfit sums free VRAM over every card in the group, so above one card the label says so.</summary>
+    public string FreeVramLabel => CountValue > 1 ? "Free VRAM (all cards)" : "Free VRAM";
     public required bool? UnifiedMemory { get; init; }
     public required string UnifiedMemoryText { get; init; }
     public required string MemoryBandwidthGbpsText { get; init; }
@@ -405,6 +409,7 @@ public static class ThisPcViewStateBuilder
             CountText = LlmNumber.Show(g.Count),
             VramGbText = LlmNumber.Show(g.VramGb),
             FreeVramGbText = LlmNumber.Show(g.FreeVramGb),
+            CountValue = g.Count?.AsLong,
             UnifiedMemory = g.UnifiedMemory,
             UnifiedMemoryText = BoolYesNo(g.UnifiedMemory),
             MemoryBandwidthGbpsText = LlmNumber.Show(g.MemoryBandwidthGbps),

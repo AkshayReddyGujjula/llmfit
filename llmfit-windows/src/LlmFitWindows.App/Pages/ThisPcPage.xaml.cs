@@ -622,7 +622,7 @@ public sealed partial class ThisPcPage : AppPageBase
                     ("Backend", gpu.Backend),
                     ("Count", gpu.CountText),
                     (gpu.VramLabel, WithUnit(gpu.VramGbText, " GB")),
-                    ("Free VRAM", WithUnit(gpu.FreeVramGbText, " GB")),
+                    (gpu.FreeVramLabel, WithUnit(gpu.FreeVramGbText, " GB")),
                     ("Unified memory", gpu.UnifiedMemoryText),
                     ("Memory bandwidth", WithUnit(gpu.MemoryBandwidthGbpsText, " GB/s")),
                 };
