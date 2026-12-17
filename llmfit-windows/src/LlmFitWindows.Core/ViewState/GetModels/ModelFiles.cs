@@ -18,6 +18,9 @@ public static partial class ModelFiles
     /// folder of their own.</summary>
     public const string FullFolder = @"Type the full path of the models folder, for example D:\models.";
 
+    /// <summary>The same for Save to folder.</summary>
+    public const string FullSaveFolder = @"Type the full path of the folder to save to, for example D:\models.";
+
     /// <summary>A typed path as the app uses it from then on: without the quotes that "Copy as path" in File Explorer
     /// puts around it, and with %VARIABLES% filled in. Empty for a blank text.</summary>
     public static string CleanPath(string? typed) => Environment.ExpandEnvironmentVariables((typed ?? "").Trim().Trim('"').Trim());

@@ -434,6 +434,8 @@ public sealed class GetModelsSession
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
         if (FolderProblem() is { } problem) return RefuseDownload(problem);
+        var dir = ModelFiles.CleanPath(r.OutputDir) is { Length: > 0 } typed ? typed : null;
+        if (dir is not null && !Path.IsPathFullyQualified(dir)) return RefuseDownload(ModelFiles.FullSaveFolder);
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
@@ -442,7 +444,6 @@ public sealed class GetModelsSession
         try
         {
             var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
-            var dir = string.IsNullOrWhiteSpace(r.OutputDir) ? null : r.OutputDir.Trim();
             var inv = WithModelsDir(LlmFitCommands.Download(new DownloadOptions { Model = model, Quant = quant, Budget = r.Budget, OutputDir = dir }), ModelsDir);
             var running = new DownloadState
             {
