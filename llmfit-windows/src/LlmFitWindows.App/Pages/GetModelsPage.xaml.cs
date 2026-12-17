@@ -252,8 +252,8 @@ public sealed partial class GetModelsPage : AppPageBase
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
         RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 
-        ChatStatusText.Text = s.ChatText ?? "";
-        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
+        ChatStatusText.Text = s.ChatLine ?? "";
+        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.ChatLine));
 
         // When a download or the server starts or ends, bring its part of the page into view.
         FrameworkElement? target = _scroll.Changed(s, out var downloadDone) switch

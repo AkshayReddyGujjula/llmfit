@@ -121,7 +121,14 @@ public sealed class GetModelsSession
     public void SetDownloadNotice(string? message) => Update(s => s with { DownloadNotice = message });
 
     /// <summary>Stores a Run (server/chat) start notice in state so queued renders never hide it.</summary>
-    public void SetServerNotice(string? message) => Update(s => s with { ServerNotice = message });
+    public void SetServerNotice(string? message) => Update(s => WithServerNotice(s, message));
+
+    /// <summary>The new notice. The reason a chat was refused with before goes with the old one.</summary>
+    private static GetModelsViewState WithServerNotice(GetModelsViewState s, string? message) => s with
+    {
+        Chat = s.Chat.Message == s.ServerNotice ? new ChatState() : s.Chat,
+        ServerNotice = message,
+    };
 
     private (string Stamp, bool? Available) _runTools = ("", null);
 
@@ -626,6 +633,7 @@ public sealed class GetModelsSession
                 {
                     Server = new ServerState { Phase = ServerPhase.Starting, FindingModel = true, Model = model },
                     ServerNotice = null,
+                    Chat = new ChatState(), // a chat and the server never run together: what it said is over
                 };
             }
             RaiseChanged();
@@ -1105,7 +1113,7 @@ public sealed class GetModelsSession
     private LongStart RefuseServer(string? reason)
     {
         var why = reason ?? "llmfit did not start.";
-        Update(s => s with { ServerNotice = why });
+        Update(s => WithServerNotice(s, why));
         return new LongStart(false, null, why);
     }
 
