@@ -491,7 +491,7 @@ public static class WhatIfViewBuilder
         static string Gb(LlmNumber? n) => n is { } v ? v.Text + " GB" : LlmNumber.Missing;
         var system = new List<PlanLine>
         {
-            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.CpuCores)} cores)"),
+            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LogicalCores.Text(s.CpuCores)})"),
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
             new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)),
