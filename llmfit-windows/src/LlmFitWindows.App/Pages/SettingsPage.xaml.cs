@@ -287,7 +287,7 @@ public sealed partial class SettingsPage : AppPageBase
             }
 
             SetFieldError(LlamaCppErrorText, null);
-            App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue });
+            App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue }, clears: check.NormalizedValue is null);
             LlamaCppPathBox.Text = check.NormalizedValue ?? "";
             var msg = check.NormalizedValue is null
                 ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
@@ -328,7 +328,7 @@ public sealed partial class SettingsPage : AppPageBase
         if (IsToolRun) return;
         SetFieldError(LlamaServerHostErrorText, null);
         SetFieldError(LlamaServerPortErrorText, null);
-        App.Settings.Update(s => s with { LlamaServerHost = null, LlamaServerPort = null });
+        App.Settings.Update(s => s with { LlamaServerHost = null, LlamaServerPort = null }, clears: true);
         LlamaServerHostBox.Text = "";
         LlamaServerPortBox.Text = "";
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Cleared llama-server overrides." : null);
@@ -381,7 +381,7 @@ public sealed partial class SettingsPage : AppPageBase
             }
 
             SetFieldError(CustomModelsErrorText, null);
-            App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue });
+            App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue }, clears: check.NormalizedValue is null);
             CustomModelsPathBox.Text = check.NormalizedValue ?? "";
             var msg = check.NormalizedValue is null
                 ? "Cleared custom models file override."
@@ -474,7 +474,7 @@ public sealed partial class SettingsPage : AppPageBase
             MlxLmHost = null,
             RamaLamaHost = null,
             FerrumHost = null,
-        });
+        }, clears: true);
         OllamaHostBox.Text = "";
         LmStudioHostBox.Text = "";
         LmStudioApiKeyBox.Password = "";
@@ -491,7 +491,7 @@ public sealed partial class SettingsPage : AppPageBase
     {
         if (IsToolRun) return;
         ForgetPathChecks();
-        App.Settings.Update(s => EngineOptions.Default.ApplyTo(s));
+        App.Settings.Update(s => EngineOptions.Default.ApplyTo(s), clears: true);
         RefreshFromStore(preserveDirtyInputs: false, notice: App.Settings.Problem is null ? "Cleared all llmfit option overrides." : null);
     }
 
