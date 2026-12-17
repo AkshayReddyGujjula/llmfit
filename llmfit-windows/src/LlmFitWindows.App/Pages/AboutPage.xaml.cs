@@ -297,7 +297,7 @@ public sealed partial class AboutPage : AppPageBase
         Logo.Visibility = Visibility.Visible;
     }
 
-    /// <summary>The app's version ("1.0.2"), also for the report on This PC.</summary>
+    /// <summary>The app's version ("1.0.3"), also for the report on This PC.</summary>
     internal static string ReadAppVersion()
     {
         var asm = typeof(AboutPage).Assembly;
@@ -307,6 +307,6 @@ public sealed partial class AboutPage : AppPageBase
             var plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "1.0.2";
+        return asm.GetName().Version?.ToString(3) ?? "1.0.3";
     }
 }

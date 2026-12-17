@@ -17,7 +17,7 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <!-- Our own Main (Program.cs): single-instance check and launch options before XAML starts. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <!-- Exe version info. tools\publish.ps1 passes the product name from its one variable; a plain build keeps the
          neutral internal name. -->
     <Product Condition="'$(Product)' == ''">LlmFitWindows</Product>
