@@ -64,7 +64,38 @@
         </ResourceDictionary>
     </pages:AppPageBase.Resources>
 
-    <ScrollViewer x:Name="Scroller" Style="{StaticResource PageScrollViewerStyle}">
+    <Grid x:Name="NoticeHost">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- "Saved": above the scrolling page, so it is seen wherever the user is (SetNotice keeps the page in place). -->
+        <Border x:Name="NoticeBanner" Style="{StaticResource SettingsSuccessBannerStyle}" Visibility="Collapsed"
+                MaxWidth="{StaticResource PageColumnMaxWidthReading}"
+                AutomationProperties.AutomationId="Settings_Notice">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE73E;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
+                          Foreground="{ThemeResource PositiveTextBrush}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="Saved" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
+                               Foreground="{ThemeResource PositiveTextBrush}" />
+                    <TextBlock x:Name="NoticeBannerMessage" Style="{StaticResource AppCaptionTextStyle}"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+                <Button x:Name="DismissNoticeButton" Grid.Column="2" Content="Dismiss" Click="DismissNoticeButton_Click"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="Settings_DismissNotice" />
+            </Grid>
+        </Border>
+
+    <ScrollViewer x:Name="Scroller" Grid.Row="1" Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel x:Name="PageColumn" Spacing="8" MaxWidth="{StaticResource PageColumnMaxWidthReading}" HorizontalAlignment="Stretch">
             <!-- Header row -->
             <Grid ColumnSpacing="12">
@@ -83,29 +114,7 @@
                         ToolTipService.ToolTip="Clear all saved llmfit path and endpoint overrides" />
             </Grid>
 
-            <!-- Status / fallback / write-problem banners -->
-            <Border x:Name="NoticeBanner" Style="{StaticResource SettingsSuccessBannerStyle}" Visibility="Collapsed"
-                    AutomationProperties.AutomationId="Settings_Notice">
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE73E;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0"
-                              Foreground="{ThemeResource PositiveTextBrush}"
-                              AutomationProperties.AccessibilityView="Raw" />
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Saved" Style="{StaticResource AppBodySmallTextStyle}" FontWeight="SemiBold"
-                                   Foreground="{ThemeResource PositiveTextBrush}" />
-                        <TextBlock x:Name="NoticeBannerMessage" Style="{StaticResource AppCaptionTextStyle}" />
-                    </StackPanel>
-                    <Button x:Name="DismissNoticeButton" Grid.Column="2" Content="Dismiss" Click="DismissNoticeButton_Click"
-                            VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="Settings_DismissNotice" />
-                </Grid>
-            </Border>
-
+            <!-- Fallback / write-problem banners -->
             <Border x:Name="StorageFallbackBanner" Style="{StaticResource SettingsInfoBannerStyle}" Visibility="Collapsed"
                     AutomationProperties.AutomationId="Settings_StorageFallback">
                 <Grid ColumnSpacing="10">
@@ -611,4 +620,5 @@
                        AutomationProperties.AutomationId="Settings_StorageFooter" />
         </StackPanel>
     </ScrollViewer>
+    </Grid>
 </pages:AppPageBase>

@@ -4,6 +4,7 @@ using LlmFitWindows.Core.Settings;
 using LlmFitWindows.Core.ViewState.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 
@@ -188,7 +189,7 @@ public sealed partial class SettingsPage : AppPageBase
             // An earlier "Saved" goes when a later save failed.
             if (state.NoticeMessage is not null || !preserveDirtyInputs || state.StorageProblem is not null)
             {
-                SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
+                SetNotice(state.NoticeMessage);
             }
             SetBanner(StorageFallbackBanner, StorageFallbackMessage, state.StorageFallbackNote);
             StorageFallbackTitle.Text = state.StorageFallbackTitle ?? "";
@@ -265,7 +266,7 @@ public sealed partial class SettingsPage : AppPageBase
             if (!check.IsValid)
             {
                 SetFieldError(LlamaCppErrorText, check.Error);
-                SetBanner(NoticeBanner, NoticeBannerMessage, null);
+                SetNotice(null);
                 return;
             }
 
@@ -292,7 +293,7 @@ public sealed partial class SettingsPage : AppPageBase
         SetFieldError(LlamaServerPortErrorText, port.Error);
         if (!host.IsValid || !port.IsValid)
         {
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
+            SetNotice(null);
             return;
         }
 
@@ -359,7 +360,7 @@ public sealed partial class SettingsPage : AppPageBase
             if (!check.IsValid)
             {
                 SetFieldError(CustomModelsErrorText, check.Error);
-                SetBanner(NoticeBanner, NoticeBannerMessage, null);
+                SetNotice(null);
                 return;
             }
 
@@ -400,7 +401,7 @@ public sealed partial class SettingsPage : AppPageBase
         if (!ollama.IsValid || !lmHost.IsValid || !docker.IsValid || !vllmHost.IsValid
             || !vllmPort.IsValid || !mlx.IsValid || !ramalama.IsValid || !ferrum.IsValid)
         {
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
+            SetNotice(null);
             return;
         }
 
@@ -480,7 +481,7 @@ public sealed partial class SettingsPage : AppPageBase
 
     private void DismissNoticeButton_Click(object sender, RoutedEventArgs e)
     {
-        NoticeBanner.Visibility = Visibility.Collapsed;
+        SetNotice(null);
     }
 
     // ---- helpers ----
@@ -511,6 +512,23 @@ public sealed partial class SettingsPage : AppPageBase
             target.Text = note;
             target.Visibility = Visibility.Visible;
         }
+    }
+
+    /// <summary>The "Saved" message stands above the page, where it is seen at any scroll position. The page is scrolled by
+    /// the height it takes or gives back, so nothing the user is about to press moves.</summary>
+    private void SetNotice(string? message)
+    {
+        var before = Scroller.ActualHeight;
+        var offset = Scroller.VerticalOffset;
+        NoticeBanner.Margin = new Thickness(PageMargin.Left, 16, PageMargin.Right, 0); // in line with the page's column
+        NoticeBanner.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
+        NoticeBannerMessage.Text = message ?? "";
+        if (IsToolRun || before <= 0) return;
+        NoticeHost.UpdateLayout();
+        var taken = before - Scroller.ActualHeight;
+        if (taken != 0) Scroller.ChangeView(null, Math.Max(0, offset + taken), null, disableAnimation: true);
+        if (NoticeBanner.Visibility == Visibility.Visible) // a live text is read only when the page says that it changed
+            FrameworkElementAutomationPeer.CreatePeerForElement(NoticeBannerMessage).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private static void SetBanner(Border banner, TextBlock messageBlock, string? message)
