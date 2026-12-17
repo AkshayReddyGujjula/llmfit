@@ -655,7 +655,7 @@ public sealed partial class ThisPcPage : AppPageBase
                     FontWeight = FontWeights.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
-                titleRow.Children.Add(BuildStatusPill(prov.Available == true, prov.AvailableText));
+                titleRow.Children.Add(BuildStatusPill(prov.AvailableText == "Available", prov.AvailableText));
                 provStack.Children.Add(titleRow);
 
                 provStack.Children.Add(BuildKvGrid(

@@ -21,7 +21,7 @@ public sealed class ServerAnswersTests
     public void Something_answering_with_no_program_found_is_said_plainly()
     {
         var p = Provider(available: true, running: true, cli: null, server: null);
-        Assert.Equal("Something answers on its port", p.AvailableText);
+        Assert.Equal("Program not found", p.AvailableText);
         Assert.Equal("Something answers on its port", p.ServerRunningText);
     }
 

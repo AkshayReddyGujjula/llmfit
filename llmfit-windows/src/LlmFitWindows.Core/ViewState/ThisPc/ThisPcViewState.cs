@@ -432,7 +432,7 @@ public static class ThisPcViewStateBuilder
             {
                 Name = name,
                 Available = p.Available,
-                AvailableText = answersOnly ? "Something answers on its port" : p.Available switch
+                AvailableText = answersOnly ? "Program not found" : p.Available switch
                 {
                     true => "Available",
                     false => "Not detected",
