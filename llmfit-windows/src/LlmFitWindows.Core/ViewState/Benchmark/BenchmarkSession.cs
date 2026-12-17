@@ -88,7 +88,7 @@ public enum BenchProblem
     ModelNotFound,
     /// <summary>llmfit did not accept the options (exit code 2).</summary>
     BadOptions,
-    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that failed.</summary>
+    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that did not answer.</summary>
     NoResults,
     /// <summary>The app's own model server ended while the benchmark ran.</summary>
     ServerStopped,
@@ -434,12 +434,17 @@ public sealed class BenchmarkSession
             default:
                 var doc = o.Bench;
                 var empty = doc is { Results.Count: 0, Result: null, QualityResults: null, Verdict: null };
+                var all = s.Request.All && s.Request.Mode != BenchMode.ToolCalls;
+                var count = doc?.Results?.Count ?? doc?.QualityResults?.Count ?? (doc?.Result is null ? 0 : 1);
+                var allNote = all && doc is not null
+                    ? $"llmfit returned {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(count == 1 ? "result" : "results")} and leaves out models that did not answer."
+                    : null;
                 return s with
                 {
                     Phase = BenchPhase.Done,
                     Document = doc,
                     Problem = empty ? BenchProblem.NoResults : BenchProblem.None,
-                    Message = empty ? "llmfit returned no results. With --all it leaves out every model that failed." : null,
+                    Message = allNote ?? (empty ? "llmfit returned no results. With --all it leaves out models that did not answer." : null),
                     SavedNote = saved,
                 };
         }

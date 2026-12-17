@@ -369,6 +369,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         var heading = Text("Result", "AppSubtitleTextStyle");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         ResultPanel.Children.Add(heading);
+        if (!string.IsNullOrEmpty(s.Message)) ResultPanel.Children.Add(Text(s.Message, "AppBodySmallTextStyle", select: true));
 
         if (d.Result is { } one) ResultPanel.Children.Add(ThroughputCard(one));
         foreach (var r in d.Results ?? []) ResultPanel.Children.Add(ThroughputCard(r));
