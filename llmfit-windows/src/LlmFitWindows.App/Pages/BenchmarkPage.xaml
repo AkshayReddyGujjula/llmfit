@@ -163,7 +163,7 @@
                     </Grid>
                     <CheckBox x:Name="RoutingBox" Content="Show the best model for each role" ToolTipService.ToolTip="--routing"
                               AutomationProperties.AutomationId="Benchmark_Routing" />
-                    <Button x:Name="StartButton" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
+                    <Button x:Name="StartButton" AllowFocusWhenDisabled="True" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
                             Click="StartButton_Click" AutomationProperties.AutomationId="Benchmark_Start" />
                     <gm:Notice x:Name="StartBar" AutomationProperties.AutomationId="Benchmark_StartProblem" />
                 </StackPanel>
