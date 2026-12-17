@@ -37,8 +37,8 @@ public static partial class ErrorReporter
     public static event Action<Exception, string>? Reported;
 
     /// <summary>Test stand-ins for the two plain dialogs: null calls Windows itself.</summary>
-    internal static Func<int>? TaskDialogForTests;
-    internal static Func<int>? MessageBoxForTests;
+    internal static Func<int>? TaskDialogForTests = null;
+    internal static Func<int>? MessageBoxForTests = null;
 
     /// <summary>Called first thing in Main, before XAML starts.</summary>
     internal static void Initialise(ILogger log, LaunchOptions options)
