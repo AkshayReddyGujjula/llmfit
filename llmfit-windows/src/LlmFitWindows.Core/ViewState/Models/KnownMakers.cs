@@ -31,12 +31,12 @@ public static class KnownMakers
     }
 
     /// <summary>The line over the table while the switch is on, or null. <paramref name="every"/> is how many models llmfit
-    /// scored in all, when that is known.</summary>
+    /// scored in all, when that is known. No numbers while a search or a filter hides some of the rows.</summary>
     public static string? TableLine(ModelsQuery query, int returned, int? every)
     {
         ArgumentNullException.ThrowIfNull(query);
         if (query.Source != ModelsSource.Fit || !IsChoice(query.Providers)) return null;
-        return every is { } all && all >= returned && query.IsPlainFit
+        return every is { } all && all >= returned && query.IsPlainFit && !query.HasSearch && !query.Filters.IsActive
             ? $"Well-known makers is on. The table has {FitSummary.Show(returned)} of {FitSummary.Show(all)} models."
             : "Well-known makers is on. The table has only their models.";
     }

@@ -249,6 +249,7 @@ public sealed class PicksAndMakersTests
         Assert.Equal("Well-known makers is on. The table has 794 of 16,858 models.", KnownMakers.TableLine(Makers, 794, 16858));
         Assert.Equal("Well-known makers is on. The table has only their models.", KnownMakers.TableLine(Makers, 794, null));
         Assert.Equal("Well-known makers is on. The table has only their models.", KnownMakers.TableLine(Makers with { Limit = 5 }, 5, 16858));
+        Assert.Equal("Well-known makers is on. The table has only their models.", KnownMakers.TableLine(Makers with { Search = "qwen" }, 794, 16858));
         Assert.Null(KnownMakers.TableLine(ModelsQuery.Default, 16858, 16858));
         Assert.Null(KnownMakers.TableLine(Makers with { Source = ModelsSource.Catalogue }, 3, 3));
         Assert.Null(KnownMakers.TableLine(Makers with { Providers = ["Meta"] }, 3, 16858));
