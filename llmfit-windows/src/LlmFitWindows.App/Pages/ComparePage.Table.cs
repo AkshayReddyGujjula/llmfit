@@ -11,16 +11,12 @@ using static LlmFitWindows.App.Pages.Compare.PlanCompareUi;
 namespace LlmFitWindows.App.Pages;
 
 /// <summary>
-/// The Compare tables. The metric names stay in a fixed first column. When the model columns do not all fit
+/// The Compare tables. The metric names stay in a first column. When the model columns do not all fit
 /// beside them, the table shows as many as fit, with buttons above the headers to page to earlier or later models.
 /// Presentation only: every model keeps its key (M1, M2, ...) and llmfit's text.
 /// </summary>
 public sealed partial class ComparePage
 {
-    private const double LabelColumnWidth = 150;
-    private const double ModelColumnWidth = 180;
-    private const double TableSpacing = 16;
-
     /// <summary>Tool runs only: a state whose <c>data</c> holds <c>"comparePage": "last"</c> opens the tables on
     /// their last models, so the walk shows the label column beside the last model.</summary>
     private bool _showLastModels;
@@ -34,7 +30,7 @@ public sealed partial class ComparePage
     private FrameworkElement PagedTable(CompareViewState s, IReadOnlyList<CompareRow> rows, bool includeLinks, string name, string idPrefix)
     {
         var n = s.Columns.Count;
-        var grid = new Grid { ColumnSpacing = TableSpacing };
+        var grid = new Grid { ColumnSpacing = CompareTableLayout.TableSpacing };
         AutomationProperties.SetName(grid, includeLinks ? "llmfit diff" : "More fields from llmfit diff");
 
         var caption = Text("", "AppCaptionTextStyle", wrap: false);
@@ -54,12 +50,14 @@ public sealed partial class ComparePage
         var start = 0;
         var perPage = 1; // Grows on the first size change, so the first frame never sticks out of the card.
         var sized = false;
+        var labelWidth = CompareTableLayout.LabelColumnWidth;
+        var modelMinWidth = CompareTableLayout.ModelColumnWidth;
 
         void Render()
         {
             perPage = Math.Clamp(perPage, 1, Math.Max(1, n));
             start = Math.Clamp(start, 0, Math.Max(0, n - perPage));
-            FillTable(grid, s, rows, includeLinks, start, Math.Min(perPage, n - start));
+            FillTable(grid, s, rows, includeLinks, start, Math.Min(perPage, n - start), labelWidth, modelMinWidth);
             var paged = perPage < n;
             pager.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
             caption.Text = string.Create(CultureInfo.InvariantCulture, $"Models M{start + 1} to M{start + perPage} of {n}");
@@ -70,11 +68,15 @@ public sealed partial class ComparePage
         host.SizeChanged += (_, e) =>
         {
             if (e.NewSize.Width <= 0) return;
-            var fits = (int)Math.Floor((e.NewSize.Width - LabelColumnWidth) / (ModelColumnWidth + TableSpacing));
-            var k = Math.Clamp(fits, 1, Math.Max(1, n));
-            if (sized && k == perPage) return;
+            var k = CompareTableLayout.ModelsThatFit(e.NewSize.Width, n);
+            // On a very narrow window the label column shrinks too, so the widths must be reapplied even when
+            // the number of models shown does not change.
+            var (newLabelWidth, newModelMinWidth) = CompareTableLayout.Columns(e.NewSize.Width);
+            if (sized && k == perPage && newLabelWidth == labelWidth && newModelMinWidth == modelMinWidth) return;
             sized = true;
             perPage = k;
+            labelWidth = newLabelWidth;
+            modelMinWidth = newModelMinWidth;
             if (_showLastModels) start = n - k;
             Render();
         };
@@ -96,14 +98,14 @@ public sealed partial class ComparePage
     /// <summary>Fills <paramref name="g"/> with the label column and models <paramref name="start"/> to
     /// <paramref name="start"/> + <paramref name="count"/> - 1. Only shown columns get a column definition, since
     /// the grid's spacing would still apply to an empty one.</summary>
-    private void FillTable(Grid g, CompareViewState s, IReadOnlyList<CompareRow> rows, bool includeLinks, int start, int count)
+    private void FillTable(Grid g, CompareViewState s, IReadOnlyList<CompareRow> rows, bool includeLinks, int start, int count, double labelWidth, double modelMinWidth)
     {
         g.Children.Clear();
         g.ColumnDefinitions.Clear();
         g.RowDefinitions.Clear();
-        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelColumnWidth) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(labelWidth) });
         for (var j = 0; j < count; j++)
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = ModelColumnWidth });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = modelMinWidth });
 
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         for (var j = 0; j < count; j++)
