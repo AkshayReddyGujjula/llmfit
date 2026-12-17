@@ -30,6 +30,8 @@ public sealed partial class ComparePage : AppPageBase
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
     private AutoSuggestBox? _searchTarget;
     private Action<double>? _arrangeCharts;
+    /// <summary>The user asked for a comparison, until its answer is there: what it shows is brought into view.</summary>
+    private bool _pressed;
 
     /// <summary>What the page held when it was left, and whether a comparison was on screen: a visit without models of
     /// its own (the menu, Back) goes on from there.</summary>
@@ -233,9 +235,11 @@ public sealed partial class ComparePage : AppPageBase
                 CancelRun();
                 Apply(CompareViewState.Idle(r));
             }
+            AnswerView.Show(PageScroller, InputHint);
             return;
         }
         InputHint.Visibility = Visibility.Collapsed;
+        _pressed = true;
         _ = RunAsync(r);
     }
 
@@ -347,6 +351,11 @@ public sealed partial class ComparePage : AppPageBase
                 DrawResult(state);
                 break;
         }
+
+        if (!_pressed) return;
+        if (state.Kind != CompareStateKind.Loading) _pressed = false;
+        if (state.Kind != CompareStateKind.Idle)
+            AnswerView.Show(PageScroller, state.Kind switch { CompareStateKind.Loading => LoadingView, CompareStateKind.Problem => StatusView, _ => ResultPanel });
     }
 
     private void DrawResult(CompareViewState s)

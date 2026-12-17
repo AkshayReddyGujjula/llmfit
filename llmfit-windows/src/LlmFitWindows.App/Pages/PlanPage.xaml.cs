@@ -30,6 +30,8 @@ public sealed partial class PlanPage : AppPageBase
     /// <summary>The requests the last Apply or Reset started (the fit and the visible section), so Escape stops both.</summary>
     private (PlanTab Tab, CancellationTokenSource Cts)[] _applyRuns = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
+    /// <summary>The section whose run button was pressed, until its answer is there: what it shows is brought into view.</summary>
+    private PlanTab? _pressed;
     /// <summary>What the page held when it was left, the boxes as they were typed, and whether a plan was on screen or
     /// running: a visit without a model of its own (the menu) goes on from there.</summary>
     private static (PlanPageState Inputs, TypedBoxes Typed, bool Planned)? _lastVisit;
@@ -341,6 +343,7 @@ public sealed partial class PlanPage : AppPageBase
 
         OnWhatIfEdited();
         _applyRuns = [];
+        _pressed = null;
         _runs.ChangeHardware();
         foreach (var tab in Enum.GetValues<PlanTab>()) Cancel(tab);
         _state = _state with
@@ -428,7 +431,7 @@ public sealed partial class PlanPage : AppPageBase
     private void ModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is ModelSuggestion s) sender.Text = s.Name;
-        if (CurrentTab is PlanTab.Plan or PlanTab.Sessions) Run(CurrentTab);
+        if (CurrentTab is PlanTab.Plan or PlanTab.Sessions) RunPressed(CurrentTab);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -472,15 +475,21 @@ public sealed partial class PlanPage : AppPageBase
             Run(tab);
     }
 
-    private void SectionRetry_Clicked(object? sender, EventArgs e) => Run(CurrentTab);
+    private void SectionRetry_Clicked(object? sender, EventArgs e) => RunPressed(CurrentTab);
 
-    private void PlanRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Plan);
+    private void PlanRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Plan);
 
-    private void SessionsRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Sessions);
+    private void SessionsRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Sessions);
 
-    private void StorageRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Storage);
+    private void StorageRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Storage);
 
-    private void WhatIfRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.WhatIf);
+    private void WhatIfRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.WhatIf);
+
+    private void RunPressed(PlanTab tab)
+    {
+        _pressed = tab;
+        Run(tab);
+    }
 
     // ---------------------------------------------------------------------------------------------------------
     // Running llmfit
@@ -511,6 +520,7 @@ public sealed partial class PlanPage : AppPageBase
         if (!_loaded || _filling || IsToolRun || _runs.Matches(tab, InputsOf(tab))) return false;
         _runs.Invalidate(tab);
         Cancel(tab);
+        _pressed = null; // an edit, not a press, draws the section now
         return true;
     }
 
@@ -691,14 +701,14 @@ public sealed partial class PlanPage : AppPageBase
     {
         switch (tab)
         {
-            case PlanTab.Plan: Draw(_state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Hardware plan", DrawPlan); break;
-            case PlanTab.Sessions: Draw(_state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
-            case PlanTab.Storage: Draw(_state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
-            default: Draw(_state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
+            case PlanTab.Plan: Draw(tab, _state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Hardware plan", DrawPlan); break;
+            case PlanTab.Sessions: Draw(tab, _state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
+            case PlanTab.Storage: Draw(tab, _state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
+            default: Draw(tab, _state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
         }
     }
 
-    private static void Draw<T>(SectionState<T> s, LoadingBlock loading, EmptyState status, StackPanel result, string retryId,
+    private void Draw<T>(PlanTab tab, SectionState<T> s, LoadingBlock loading, EmptyState status, StackPanel result, string retryId,
         string idleGlyph, string idleTitle, Action<T, StackPanel> draw) where T : class
     {
         loading.Visibility = s.Kind == SectionKind.Loading ? Visibility.Visible : Visibility.Collapsed;
@@ -724,6 +734,12 @@ public sealed partial class PlanPage : AppPageBase
             }
             draw(s.View!, result);
         }
+
+        if (_pressed != tab) return;
+        // The answer ends the press. Idle is one too: it says which box is still empty.
+        if (s.Kind != SectionKind.Loading) _pressed = null;
+        if (tab == CurrentTab)
+            AnswerView.Show(PageScroller, s.Kind switch { SectionKind.Loading => loading, SectionKind.Ready => result, _ => status });
     }
 
     private void DrawPlan(PlanView v, StackPanel p)
