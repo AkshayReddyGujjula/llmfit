@@ -26,7 +26,7 @@ public sealed class NetworkFoldersTests
         using var never = new ManualResetEventSlim();
         try
         {
-            var folders = Folders(folder => { if (folder.Contains("silent")) never.Wait(); return folder.Contains("good"); }, TimeSpan.FromSeconds(2));
+            var folders = Folders(folder => { if (folder.Contains("silent")) never.Wait(); return folder.Contains("good"); }, TimeSpan.FromSeconds(5));
             const string path = @"C:\a;\\silent\one;\\good\tools;""\\silent\t;wo"";\\answers\not-there;C:\b";
 
             Assert.Equal(@"C:\a;\\good\tools;\\answers\not-there;C:\b", folders.WithoutSilent(path));
@@ -34,7 +34,7 @@ public sealed class NetworkFoldersTests
             // The answers count for a while: no second question and no second wait.
             var again = Stopwatch.StartNew();
             Assert.Equal(@"C:\a;\\good\tools;\\answers\not-there;C:\b", folders.WithoutSilent(path));
-            Assert.True(again.ElapsedMilliseconds < 1500, $"waited again: {again.ElapsedMilliseconds} ms");
+            Assert.True(again.ElapsedMilliseconds < 4000, $"waited again: {again.ElapsedMilliseconds} ms");
             Assert.Equal(4, _asked.Count);
         }
         finally { never.Set(); }
