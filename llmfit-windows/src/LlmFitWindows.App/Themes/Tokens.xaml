@@ -348,7 +348,6 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="MinHeight" Value="0" />
         <Setter Property="Width" Value="28" />
         <Setter Property="MinHeight" Value="28" />
         <Setter Property="CornerRadius" Value="4" />
