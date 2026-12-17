@@ -20,6 +20,7 @@ internal sealed class EngineProcess : IDisposable
 {
     private readonly Lock _gate = new();
     private ProcessJob? _job;
+    private IntPtr _suspendedThread;
     private bool _disposed;
 
     /// <summary>The running process (for waiting, the exit code and the tree kill).</summary>
@@ -46,9 +47,10 @@ internal sealed class EngineProcess : IDisposable
     /// <summary>Tests only: stands in for a scanner that holds up process creation (runs on the creating thread).</summary>
     internal static Action? BeforeCreateProcessForTests;
 
-    private EngineProcess(Process process, ProcessJob job, StreamReader stdout, StreamReader stderr)
+    private EngineProcess(Process process, IntPtr suspendedThread, ProcessJob job, StreamReader stdout, StreamReader stderr)
     {
         Process = process;
+        _suspendedThread = suspendedThread;
         _job = job;
         Stdout = stdout;
         Stderr = stderr;
@@ -61,6 +63,18 @@ internal sealed class EngineProcess : IDisposable
     /// <summary>As above, with <paramref name="environment"/> set in the child's environment (a null value removes
     /// the variable). Everything else is inherited from the app.</summary>
     public static EngineProcess? TryStart(string exePath, IReadOnlyList<string> args,
+        IReadOnlyDictionary<string, string?>? environment, out string? failure)
+    {
+        var proc = TryCreate(exePath, args, environment, out failure);
+        if (proc is null || proc.TryResume(out failure)) return proc;
+        proc.Dispose();
+        return null;
+    }
+
+    /// <summary>The first half of a start: llmfit exists, in its job, but does not run before <see cref="TryResume"/>.
+    /// A virus scanner can hold this up for a long time, so never call it on the window's thread or under a lock.
+    /// Disposing the result ends an llmfit that never ran.</summary>
+    public static EngineProcess? TryCreate(string exePath, IReadOnlyList<string> args,
         IReadOnlyDictionary<string, string?>? environment, out string? failure)
     {
         if (!EngineLocator.Exists(exePath))
@@ -121,17 +135,17 @@ internal sealed class EngineProcess : IDisposable
 
             process = Process.GetProcessById(pi.dwProcessId);
             _ = process.Handle; // hold a handle while the process exists, so the exit code stays readable
-            if (ResumeThread(pi.hThread) == uint.MaxValue) throw new Win32Exception();
 
             var stdout = new StreamReader(new FileStream(stdoutRead, FileAccess.Read, 4096, isAsync: false), new UTF8Encoding(false));
             var stderr = new StreamReader(new FileStream(stderrRead, FileAccess.Read, 4096, isAsync: false), new UTF8Encoding(false));
             stdoutRead = null;
             stderrRead = null;
-            var started = new EngineProcess(process, job, stdout, stderr);
+            var suspended = new EngineProcess(process, pi.hThread, job, stdout, stderr);
+            pi.hThread = IntPtr.Zero;
             job = null;
             process = null;
             failure = null;
-            return started;
+            return suspended;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or ArgumentException or IOException
                                        or OutOfMemoryException or ExternalException)
@@ -154,6 +168,30 @@ internal sealed class EngineProcess : IDisposable
             if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
             if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
         }
+    }
+
+    /// <summary>The second half of a start: lets llmfit run. Quick. False, with a plain reason, when Windows refused or
+    /// this object is disposed. Call it once.</summary>
+    public bool TryResume(out string? failure)
+    {
+        lock (_gate)
+        {
+            failure = null;
+            if (!_disposed && ResumeThread(_suspendedThread) != uint.MaxValue)
+            {
+                CloseThread();
+                return true;
+            }
+            failure = _disposed ? "llmfit did not start." : StartFailureMessage(new Win32Exception());
+            return false;
+        }
+    }
+
+    /// <summary>Call under the lock.</summary>
+    private void CloseThread()
+    {
+        if (_suspendedThread != IntPtr.Zero) CloseHandle(_suspendedThread);
+        _suspendedThread = IntPtr.Zero;
     }
 
     private const string NoJobMessage =
@@ -293,6 +331,7 @@ internal sealed class EngineProcess : IDisposable
             _job?.Terminate(1);
             _job?.Dispose();
             _job = null;
+            CloseThread();
         }
         try { Stdout.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
         try { Stderr.Dispose(); } catch (Exception ex) when (ex is not OutOfMemoryException) { }
