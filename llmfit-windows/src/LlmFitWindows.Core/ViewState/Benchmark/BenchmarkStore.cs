@@ -5,6 +5,15 @@ using LlmFitWindows.Core.Engine;
 
 namespace LlmFitWindows.Core.ViewState.Benchmark;
 
+internal enum RemoteRunKind
+{
+    None,
+    /// <summary>The address was typed on the Benchmark page.</summary>
+    TypedAddress,
+    /// <summary>Auto, every model, or an address from Settings or the environment.</summary>
+    FromEnvironment,
+}
+
 /// <summary>
 /// Keeps a benchmark of a server on another PC out of the local benchmark store that Models reads for this PC's
 /// speed estimates. The run gets its own folder under the user's chosen store (or llmfit's default), in a
@@ -13,7 +22,13 @@ namespace LlmFitWindows.Core.ViewState.Benchmark;
 internal static class BenchmarkStore
 {
     public const string Variable = "LLMFIT_BENCH_STORE";
-    private const string RemoteFolder = "remote-benchmarks";
+    public const string RemoteFolder = "remote-benchmarks";
+
+    public const string TypedRemoteNote =
+        "This server is on another PC, so its speed does not change the speeds on Models.";
+
+    public const string EnvRemoteNote =
+        "An address of another PC is set, so these results do not change the speeds on Models.";
 
     private static readonly string[] ProviderHostVariables =
     [
@@ -27,34 +42,53 @@ internal static class BenchmarkStore
         "DOCKER_MODEL_RUNNER_HOST",
     ];
 
-    /// <summary>The invocation with its own <c>LLMFIT_BENCH_STORE</c> when the run may reach another PC.</summary>
-    public static LlmFitInvocation IsolateIfRemote(LlmFitInvocation invocation, BenchmarkRequest request, EngineDefaults defaults)
+    /// <summary>The invocation with its own <c>LLMFIT_BENCH_STORE</c> when the run may reach another PC, and the
+    /// note to show instead of llmfit's local-save note.</summary>
+    public static (LlmFitInvocation Invocation, string? RemoteNote) Prepare(
+        LlmFitInvocation invocation, BenchmarkRequest request, EngineDefaults defaults)
     {
-        if (!IsRemote(request, defaults)) return invocation;
-        var root = UserStore(invocation, defaults) ?? DefaultStore();
-        var isolated = Path.Combine(root, RemoteFolder, Guid.NewGuid().ToString("N"));
+        var kind = RemoteKindOf(request, defaults);
+        if (kind == RemoteRunKind.None) return (invocation, null);
+        var note = kind == RemoteRunKind.TypedAddress ? TypedRemoteNote : EnvRemoteNote;
+
+        var modelsStore = ResolveEnv(defaults, Variable) ?? DefaultStore();
+        var typedResults = invocation.Environment.TryGetValue(Variable, out var chosen) && !string.IsNullOrWhiteSpace(chosen)
+            ? chosen.Trim()
+            : null;
+        string store;
+        if (typedResults is not null)
+        {
+            // A Results folder the user typed stays as typed unless it is the store Models reads.
+            if (!SameFolder(typedResults, modelsStore)) return (invocation, note);
+            store = Path.Combine(typedResults, RemoteFolder);
+        }
+        else
+        {
+            store = Path.Combine(modelsStore, RemoteFolder);
+        }
+
         var env = new Dictionary<string, string?>(invocation.Environment, StringComparer.OrdinalIgnoreCase)
         {
-            [Variable] = isolated,
+            [Variable] = store,
         };
-        return invocation with { Environment = env };
+        return (invocation with { Environment = env }, note);
     }
 
-    private static bool IsRemote(BenchmarkRequest r, EngineDefaults defaults)
+    private static RemoteRunKind RemoteKindOf(BenchmarkRequest r, EngineDefaults defaults)
     {
         var all = r.All && r.Mode != BenchMode.ToolCalls;
-        if (all) return AnyProviderRemote(defaults);
+        if (all) return AnyProviderRemote(defaults) ? RemoteRunKind.FromEnvironment : RemoteRunKind.None;
 
         var provider = string.IsNullOrWhiteSpace(r.Provider) ? null : r.Provider.Trim();
         var explicitProvider = provider is not null && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
-        if (!explicitProvider) return AnyProviderRemote(defaults);
+        if (!explicitProvider) return AnyProviderRemote(defaults) ? RemoteRunKind.FromEnvironment : RemoteRunKind.None;
 
         if (!string.IsNullOrWhiteSpace(r.Url))
         {
             var url = BenchmarkAddress.Clean(r.Url);
-            return url is not null && !IsLocal(url);
+            return url is not null && !IsLocal(url) ? RemoteRunKind.TypedAddress : RemoteRunKind.None;
         }
-        return ProviderDefaultRemote(provider!, defaults);
+        return ProviderDefaultRemote(provider!, defaults) ? RemoteRunKind.FromEnvironment : RemoteRunKind.None;
     }
 
     private static bool ProviderDefaultRemote(string provider, EngineDefaults defaults)
@@ -84,13 +118,6 @@ internal static class BenchmarkStore
         return false;
     }
 
-    private static string? UserStore(LlmFitInvocation invocation, EngineDefaults defaults)
-    {
-        if (invocation.Environment.TryGetValue(Variable, out var chosen) && !string.IsNullOrWhiteSpace(chosen))
-            return chosen.Trim();
-        return ResolveEnv(defaults, Variable);
-    }
-
     /// <summary>The value the child gets for one variable, following <see cref="EngineDefaults.ApplyTo"/>:
     /// a set setting wins, a null setting removes it, a blank setting leaves the PC's own value.</summary>
     private static string? ResolveEnv(EngineDefaults defaults, string name)
@@ -108,6 +135,20 @@ internal static class BenchmarkStore
 
     private static string DefaultStore() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "llmfit", "benchmarks");
+
+    private static bool SameFolder(string a, string b)
+    {
+        try
+        {
+            var fa = Path.GetFullPath(a.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var fb = Path.GetFullPath(b.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return string.Equals(fa, fb, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
+        {
+            return string.Equals(a.Trim().TrimEnd('/', '\\'), b.Trim().TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>True when the address is this PC: loopback, a wildcard bind address, this PC's own name, or one
     /// of its own addresses. No network lookup is done.</summary>

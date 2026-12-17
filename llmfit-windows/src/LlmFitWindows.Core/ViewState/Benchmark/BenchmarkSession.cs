@@ -110,6 +110,8 @@ public sealed record BenchmarkViewState
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
     /// <summary>llmfit's stderr note after a run: "Results saved locally ..." or "Warning: could not save ...".</summary>
     public string? SavedNote { get; init; }
+    /// <summary>When the benchmark reaches another PC: the note shown instead of llmfit's "Results saved locally" line.</summary>
+    public string? RemoteNote { get; init; }
     /// <summary>What to do when no model server answered llmfit. Shown before llmfit's own text.</summary>
     public string? Advice => Problem == BenchProblem.ProviderNotRunning ? NoServerAdvice : null;
     public const string NoServerAdvice =
@@ -241,7 +243,7 @@ public sealed class BenchmarkSession
             SetStartNotice(GetModelsSession.StartingMessage);
             return new LongStart(false, null, GetModelsSession.StartingMessage);
         }
-        inv = BenchmarkStore.IsolateIfRemote(inv, r, _host.Defaults);
+        (inv, var remoteNote) = BenchmarkStore.Prepare(inv, r, _host.Defaults);
         RaiseChanged();
         var op = new object();
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -256,6 +258,7 @@ public sealed class BenchmarkSession
                 Phase = BenchPhase.Running,
                 Request = r,
                 CommandText = "llmfit " + string.Join(' ', inv.ToArgumentList().Select(Quote)),
+                RemoteNote = remoteNote,
             };
             BenchmarkViewState before;
             object? prevOp;
@@ -418,6 +421,8 @@ public sealed class BenchmarkSession
         var saved = o.StderrLines.Select(l => l.Trim())
             .LastOrDefault(l => l.StartsWith("Results saved locally", StringComparison.Ordinal)
                                 || l.StartsWith("Warning: could not save results locally", StringComparison.Ordinal));
+        if (saved is not null && saved.StartsWith("Results saved locally", StringComparison.Ordinal) && s.RemoteNote is { } remote)
+            saved = remote;
         var errors = GetModelsSession.ErrorLinesOf(o);
         switch (o.State)
         {
