@@ -347,7 +347,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             _ => ("\uE783", "The benchmark did not finish"),
         };
         var ours = s.Problem is BenchProblem.NoResults or BenchProblem.ServerStopped; // the app's own sentence
-        ProblemView.Body = ours ? s.Message ?? "" : "llmfit said:";
+        ProblemView.Body = ours ? s.Message ?? "" : s.Advice is { } advice ? $"{advice}\n\nllmfit said:" : "llmfit said:";
         ProblemView.Visibility = Visibility.Visible;
         var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : ours ? "" : s.Message ?? "";
         ProblemText.Text = lines;
