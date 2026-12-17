@@ -323,7 +323,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="Padding" Value="8,0,8,0" />
-        <Setter Property="Height" Value="24" />
+        <Setter Property="MinHeight" Value="24" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
@@ -335,7 +335,6 @@
         <Setter Property="Padding" Value="6,0,6,0" />
         <Setter Property="MinWidth" Value="0" />
         <Setter Property="MinHeight" Value="24" />
-        <Setter Property="Height" Value="24" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{ThemeResource AccentBrush}" />
@@ -349,9 +348,8 @@
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="MinWidth" Value="0" />
-        <Setter Property="MinHeight" Value="0" />
         <Setter Property="Width" Value="28" />
-        <Setter Property="Height" Value="28" />
+        <Setter Property="MinHeight" Value="28" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Foreground" Value="{ThemeResource TextSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
@@ -362,7 +360,7 @@
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="4" />
         <Setter Property="Width" Value="18" />
-        <Setter Property="Height" Value="18" />
+        <Setter Property="MinHeight" Value="18" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
@@ -374,7 +372,7 @@
          (the same size as on every other page) and the header buttons (36 high) on the right; the page's answer follows 8 below. Pages that
          use these three styles put the title, the answer and the buttons at the same pixels. -->
     <Style x:Key="PageHeaderRowStyle" TargetType="Grid">
-        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
         <Setter Property="ColumnSpacing" Value="8" />
     </Style>
     <Style x:Key="PageHeaderTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource PageTitleStyle}">
@@ -384,7 +382,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style x:Key="PageHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Height" Value="36" />
+        <Setter Property="MinHeight" Value="36" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 

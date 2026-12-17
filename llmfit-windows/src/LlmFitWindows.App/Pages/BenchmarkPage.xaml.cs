@@ -238,6 +238,11 @@ public sealed partial class BenchmarkPage : AppPageBase
         var provider = all ? null : ProviderBox.SelectedItem as string;
         var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
             && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        if (explicitProvider)
+        {
+            try { _ = BenchmarkAddress.Clean(UrlBox.Text); }
+            catch (FormatException ex) { error = ex.Message; return false; }
+        }
         ulong? runs = null;
         if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Number of runs"))
             return false;
@@ -364,6 +369,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         var heading = Text("Result", "AppSubtitleTextStyle");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         ResultPanel.Children.Add(heading);
+        if (!string.IsNullOrEmpty(s.Message)) ResultPanel.Children.Add(Text(s.Message, "AppBodySmallTextStyle", select: true));
 
         if (d.Result is { } one) ResultPanel.Children.Add(ThroughputCard(one));
         foreach (var r in d.Results ?? []) ResultPanel.Children.Add(ThroughputCard(r));

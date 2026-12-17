@@ -51,7 +51,7 @@ public sealed class GetModelsSession
     private CancellationTokenSource? _filesStartCts;
     private CancellationTokenSource? _serverStartCts;
     private CancellationTokenSource? _chatStartCts;
-    private object? _downloadOp;
+    private DownloadRun? _downloadOp;
     private object? _filesOp;
     private object? _serverOp;
     private ITerminalSession? _chatSession;
@@ -149,10 +149,16 @@ public sealed class GetModelsSession
     {
         var stamp = RunToolsStamp();
         if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return true;
-        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return false;
+        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available)
+        {
+            if (State.LlamaCppFolderProblem is not null) Update(s => s with { LlamaCppFolderProblem = null }); // not known to be true any more
+            return false;
+        }
+        var folderProblem = available ? null : await _host.LlamaCppFolderProblemAsync(ct).ConfigureAwait(false);
         lock (_gate)
         {
             _runTools = (stamp, available);
+            _state = _state with { LlamaCppFolderProblem = folderProblem };
             // Found since: the last run's "not found" is no longer true.
             if (available && _state.Server.LlamaCppMissing) _state = _state with { Server = new ServerState { Model = _state.Server.Model } };
         }
@@ -434,9 +440,40 @@ public sealed class GetModelsSession
 
     // ---------------- download ----------------
 
+    /// <summary>One download: what was asked for, and what is known about it before llmfit fetches the file.</summary>
+    private sealed class DownloadRun(DownloadRequest request, IReadOnlySet<string> answers)
+    {
+        public DownloadRequest Request => request;
+        public IReadOnlySet<string> Answers => answers;
+        public SavedModelsHold Saved { get; } = new();
+        /// <summary>llmfit's lines until it starts to download. Only for the task that delivers them.</summary>
+        public List<string> Lines { get; } = [];
+        public DownloadPlan? Plan;
+        /// <summary>Why the app stopped it. Under the session's lock, like <see cref="Cancelled"/>.</summary>
+        public DownloadQuestion? Question;
+        public bool Cancelled;
+    }
+
     /// <summary>Starts <c>download</c>, waiting (without blocking) for the engine's version check. Refused with a
-    /// reason when another long task runs, there is no network or the engine is missing.</summary>
-    public async Task<LongStart> StartDownloadAsync(DownloadRequest r, CancellationToken ct = default)
+    /// reason when another long task runs, there is no network or the engine is missing. It can end in a
+    /// <see cref="DownloadState.Question"/>: answer it with <see cref="AnswerDownloadAsync"/>. A new download is a No.</summary>
+    public Task<LongStart> StartDownloadAsync(DownloadRequest r, CancellationToken ct = default) =>
+        StartDownloadAsync(r, DownloadQuestion.None, ct);
+
+    /// <summary>Yes starts the same download again, No leaves everything as it was. Does nothing when the question is
+    /// no longer the one on the page.</summary>
+    public async Task AnswerDownloadAsync(DownloadQuestion question, bool yes)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_state.Download.Question, question)) return;
+            _state = _state with { Download = yes ? _state.Download with { Question = null } : AnsweredNo(_state.Download) };
+        }
+        RaiseChanged();
+        if (yes && question.Request is { } request) await StartDownloadAsync(request, question.Answers, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async Task<LongStart> StartDownloadAsync(DownloadRequest r, IReadOnlySet<string> answers, CancellationToken ct)
     {
         var model = r.Model.Trim();
         if (model.Length == 0) return RefuseDownload("Type a model or repository first.");
@@ -446,8 +483,9 @@ public sealed class GetModelsSession
         if (!_network.IsAvailable) return RefuseDownload(NoNetwork);
         if (_host.Long.BusyKind is { } busyKind) return RefuseDownload(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseDownload(BusyReason());
-        var op = new object();
+        var op = new DownloadRun(r, answers);
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var handedOver = false;
         try
         {
             var quant = string.IsNullOrWhiteSpace(r.Quant) ? null : r.Quant.Trim();
@@ -470,7 +508,29 @@ public sealed class GetModelsSession
             LongStart start;
             try
             {
+                var folder = ModelFiles.OneSpelling(dir ?? ModelFiles.Folder(ModelsDir));
+                var known = DownloadQuestion.KnownPlan(State.Files, model, quant, folder);
+                var question = await _folders.RunAsync(() =>
+                {
+                    op.Saved.Take(folder, answers);
+                    return known is null ? null : DownloadQuestion.For(known, r, answers, File.Exists);
+                }, SaveNoAnswer, startCts.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+                if (question is not null)
+                {
+                    lock (_gate)
+                    {
+                        startCts.Token.ThrowIfCancellationRequested(); // Cancel came in this moment: it wins
+                        if (ReferenceEquals(_downloadOp, op))
+                            _state = _state with { Download = running with { Phase = TaskPhase.Idle, Question = question } };
+                    }
+                    RaiseChanged();
+                    return Refused(question.Text);
+                }
                 start = await _host.Long.TryStartAsync(inv, e => OnDownloadEvent(op, e), startCts.Token).ConfigureAwait(false);
+            }
+            catch (FolderNoAnswerException ex)
+            {
+                start = Refused(ex.Message);
             }
             catch (OperationCanceledException)
             {
@@ -490,11 +550,12 @@ public sealed class GetModelsSession
             }
             if (start.Started)
             {
+                handedOver = true;
                 bool cancelNow;
                 lock (_gate)
                 {
                     _download = start.Command;
-                    cancelNow = startCts.IsCancellationRequested;
+                    cancelNow = startCts.IsCancellationRequested || op.Question is not null;
                     if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
                 }
                 if (cancelNow) start.Command!.Cancel();
@@ -518,18 +579,27 @@ public sealed class GetModelsSession
         }
         finally
         {
+            if (!handedOver) op.Saved.Dispose();
             lock (_gate) if (ReferenceEquals(_downloadStartCts, startCts)) _downloadStartCts = null;
             startCts.Dispose();
             EndStart();
         }
     }
 
-    /// <summary>Cancels the download or the file list (including during the version check): kills llmfit's process tree.</summary>
+    /// <summary>Cancels the download or the file list (including during the version check): kills llmfit's process tree.
+    /// A question on the page is answered with No.</summary>
     public void CancelDownload()
     {
         LongCommand? d, f;
+        var asked = false;
         lock (_gate)
         {
+            if (_downloadOp is { } run) (run.Cancelled, run.Question) = (true, null); // Cancel wins over a question
+            if (_state.Download.Question is not null)
+            {
+                _state = _state with { Download = AnsweredNo(_state.Download) };
+                asked = true;
+            }
             _downloadStartCts?.Cancel();
             _filesStartCts?.Cancel();
             d = _download;
@@ -537,10 +607,63 @@ public sealed class GetModelsSession
         }
         if (d is { IsRunning: true }) d.Cancel();
         if (f is { IsRunning: true }) f.Cancel();
+        if (asked) RaiseChanged();
     }
 
-    private void OnDownloadEvent(object op, LongCommandEvent e)
+    private static DownloadState AnsweredNo(DownloadState d) =>
+        d with { Question = null, Phase = TaskPhase.Cancelled, Message = "Nothing was changed." };
+
+    /// <summary>llmfit has said what it will download: stops it when that needs a question first.</summary>
+    private void LookAtPlan(DownloadRun run, DownloadPlan plan)
     {
+        run.Plan = plan = plan with { Folder = ModelFiles.OneSpelling(plan.Folder) };
+        var question = DownloadQuestion.For(plan, run.Request, run.Answers, run.Saved.WasThere);
+        LongCommand? running = null;
+        if (question is not null)
+        {
+            lock (_gate)
+            {
+                if (run.Cancelled || !ReferenceEquals(_downloadOp, run)) return;
+                run.Question = question;
+                running = _download; // still the one before when the start has not returned: it then sees the question
+            }
+            running?.Cancel();
+        }
+        else run.Saved.Dispose();
+    }
+
+    /// <summary>True when the download ended because of a question, which is then on the page.</summary>
+    private bool EndedWithQuestion(DownloadRun run, LongCommandOutcome o)
+    {
+        DownloadQuestion? question;
+        lock (_gate) question = run.Question;
+        // Done: it was faster than the stop, and it did no harm, because the old files were held.
+        if (question is null || o.State == LongCommandState.Done) return false;
+        run.Saved.RemoveBegun(run.Plan!);
+        lock (_gate)
+        {
+            if (run.Question is null || !ReferenceEquals(_downloadOp, run)) return false;
+            _state = _state with
+            {
+                Download = _state.Download with { Phase = TaskPhase.Idle, Question = question, PercentText = null, Percent = null, Status = null },
+            };
+        }
+        RaiseChanged();
+        return true;
+    }
+
+    private void OnDownloadEvent(DownloadRun op, LongCommandEvent e)
+    {
+        if (op.Plan is null && e is OutputLineEvent { FromStderr: false, Text: var said } && !DownloadText.IsProgressLine(said))
+        {
+            op.Lines.Add(said);
+            if (said.StartsWith("Downloading ", StringComparison.Ordinal) && DownloadText.Plan(op.Lines) is { } plan) LookAtPlan(op, plan);
+        }
+        if (e is EndedEvent { Outcome: var end })
+        {
+            op.Saved.Dispose();
+            if (EndedWithQuestion(op, end)) return;
+        }
         var updated = false;
         DownloadState? stopped = null;
         // Before the page hears of the end, so that whoever looks again then asks llmfit again.
@@ -548,6 +671,7 @@ public sealed class GetModelsSession
         lock (_gate)
         {
             if (!ReferenceEquals(_downloadOp, op)) return;
+            if (op.Question is not null && e is not EndedEvent) return; // it is being stopped
             switch (e)
             {
                 case ProgressEvent { Progress: var p }:
@@ -622,7 +746,8 @@ public sealed class GetModelsSession
                     SavedTo = savedTo,
                     SavedLine = savedLine,
                     IsSharded = isSharded,
-                    RunTarget = saved?.RunTarget, // without llmfit's line it could be a folder
+                    // Without llmfit's line it could be a folder, and a helper file cannot run.
+                    RunTarget = ModelFiles.IsHelper(Path.GetFileName(saved?.RunTarget)) ? null : saved?.RunTarget,
                     ErrorLines = errors,
                 };
         }
@@ -1078,6 +1203,9 @@ public sealed class GetModelsSession
     /// <summary>The chat's window closed by itself at once. cmd.exe does that where a policy forbids it.</summary>
     public const string ChatClosedAtOnce =
         "Terminal chat ended: its window closed at once. This can happen when your company blocks the command prompt on this PC.";
+
+    /// <summary>The folder a download goes to gave no answer, so nothing is known about the files in it.</summary>
+    public const string SaveNoAnswer = "The folder for the download does not answer in time. Check the connection to it.";
 
     /// <summary>The same for what Chat looks for after that.</summary>
     public const string ChatNoAnswer =

@@ -64,12 +64,16 @@
             <NavigationView.PaneHeader>
                 <!-- The logo at the top of the side menu (light and dark files swap with the theme, MainWindow.ShowLogo),
                      with the product name beside it (set in code from ProductInfo). Hidden when the menu is icons only. -->
-                <StackPanel Orientation="Horizontal" Spacing="10" Margin="4,0,0,0" VerticalAlignment="Center">
+                <Grid ColumnSpacing="10" Margin="4,0,0,0" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
                     <Image x:Name="MenuLogo" Width="28" Height="28" Stretch="Uniform" VerticalAlignment="Center"
                            AutomationProperties.AccessibilityView="Raw" />
-                    <TextBlock x:Name="MenuProductName" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
-                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextPrimaryBrush}" />
-                </StackPanel>
+                    <TextBlock x:Name="MenuProductName" Grid.Column="1" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Foreground="{ThemeResource TextPrimaryBrush}" />
+                </Grid>
             </NavigationView.PaneHeader>
             <Border Background="{ThemeResource ContentLayerBrush}"
                     BorderBrush="{ThemeResource CardStrokeBrush}"

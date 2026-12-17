@@ -55,7 +55,7 @@ public sealed record BenchmarkRequest
         {
             Model = all ? null : Clean(Model),
             Provider = explicitProvider,
-            Url = explicitProvider is null ? null : Clean(Url),
+            Url = explicitProvider is null ? null : BenchmarkAddress.Clean(Url),
             Runs = runs,
             All = all,
             Quality = quality,
@@ -88,7 +88,7 @@ public enum BenchProblem
     ModelNotFound,
     /// <summary>llmfit did not accept the options (exit code 2).</summary>
     BadOptions,
-    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that failed.</summary>
+    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that did not answer.</summary>
     NoResults,
     /// <summary>The app's own model server ended while the benchmark ran.</summary>
     ServerStopped,
@@ -222,6 +222,13 @@ public sealed class BenchmarkSession
     /// during a benchmark that uses it, the benchmark ends too, as <see cref="BenchProblem.ServerStopped"/>.</summary>
     public async Task<LongStart> StartAsync(BenchmarkRequest r, CancellationToken ct = default)
     {
+        LlmFitInvocation inv;
+        try { inv = r.ToInvocation(); }
+        catch (FormatException ex)
+        {
+            SetStartNotice(ex.Message);
+            return new LongStart(false, null, ex.Message);
+        }
         if (_host.Long.BlockedBy(LlmFitCommandKind.Bench) is { } busyKind)
         {
             var why = _host.Long.JobKind is null ? ServerStartingMessage
@@ -239,7 +246,6 @@ public sealed class BenchmarkSession
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var inv = r.ToInvocation();
             var serverCommand = _host.Long.Server;
             var server = BenchServer.From(_host.Long);
             if (server is not { Ready: true }) serverCommand = null;
@@ -428,12 +434,17 @@ public sealed class BenchmarkSession
             default:
                 var doc = o.Bench;
                 var empty = doc is { Results.Count: 0, Result: null, QualityResults: null, Verdict: null };
+                var all = s.Request.All && s.Request.Mode != BenchMode.ToolCalls;
+                var count = doc?.Results?.Count ?? doc?.QualityResults?.Count ?? (doc?.Result is null ? 0 : 1);
+                var allNote = all && doc is not null
+                    ? $"llmfit returned {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(count == 1 ? "result" : "results")} and leaves out models that did not answer."
+                    : null;
                 return s with
                 {
                     Phase = BenchPhase.Done,
                     Document = doc,
                     Problem = empty ? BenchProblem.NoResults : BenchProblem.None,
-                    Message = empty ? "llmfit returned no results. With --all it leaves out every model that failed." : null,
+                    Message = allNote ?? (empty ? "llmfit returned no results. With --all it leaves out models that did not answer." : null),
                     SavedNote = saved,
                 };
         }

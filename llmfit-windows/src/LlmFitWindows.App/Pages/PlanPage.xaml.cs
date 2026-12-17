@@ -279,7 +279,7 @@ public sealed partial class PlanPage : AppPageBase
             CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, CliInteger.Int32Max),
             MaxContext = ReadInteger(MaxContextBox.Text, "Longest context", 1, CliInteger.Int32Max),
             OllamaContextLength = Blank(OllamaContextBox.Text),
-            DdrBandwidth = Blank(DdrBox.Text),
+            DdrBandwidth = WhatIfInput.NormalizeDdrBandwidth(DdrBox.Text),
         };
     }
 

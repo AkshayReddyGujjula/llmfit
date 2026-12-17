@@ -1,0 +1,10 @@
+{
+  "name": "get-models-llamacpp-folder-gone",
+  "page": "GetModels",
+  "description": "The llama.cpp folder saved in Settings is gone and no other llama.cpp was found.",
+  "data": {
+    "showRunSetup": true,
+    "llamaCppRunToolsAvailable": false,
+    "llamaCppFolderProblem": "The saved llama.cpp folder is not there right now: E:\\tools\\llama.cpp. The app uses it again as soon as it is back."
+  }
+}
