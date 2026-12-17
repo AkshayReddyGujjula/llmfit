@@ -26,6 +26,20 @@ public static partial class GgufSearch
         return NamesGguf(row.Repository) ? type : type + "  |  May hold no GGUF file. List files shows it.";
     }
 
+    /// <summary>What to do about a repository without GGUF files. llmfit's own line follows below it.</summary>
+    public const string NoFileHelp =
+        "Get models needs a GGUF file. Search for a GGUF version of this model. llmfit says the same when Hugging Face " +
+        "cannot be reached, so check your internet connection too. llmfit said:";
+
+    /// <summary>The repository in llmfit's "No GGUF files found in repository '...'." (main.rs run_download), or null when
+    /// it ended with anything else.</summary>
+    public static string? RepositoryWithoutGguf(IReadOnlyList<string> errorLines)
+    {
+        const string start = "No GGUF files found in repository '", end = "'.";
+        return errorLines.FirstOrDefault(l => l.StartsWith(start, StringComparison.Ordinal) && l.EndsWith(end, StringComparison.Ordinal)
+            && l.Length > start.Length + end.Length)?[start.Length..^end.Length];
+    }
+
     [GeneratedRegex(@"(?<=[a-z0-9])([-_.]+(AWQ|GPTQ|INT\d+|W\d+A\d+|AutoRound|(unsloth[-_])?bnb|NF4|\d+-?bits?|FP8([-_]dynamic)?|quantized|MLX|GGUF))+$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OtherFormats();

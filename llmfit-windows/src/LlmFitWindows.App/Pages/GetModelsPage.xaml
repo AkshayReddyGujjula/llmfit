@@ -180,12 +180,16 @@
                             AutomationProperties.AutomationId="GetModels_DownloadError">
                         <TextBlock x:Name="DownloadErrorText" Style="{StaticResource CodeTextStyle}" />
                     </Border>
+                    <Button x:Name="DownloadFindGguf" Content="Find a GGUF version" Click="FindGgufVersion_Click" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="GetModels_DownloadFindGguf" />
 
                     <!-- download -list -->
                     <StackPanel x:Name="FilesPanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_Files">
                         <TextBlock x:Name="FilesTitle" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level3" />
                         <StackPanel x:Name="FilesList" Spacing="4" />
+                        <Button x:Name="FilesFindGguf" Content="Find a GGUF version" Click="FindGgufVersion_Click" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="GetModels_FilesFindGguf" />
                     </StackPanel>
 
                     <Expander x:Name="DownloadLogExpander" Header="What llmfit printed" HorizontalAlignment="Stretch"

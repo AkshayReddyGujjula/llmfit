@@ -50,6 +50,9 @@ public sealed record FileListState
     public string? Message { get; init; }
     /// <summary>What llmfit printed on stderr when it failed, line by line.</summary>
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
+
+    /// <summary>The repository when llmfit failed because it found no GGUF file in it, else null.</summary>
+    public string? RepositoryWithoutGguf => Phase == TaskPhase.Failed ? GgufSearch.RepositoryWithoutGguf(ErrorLines) : null;
 }
 
 /// <summary>A download started with <c>download</c>.</summary>
@@ -81,6 +84,9 @@ public sealed record DownloadState
     public string? Message { get; init; }
     /// <summary>What llmfit printed on stderr, line by line (its own error text).</summary>
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
+
+    /// <summary>The repository when llmfit failed because it found no GGUF file in it, else null.</summary>
+    public string? RepositoryWithoutGguf => Phase == TaskPhase.Failed ? GgufSearch.RepositoryWithoutGguf(ErrorLines) : null;
 }
 
 /// <summary>A model started with <c>run --server</c>.</summary>

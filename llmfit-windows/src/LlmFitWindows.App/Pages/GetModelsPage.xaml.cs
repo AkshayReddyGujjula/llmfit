@@ -411,6 +411,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     DownloadResultBar.Show(NoticeKind.Success, "Download complete",
                         d.SavedLine ?? (d.SavedTo is null ? null : "Saved to: " + d.SavedTo));
                     break;
+                case TaskPhase.Failed when d.RepositoryWithoutGguf is { } repo:
+                    DownloadResultBar.Show(NoticeKind.Error, $"llmfit found no GGUF file in {repo}", GgufSearch.NoFileHelp);
+                    break;
                 case TaskPhase.Failed:
                     DownloadResultBar.Show(NoticeKind.Error, "The download did not finish", d.ErrorLines.Count > 0 ? "llmfit said:" : d.Message);
                     break;
@@ -425,6 +428,13 @@ public sealed partial class GetModelsPage : AppPageBase
         var errorLines = d.Phase is TaskPhase.Failed or TaskPhase.Cancelled ? d.ErrorLines : [];
         DownloadErrorText.Text = string.Join("\n", errorLines);
         DownloadErrorSurface.Visibility = Vis(errorLines.Count > 0);
+        foreach (var (button, repo) in new[] { (DownloadFindGguf, d.RepositoryWithoutGguf), (FilesFindGguf, f.RepositoryWithoutGguf) })
+        {
+            button.Tag = repo;
+            button.Visibility = Vis(repo is not null);
+            button.IsEnabled = s.Busy is null;
+            ToolTipService.SetToolTip(button, s.Busy);
+        }
 
         // download --list (rebuild only when file-list data changes so focus is preserved)
         var filesChanged = _lastFiles is null
@@ -450,8 +460,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     }
                     break;
                 case TaskPhase.Failed:
-                    FilesTitle.Text = $"llmfit could not list the files in {f.Repo}";
-                    FilesList.Children.Add(Text(f.Message ?? "", "AppBodySmallTextStyle", select: true));
+                    var noGguf = f.RepositoryWithoutGguf;
+                    FilesTitle.Text = noGguf is null ? $"llmfit could not list the files in {f.Repo}" : $"llmfit found no GGUF file in {noGguf}";
+                    FilesList.Children.Add(Text(noGguf is null ? f.Message ?? "" : GgufSearch.NoFileHelp, "AppBodySmallTextStyle", select: true));
                     if (f.ErrorLines.Count > 0)
                         FilesList.Children.Add(new Border
                         {
@@ -621,6 +632,13 @@ public sealed partial class GetModelsPage : AppPageBase
         LimitBox.Text = "";
         ScrollTo(SearchCard, after: null);
         StartSearch();
+    }
+
+    private void FindGgufVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (Live is null || sender is not Button { Tag: string repo }) return;
+        QueryBox.Focus(FocusState.Programmatic); // the button goes off while the search runs
+        FindGguf(repo);
     }
 
     private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)

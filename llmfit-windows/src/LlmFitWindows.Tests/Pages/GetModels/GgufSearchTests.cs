@@ -32,4 +32,16 @@ public sealed class GgufSearchTests
     [InlineData("owner/qwen-gguf-q4", "", "-")]
     public void SearchResultWithoutGgufInItsName_SaysSo(string repository, string type, string line) =>
         Assert.Equal(line, GgufSearch.RowLine(new HfSearchRow(repository, type)));
+
+    [Theory]
+    [InlineData("No GGUF files found in repository 'Qwen/Qwen2.5-7B-Instruct'.", "Qwen/Qwen2.5-7B-Instruct")]
+    [InlineData("No GGUF file found matching quantization 'Q9' in bartowski/X-GGUF.", null)]
+    [InlineData("No GGUF models found for 'zzz'. Try a different search term.", null)]
+    [InlineData("No GGUF files found in repository ''.", null)]
+    public void OnlyLlmfitsOwnLine_MeansARepositoryWithoutGguf(string line, string? repository)
+    {
+        Assert.Equal(repository, new DownloadState { Phase = TaskPhase.Failed, ErrorLines = [line] }.RepositoryWithoutGguf);
+        Assert.Equal(repository, new FileListState { Phase = TaskPhase.Failed, ErrorLines = [line] }.RepositoryWithoutGguf);
+        Assert.Null(new DownloadState { Phase = TaskPhase.Cancelled, ErrorLines = [line] }.RepositoryWithoutGguf);
+    }
 }
