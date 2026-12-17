@@ -250,7 +250,7 @@ public sealed partial class PlanPage : AppPageBase
     private static CliInteger? ReadInteger(string text, string label, ulong minimum, ulong maximum, bool strict = true)
     {
         if (CliInteger.TryRead(text, minimum, maximum, out var integer) || !strict) return integer;
-        throw new FormatException($"Enter a whole number from {minimum} to {maximum} for {label}.");
+        throw new FormatException(CliInteger.Refusal(text, label, minimum, maximum));
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -276,7 +276,7 @@ public sealed partial class PlanPage : AppPageBase
             Ram = ram,
             RamPercent = ramPct,
             CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, CliInteger.Int32Max),
-            MaxContext = ReadInteger(MaxContextBox.Text, "context cap", 1, CliInteger.Int32Max),
+            MaxContext = ReadInteger(MaxContextBox.Text, "Longest context", 1, CliInteger.Int32Max),
             OllamaContextLength = Blank(OllamaContextBox.Text),
             DdrBandwidth = Blank(DdrBox.Text),
         };
@@ -563,7 +563,7 @@ public sealed partial class PlanPage : AppPageBase
         return new PlanRequest
         {
             Model = inputs.Model,
-            Context = ReadInteger(inputs.Context, "hardware plan context", 1, CliInteger.Int32Max, strict),
+            Context = ReadInteger(inputs.Context, "Context in tokens", 1, CliInteger.Int32Max, strict),
             Quant = inputs.Quant,
             KvQuant = inputs.KvQuant,
             TargetTps = inputs.TargetTps,
@@ -576,8 +576,8 @@ public sealed partial class PlanPage : AppPageBase
         return new ConcurrencyRequest
         {
             Model = inputs.Model,
-            Context = ReadInteger(inputs.Context, "sessions context", 1, CliInteger.Int32Max, strict),
-            Users = ReadInteger(inputs.Users, "users", 1, CliInteger.Int32Max, strict),
+            Context = ReadInteger(inputs.Context, "Context in tokens", 1, CliInteger.Int32Max, strict),
+            Users = ReadInteger(inputs.Users, "People at the same time", 1, CliInteger.Int32Max, strict),
             Quant = inputs.Quant,
             KvQuant = inputs.KvQuant,
         };
@@ -585,16 +585,16 @@ public sealed partial class PlanPage : AppPageBase
 
     private StorageRequest StorageFromInputs(bool strict = true) => new()
     {
-        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, CliInteger.Int32Max, strict),
+        Keep = ReadInteger(KeepBox.Text, "Models to keep", 1, CliInteger.Int32Max, strict),
         Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
         OsReserve = Blank(OsReserveBox.Text),
         Scratch = Blank(ScratchBox.Text),
-        Headroom = ReadInteger(HeadroomBox.Text, "free percent", 0, 99, strict),
+        Headroom = ReadInteger(HeadroomBox.Text, "Keep free (%)", 0, 99, strict),
         Perfect = PerfectBox.IsChecked == true,
         Search = Blank(StorageSearchBox.Text),
     };
 
-    private CliInteger? LimitFromInputs(bool strict = true) => ReadInteger(LimitBox.Text, "models on this hardware", 1, 200, strict);
+    private CliInteger? LimitFromInputs(bool strict = true) => ReadInteger(LimitBox.Text, "How many", 1, 200, strict);
 
     private void Run(PlanTab tab)
     {

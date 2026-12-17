@@ -39,7 +39,7 @@ public static class LlamaCppSetting
         if (!check(full))
         {
             return ValidationOutcome.Fail(
-                $"Folder not found: {full}. Enter an existing directory containing llama.cpp binaries, or leave blank to use PATH.");
+                $"Folder not found: {full}. Enter a folder that contains the llama.cpp programs, or leave blank to use PATH.");
         }
 
         return ValidationOutcome.Ok(full);

@@ -287,7 +287,7 @@ public sealed partial class SettingsPage : AppPageBase
     {
         if (IsToolRun) return;
         var host = SettingsValidator.ValidateEndpoint(LlamaServerHostBox.Text, EngineOptionMetadata.EnvLlamaServerHost, requireScheme: true);
-        var port = SettingsValidator.ValidatePort(LlamaServerPortBox.Text, EngineOptionMetadata.EnvLlamaServerPort);
+        var port = SettingsValidator.ValidatePort(LlamaServerPortBox.Text);
 
         SetFieldError(LlamaServerHostErrorText, host.Error);
         SetFieldError(LlamaServerPortErrorText, port.Error);
@@ -384,7 +384,7 @@ public sealed partial class SettingsPage : AppPageBase
         var lmHost = SettingsValidator.ValidateEndpoint(LmStudioHostBox.Text, EngineOptionMetadata.EnvLmStudioHost, requireScheme: false);
         var docker = SettingsValidator.ValidateEndpoint(DockerHostBox.Text, EngineOptionMetadata.EnvDockerModelRunnerHost, requireScheme: false);
         var vllmHost = SettingsValidator.ValidateEndpoint(VllmHostBox.Text, EngineOptionMetadata.EnvVllmHost, requireScheme: false);
-        var vllmPort = SettingsValidator.ValidatePort(VllmPortBox.Text, EngineOptionMetadata.EnvVllmPort);
+        var vllmPort = SettingsValidator.ValidatePort(VllmPortBox.Text);
         var mlx = SettingsValidator.ValidateEndpoint(MlxLmHostBox.Text, EngineOptionMetadata.EnvMlxLmHost, requireScheme: true);
         var ramalama = SettingsValidator.ValidateEndpoint(RamaLamaHostBox.Text, EngineOptionMetadata.EnvRamaLamaHost, requireScheme: false);
         var ferrum = SettingsValidator.ValidateEndpoint(FerrumHostBox.Text, EngineOptionMetadata.EnvFerrumHost, requireScheme: true);
