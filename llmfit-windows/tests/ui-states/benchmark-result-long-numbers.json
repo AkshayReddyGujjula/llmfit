@@ -1,0 +1,51 @@
+{
+  "name": "benchmark-result-long-numbers",
+  "page": "Benchmark",
+  "description": "Throughput result of a real run with llama-server. llmfit gives every digit in its JSON; the page shows the rounding of llmfit's text output.",
+  "data": {
+    "phase": "Done",
+    "request": {
+      "provider": "llamacpp"
+    },
+    "commandText": "llmfit --no-dashboard bench --provider=llamacpp --json",
+    "savedNote": "Results saved locally (1 submission(s) pending). Contribute them any time with `llmfit bench --share`.",
+    "document": {
+      "result": {
+        "model": "Qwen3.5-2B-Q4_K_M.gguf",
+        "provider": "llamacpp",
+        "runs": [
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 22,
+            "total_ms": 8035.887199999999,
+            "tps": 37.3325300036566,
+            "ttft_ms": null
+          },
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 28,
+            "total_ms": 8082.667,
+            "tps": 37.11646168275892,
+            "ttft_ms": null
+          },
+          {
+            "output_tokens": 300,
+            "prompt_tokens": 33,
+            "total_ms": 8069.4036,
+            "tps": 37.177468728915734,
+            "ttft_ms": null
+          }
+        ],
+        "summary": {
+          "avg_output_tokens": 300.0,
+          "avg_total_ms": 8062.6525999999985,
+          "avg_tps": 37.20882013844375,
+          "avg_ttft_ms": null,
+          "max_tps": 37.3325300036566,
+          "min_tps": 37.11646168275892,
+          "num_runs": 3
+        }
+      }
+    }
+  }
+}
