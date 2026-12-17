@@ -180,7 +180,7 @@ public class CompareViewStateTests
         Assert.Equal("8192 tokens", Cell("Effective context", 0));
         Assert.Equal("Chat", Cell("Use", 0));
         Assert.Contains(s.System, l => l.Label == "Total RAM" && l.Value == "31.55 GB");
-        Assert.Contains(s.System, l => l.Label == "CPU" && l.Value == "Intel(R) Core(TM) Ultra 7 258V (8 cores)");
+        Assert.Contains(s.System, l => l.Label == "CPU" && l.Value == "Intel(R) Core(TM) Ultra 7 258V (8 logical cores)");
     }
 
     [Fact]

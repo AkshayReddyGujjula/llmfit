@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 using Microsoft.UI.Text;
@@ -550,7 +551,7 @@ public sealed partial class ThisPcPage : AppPageBase
         // System bar summary (llmfit's own system bar fields and wording)
         var cpuSummary = sys.CpuCoresText == LlmNumber.Missing
             ? $"CPU: {sys.CpuName}"
-            : $"CPU: {sys.CpuName} ({sys.CpuCoresText} cores)";
+            : $"CPU: {sys.CpuName} ({LogicalCores.Text(sys.CpuCoresText)})";
         var ramSummary = $"RAM: {sys.AvailableRamGbText} GB avail / {sys.TotalRamGbText} GB total";
         var gpuSummary = sys.HasGpu == false
             ? $"GPU: none that llmfit can use ({sys.Backend})"
@@ -562,7 +563,7 @@ public sealed partial class ThisPcPage : AppPageBase
         TilesGrid.Children.Add(BuildPartTile(
             "\uE950", "NeutralIconStyle", "Processor",
             sys.CpuName,
-            sys.CpuCoresText == LlmNumber.Missing ? "Cores: -" : $"{sys.CpuCoresText} logical cores",
+            sys.CpuCoresText == LlmNumber.Missing ? "Cores: -" : LogicalCores.Text(sys.CpuCoresText),
             "ThisPc_Tile_Cpu"));
 
         var ramBody = new StackPanel { Spacing = 6 };

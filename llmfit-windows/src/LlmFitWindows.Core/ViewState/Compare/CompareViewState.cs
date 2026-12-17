@@ -305,7 +305,7 @@ public static class CompareViewStateBuilder
         if (s is null) return [];
         var rows = new List<(string, string)>
         {
-            ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.TotalCpuCores)} cores)"),
+            ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LogicalCores.Text(s.TotalCpuCores)})"),
             ("Total RAM", s.TotalRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.TotalRamGb, 2) + " GB"),
             ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
             ("Backend", LlmFitCliFormat.Backend(s.Backend)),

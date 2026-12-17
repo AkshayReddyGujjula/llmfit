@@ -651,7 +651,7 @@ public static class ModelDetailViewStateBuilder
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(sys.CpuName))
         {
-            parts.Add(sys.CpuCores is { } cores ? $"{sys.CpuName} ({cores.Text} cores)" : sys.CpuName);
+            parts.Add(sys.CpuCores is { } cores ? $"{sys.CpuName} ({LogicalCores.Text(cores)})" : sys.CpuName);
         }
         if (sys.TotalRamGb is { } ram)
         {
