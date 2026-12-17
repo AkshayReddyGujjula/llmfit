@@ -31,6 +31,12 @@ public static partial class GgufSearch
         "Get models needs a GGUF file. Search for a GGUF version of this model. llmfit says the same when it " +
         "cannot read the repository, so check the name and your internet connection too. llmfit said:";
 
+    /// <summary>The line above a list of files: how to get one of them. llmfit takes the first file whose name contains
+    /// the quantization, in capitals or not (main.rs run_download).</summary>
+    public const string OneOfTheseHelp =
+        "To download one of these, type a part of its file name into Quantization above, for example Q4_K_M. " +
+        "llmfit takes the first file whose name contains it.";
+
     /// <summary>The repository in llmfit's "No GGUF files found in repository '...'." (main.rs run_download), or null when
     /// it ended with anything else.</summary>
     public static string? RepositoryWithoutGguf(IReadOnlyList<string> errorLines)

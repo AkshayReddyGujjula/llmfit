@@ -569,7 +569,7 @@ public sealed partial class PlanPage : AppPageBase
             Context = ReadInteger(inputs.Context, "Context in tokens", 1, CliInteger.Int32Max, strict),
             Quant = inputs.Quant,
             KvQuant = inputs.KvQuant,
-            TargetTps = inputs.TargetTps,
+            TargetTps = strict ? PlanRequest.CheckTargetSpeed(inputs.TargetTps) : inputs.TargetTps,
         };
     }
 

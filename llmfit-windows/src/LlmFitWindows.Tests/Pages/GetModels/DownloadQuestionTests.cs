@@ -208,4 +208,14 @@ public sealed class DownloadQuestionTests : IDisposable
         Assert.Equal((TaskPhase.Idle, 0), (session.State.Download.Phase, Runs));
         gate.Open();
     }
+
+    /// <summary>The line above a list of files says that a part of a file name will do: it reaches llmfit as typed.</summary>
+    [Fact]
+    public async Task APartOfAFileName_InQuantization_ReachesLlmfitAsTyped()
+    {
+        Plays("");
+        var download = await RunAsync(new DownloadRequest { Model = "a/b", Quant = " Model-q4_K_M.gg " });
+        Assert.Equal(TaskPhase.Done, download.Phase);
+        Assert.Contains(_fake.LogLines(), l => l.StartsWith("ARGS", StringComparison.Ordinal) && l.Contains("--quant=Model-q4_K_M.gg"));
+    }
 }
