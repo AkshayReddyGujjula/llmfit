@@ -49,8 +49,13 @@ public sealed partial record BenchServer
     /// <summary>The same request, aimed at this server. No model name: llmfit asks the server which model it runs.</summary>
     public BenchmarkRequest Fill(BenchmarkRequest r) => r with { All = false, Provider = Provider, Url = Url, Model = null };
 
-    private static string Plain(string? url) =>
-        (url ?? "").Trim().TrimEnd('/').Replace("//localhost", "//127.0.0.1", StringComparison.OrdinalIgnoreCase);
+    private static string Plain(string? url)
+    {
+        string s;
+        try { s = BenchmarkAddress.Clean(url) ?? ""; }
+        catch (FormatException) { s = (url ?? "").Trim(); }
+        return s.Replace("//localhost", "//127.0.0.1", StringComparison.OrdinalIgnoreCase);
+    }
 
     [GeneratedRegex(@"http://(?<host>\[[^\]\s]+\]|[^\s:/]+):(?<port>\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex AddressPattern();
