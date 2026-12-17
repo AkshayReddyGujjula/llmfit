@@ -37,8 +37,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
-    private string? _downloadKey;
-    private string? _serverKey;
+    private readonly ResultScroll _scroll = new();
     private SearchState? _lastSearch;
     private FileListState? _lastFiles;
     private readonly List<Button> _searchRowButtons = [];
@@ -86,6 +85,7 @@ public sealed partial class GetModelsPage : AppPageBase
             var live = _session.State;
             var handoff = ModelDetailHandoff.Take();
             Prefill(live, handoff);
+            _scroll.Opened(live); // an earlier result is no news: the page opens at its top
             Render(live);
             if (handoff is { Action: ModelHandoffAction.FindGguf }) FindGguf(handoff.ModelName);
             if (OpenAtRunCard)
@@ -254,19 +254,16 @@ public sealed partial class GetModelsPage : AppPageBase
         ChatStatusText.Text = s.ChatText ?? "";
         ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
 
-        // When a download or the server starts or ends, bring its part of the page into view (once per change, so
-        // the user's own scrolling is never fought).
-        var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
-        // Not while the name is looked up: it may end in a question at the Model file box.
-        var serverKey = s.Server.Phase == ServerPhase.Idle || s.Server.FindingModel ? null : s.Server.Phase.ToString();
-        FrameworkElement? target = null;
-        if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
-        else if (downloadKey is not null && downloadKey != _downloadKey)
-            target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
-        if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
-            _ = LoadModelFilesAsync(live, fill: true);
-        _downloadKey = downloadKey;
-        _serverKey = serverKey;
+        // When a download or the server starts or ends, bring its part of the page into view.
+        FrameworkElement? target = _scroll.Changed(s, out var downloadDone) switch
+        {
+            ResultPlace.Download => DownloadButton,
+            ResultPlace.Files => FilesPanel,
+            ResultPlace.RunSetup => RunPrerequisite,
+            ResultPlace.RunButtons => RunButtons,
+            _ => null,
+        };
+        if (downloadDone && Live is { } live) _ = LoadModelFilesAsync(live, fill: true);
         if (target is not null) ScrollTo(target, onScrolled);
         else onScrolled?.Invoke();
     }
