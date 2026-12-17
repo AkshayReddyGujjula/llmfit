@@ -251,12 +251,12 @@ public sealed class BenchmarkSession
             SetStartNotice(GetModelsSession.StartingMessage);
             return new LongStart(false, null, GetModelsSession.StartingMessage);
         }
-        (inv, var remoteNote) = BenchmarkStore.Prepare(inv, r, _host.Defaults);
         RaiseChanged();
         var op = new object();
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
+            (inv, var remoteNote) = BenchmarkStore.Prepare(inv, r, _host.Defaults);
             var serverCommand = _host.Long.Server;
             var server = BenchServer.From(_host.Long);
             if (server is not { Ready: true }) serverCommand = null;

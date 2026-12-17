@@ -37,9 +37,6 @@ internal static class BenchmarkStore
         "LLAMA_SERVER_HOST",
         "MLX_LM_HOST",
         "FERRUM_HOST",
-        "VLLM_HOST",
-        "RAMALAMA_HOST",
-        "DOCKER_MODEL_RUNNER_HOST",
     ];
 
     /// <summary>The invocation with its own <c>LLMFIT_BENCH_STORE</c> when the run may reach another PC, and the
@@ -47,7 +44,17 @@ internal static class BenchmarkStore
     public static (LlmFitInvocation Invocation, string? RemoteNote) Prepare(
         LlmFitInvocation invocation, BenchmarkRequest request, EngineDefaults defaults)
     {
-        var kind = RemoteKindOf(request, defaults);
+        RemoteRunKind kind;
+        try { kind = RemoteKindOf(request, defaults); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // If the addresses cannot be checked, keep the results away from Models.
+            var typedUrl = !(request.All && request.Mode != BenchMode.ToolCalls)
+                && !string.IsNullOrWhiteSpace(request.Provider)
+                && !request.Provider.Trim().Equals("auto", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(request.Url);
+            kind = typedUrl ? RemoteRunKind.TypedAddress : RemoteRunKind.FromEnvironment;
+        }
         if (kind == RemoteRunKind.None) return (invocation, null);
         var note = kind == RemoteRunKind.TypedAddress ? TypedRemoteNote : EnvRemoteNote;
 
@@ -93,17 +100,31 @@ internal static class BenchmarkStore
 
     private static bool ProviderDefaultRemote(string provider, EngineDefaults defaults)
     {
-        string? variable = provider.ToLowerInvariant() switch
+        switch (provider.ToLowerInvariant())
         {
-            "ollama" => "OLLAMA_HOST",
-            "lmstudio" or "lm-studio" => "LMSTUDIO_HOST",
-            "llamacpp" or "llama.cpp" or "llama-server" => "LLAMA_SERVER_HOST",
-            "mlx" => "MLX_LM_HOST",
-            "ferrum" => "FERRUM_HOST",
-            "vllm" => "VLLM_HOST",
-            _ => null,
-        };
-        if (variable is null) return AnyProviderRemote(defaults);
+            case "ollama":
+                return EnvRemote(defaults, "OLLAMA_HOST");
+            case "lmstudio":
+            case "lm-studio":
+                return EnvRemote(defaults, "LMSTUDIO_HOST");
+            case "llamacpp":
+            case "llama.cpp":
+            case "llama-server":
+                return EnvRemote(defaults, "LLAMA_SERVER_HOST");
+            case "mlx":
+                return EnvRemote(defaults, "MLX_LM_HOST");
+            case "ferrum":
+                return EnvRemote(defaults, "FERRUM_HOST");
+            // bench always uses localhost with VLLM_PORT for vLLM.
+            case "vllm":
+                return false;
+            default:
+                return AnyProviderRemote(defaults);
+        }
+    }
+
+    private static bool EnvRemote(EngineDefaults defaults, string variable)
+    {
         var value = ResolveEnv(defaults, variable);
         return !string.IsNullOrWhiteSpace(value) && !IsLocal(value);
     }

@@ -154,6 +154,37 @@ public sealed class BenchmarkRemoteStoreTests
     }
 
     [Fact]
+    public async Task VllmHostOfAnotherPcLeavesALocalVllmRunInTheNormalStore()
+    {
+        using var fake = new FakeEngine().Fixtures().Case("bench/success-ollama");
+        using var host = fake.Host();
+        var normalStore = Path.Combine(fake.Dir, "bench");
+        host.UseDefaults(() => new EngineDefaults
+        {
+            Environment = new Dictionary<string, string?>
+            {
+                ["LLMFIT_BENCH_STORE"] = normalStore,
+                ["VLLM_HOST"] = "http://lab.invalid:8000",
+                ["RAMALAMA_HOST"] = "http://lab.invalid:8080",
+                ["DOCKER_MODEL_RUNNER_HOST"] = "http://lab.invalid:12434",
+                ["OLLAMA_HOST"] = null,
+                ["FERRUM_HOST"] = null,
+                ["LLAMA_SERVER_HOST"] = null,
+                ["LMSTUDIO_HOST"] = null,
+                ["MLX_LM_HOST"] = null,
+            },
+        });
+        var session = new BenchmarkSession(host);
+        var start = await session.StartAsync(new BenchmarkRequest { Provider = "vllm", Model = "m" });
+        Assert.True(start.Started, start.Reason);
+        var command = start.Command!;
+        await command.Completion.WaitAsync(TimeSpan.FromSeconds(20));
+        await Wait.UntilAsync(() => session.State.Phase != BenchPhase.Running);
+        Assert.Equal(normalStore, command.Invocation.Environment["LLMFIT_BENCH_STORE"]);
+        Assert.StartsWith("Results saved locally", session.State.SavedNote);
+    }
+
+    [Fact]
     public async Task RemoteRunKeepsLlmfitsCouldNotSaveWarning()
     {
         const string warning = "Warning: could not save results locally: access denied";
