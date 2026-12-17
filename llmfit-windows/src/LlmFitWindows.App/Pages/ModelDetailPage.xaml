@@ -204,6 +204,13 @@
                                    AutomationProperties.LiveSetting="Polite"
                                    AutomationProperties.AutomationId="ModelDetail_CopyStatus" />
                     </detail:DetailWrapPanel>
+                    <StackPanel x:Name="FindGgufPanel" Spacing="8" Visibility="Collapsed">
+                        <TextBlock x:Name="NoGgufText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
+                                   AutomationProperties.AutomationId="ModelDetail_NoGguf" />
+                        <Button x:Name="FindGgufButton" Content="Find a GGUF version" Click="FindGgufButton_Click"
+                                AutomationProperties.AutomationId="ModelDetail_FindGguf"
+                                ToolTipService.ToolTip="Open Get models and search Hugging Face" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Overall Score tile on the right (moves below when narrow) -->

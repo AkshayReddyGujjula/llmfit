@@ -84,8 +84,10 @@ public sealed partial class GetModelsPage : AppPageBase
             _session = GetModelsSession.Shared;
             _session.Changed += OnSessionChanged;
             var live = _session.State;
-            Prefill(live, ModelDetailHandoff.Take());
+            var handoff = ModelDetailHandoff.Take();
+            Prefill(live, handoff);
             Render(live);
+            if (handoff is { Action: ModelHandoffAction.FindGguf }) FindGguf(handoff.ModelName);
             if (OpenAtRunCard)
             {
                 OpenAtRunCard = false;
@@ -181,7 +183,8 @@ public sealed partial class GetModelsPage : AppPageBase
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
         LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is not null
+        DownloadModelBox.Text = handoff is { Action: ModelHandoffAction.FindGguf } ? "" // no file is known there
+            : handoff is not null
             ? handoff.Repo ?? handoff.ModelName
             : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
         if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
@@ -608,6 +611,16 @@ public sealed partial class GetModelsPage : AppPageBase
         }
         try { await s.SearchAsync(QueryBox.Text, limit); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: search"); }
+    }
+
+    /// <summary>Searches for a GGUF version of a model that has no GGUF file.</summary>
+    private void FindGguf(string modelName)
+    {
+        if (Live is null) return;
+        QueryBox.Text = GgufSearch.Words(modelName);
+        LimitBox.Text = "";
+        ScrollTo(SearchCard, after: null);
+        StartSearch();
     }
 
     private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)

@@ -1,0 +1,119 @@
+{
+  "name": "model-detail-vllm",
+  "page": "ModelDetail",
+  "parameter": "Qwen/Qwen2.5-Coder-7B-Instruct-AWQ",
+  "description": "A model llmfit rates for vLLM on an NVIDIA card, without a GGUF source: one sentence and the button that searches for a GGUF version.",
+  "data": {
+    "info": {
+      "models": [
+        {
+          "best_quant": "AWQ-4bit",
+          "capabilities": [
+            "Tool Use"
+          ],
+          "capability_ids": [
+            "tool_use"
+          ],
+          "category": "Coding",
+          "context_length": 32768,
+          "disk_size_gb": 3.81,
+          "effective_context_length": 8192,
+          "estimate_basis": {
+            "assumed_context": 8192,
+            "ddr_bandwidth_gbps": null,
+            "efficiency": 0.55,
+            "gpu_bandwidth_gbps": null,
+            "local_calibration": null,
+            "method": "backend_constant"
+          },
+          "estimate_confidence": "estimated",
+          "estimate_confidence_label": "estimated",
+          "estimated_tps": 38.1,
+          "fit_label": "Perfect",
+          "fit_level": "Perfect",
+          "format": "awq",
+          "gguf_sources": [],
+          "installed": false,
+          "is_moe": false,
+          "layout_refusal": null,
+          "license": "apache-2.0",
+          "measured_tps": null,
+          "memory_available_gb": 8.0,
+          "memory_required_gb": 4.75,
+          "moe_offloaded_gb": null,
+          "name": "Qwen/Qwen2.5-Coder-7B-Instruct-AWQ",
+          "notes": [
+            "Context capped at 8192 tokens for estimation (model supports up to 32768; use --max-context to override)",
+            "GPU: model loaded into VRAM",
+            "Baseline estimated speed: 38.1 tok/s"
+          ],
+          "ollama_name": null,
+          "parameter_count": "7.6B",
+          "params_b": 7.62,
+          "pp_size": null,
+          "prefill_tps": null,
+          "provider": "Alibaba",
+          "quantization": "AWQ-4bit",
+          "release_date": "2024-09-20",
+          "run_mode": "GPU",
+          "run_mode_label": "GPU",
+          "runnable": true,
+          "runtime": "vLLM",
+          "runtime_label": "vLLM",
+          "score": 91.9,
+          "score_components": {
+            "context": 100.0,
+            "fit": 100.0,
+            "quality": 85.7,
+            "speed": 95.3
+          },
+          "supports_tp": [
+            1,
+            2,
+            4
+          ],
+          "total_memory_gb": 4.75,
+          "tp_size": null,
+          "ttft_ms": null,
+          "usable_context": 32768,
+          "use_case": "Code generation and completion",
+          "utilization_pct": 59.3,
+          "verify_command": null
+        }
+      ],
+      "system": {
+        "available_ram_gb": 14.4,
+        "backend": "CUDA",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 1,
+        "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+        "gpu_vram_gb": 8.0,
+        "gpus": [
+          {
+            "backend": "CUDA",
+            "count": 1,
+            "free_vram_gb": 7.42,
+            "memory_bandwidth_gbps": null,
+            "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "pcie_links": [
+              {
+                "generation": 4,
+                "index": 0,
+                "max_generation": 4,
+                "max_width": 8,
+                "width": 8
+              }
+            ],
+            "unified_memory": false,
+            "vram_gb": 8.0
+          }
+        ],
+        "has_gpu": true,
+        "total_ram_gb": 16.0,
+        "unified_memory": false
+      }
+    }
+  }
+}

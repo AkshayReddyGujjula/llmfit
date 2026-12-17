@@ -43,7 +43,7 @@
             <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="GetModels_Busy" />
 
             <!-- ============ hf-search ============ -->
-            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
+            <Border x:Name="SearchCard" Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="Search Hugging Face" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
