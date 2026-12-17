@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using LlmFitWindows.Core.Settings;
 
 namespace LlmFitWindows.App;
 
@@ -25,14 +26,18 @@ public sealed partial class SingleInstance : IDisposable
     private Action<string[]>? _handler;
     private int _disposed;
 
-    private SingleInstance(string key)
+    private SingleInstance(string key, bool packaged)
     {
-        var scope = $"{key}.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+        var scope = $"{key}.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}"
+            + (packaged ? ".Packaged" : "");
         _pipeName = scope + ".Activate";
         _mutex = new Mutex(initiallyOwned: true, $@"Local\{scope}.Instance", out _ownsMutex);
     }
 
-    public static SingleInstance Claim(string key) => new(key);
+    public static SingleInstance Claim(string key) => new(key, StorePackage.IsPackaged);
+
+    /// <summary>For tests: the same claim with the packaged marker chosen directly.</summary>
+    internal static SingleInstance Claim(string key, bool packaged) => new(key, packaged);
 
     public bool IsFirst => _ownsMutex;
 
