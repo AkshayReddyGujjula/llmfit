@@ -247,9 +247,9 @@ public sealed partial class GetModelsPage : AppPageBase
         RenderDownload(s);
         RunPrerequisite.Visibility = Vis(s.ShowRunSetup);
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
-        RenderServer(s.Server, s.ServerNotice);
+        RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 
-        ChatStatusText.Text = s.Chat.Message ?? "";
+        ChatStatusText.Text = s.ChatText ?? "";
         ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
 
         // When a download or the server starts or ends, bring its part of the page into view (once per change, so
@@ -517,7 +517,7 @@ public sealed partial class GetModelsPage : AppPageBase
             : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
-    private void RenderServer(ServerState s, string? serverNotice)
+    private void RenderServer(ServerState s, string? serverNotice, bool needsLlamaCpp)
     {
         ServerStarting.Visibility = Vis(s.Phase == ServerPhase.Starting);
         if (s.Phase == ServerPhase.Starting)
@@ -541,6 +541,10 @@ public sealed partial class GetModelsPage : AppPageBase
                     break;
                 case ServerPhase.Ended:
                     ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
+                    break;
+                case ServerPhase.Failed when needsLlamaCpp:
+                    ServerResultBar.Show(NoticeKind.Error, "This needs llama.cpp on this PC",
+                        "Set it up as described above. llmfit looks for the model file first and said:");
                     break;
                 case ServerPhase.Failed:
                     ServerResultBar.Show(NoticeKind.Error, s.ListeningLine is null ? "llmfit run did not start the model" : "The server stopped with an error", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);

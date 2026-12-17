@@ -1,0 +1,10 @@
+{
+  "name": "get-models-no-llamacpp-empty",
+  "page": "GetModels",
+  "description": "Start server with an empty Model file box and no llama.cpp on this PC.",
+  "data": {
+    "showRunSetup": true,
+    "llamaCppRunToolsAvailable": false,
+    "serverNotice": "Type a model file name or path first."
+  }
+}

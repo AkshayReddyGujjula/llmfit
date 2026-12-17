@@ -121,6 +121,8 @@ public sealed record ChatState
     public bool Opened { get; init; }
     /// <summary>True while the terminal chat window is starting or open (its Stop button is on).</summary>
     public bool Running { get; init; }
+    /// <summary>No llama-cli was found for the window, so llmfit says in it what is missing: the model file first.</summary>
+    public bool WithoutLlamaCli { get; init; }
     public string? Message { get; init; }
 }
 
@@ -165,6 +167,30 @@ public sealed record GetModelsViewState
     /// starts or runs.</summary>
     public bool ShowRunSetup => !ServerRunning
         && (LlamaCppRunToolsAvailable == false || (Server.LlamaCppMissing && LlamaCppRunToolsAvailable is null));
+
+    /// <summary>Shown first when a start cannot work without llama.cpp. How to set it up stands above the buttons.</summary>
+    internal const string NeedsLlamaCpp = "This needs llama.cpp on this PC. Set it up as described above";
+
+    /// <summary><see cref="ServerNotice"/> as the page shows it.</summary>
+    public string? ServerNoticeText => LlamaCppFirst(ServerNotice);
+
+    /// <summary>The chat's message as the page shows it.</summary>
+    public string? ChatText => LlamaCppRunToolsAvailable == false && Chat.WithoutLlamaCli
+        ? NeedsLlamaCpp + ". " + Chat.Message
+        : LlamaCppFirst(Chat.Message);
+
+    /// <summary>llmfit looks for the model file before it looks for llama-server, so it names only the file when both
+    /// are missing.</summary>
+    public bool ModelAndLlamaCppMissing => LlamaCppRunToolsAvailable == false && Server.Phase == ServerPhase.Failed
+        && Server.ErrorLines is [var first, ..] && first.StartsWith("Model '", StringComparison.Ordinal) && first.EndsWith("' not found.", StringComparison.Ordinal);
+
+    /// <summary>A complaint about the Model file box names llama.cpp first when that is known to be missing.</summary>
+    private string? LlamaCppFirst(string? message) => LlamaCppRunToolsAvailable != false ? message : message switch
+    {
+        GetModelsSession.NoModelTyped => NeedsLlamaCpp + ", then type a model file name or path.",
+        GetModelsSession.SeveralFiles => NeedsLlamaCpp + ". " + message,
+        _ => message,
+    };
 
     /// <summary>True while the interactive terminal chat is starting or open (its Stop chat button is on).</summary>
     public bool ChatRunning => Chat.Running;
