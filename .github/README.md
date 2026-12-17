@@ -36,7 +36,7 @@ It needs 64-bit Windows 10 or 11. It has been tested on laptops and a desktop PC
 
 **Plan the hardware** a model needs, also for a PC you do not have yet.
 
-![The hardware one model needs: minimum and recommended](images/plan-dark.png)
+![The hardware one model needs: minimum and recommended](images/plan.png)
 
 It can also search Hugging Face, download a model, run it with llama.cpp, measure its real speed and refresh the model list. Speeds are llmfit's estimates until you run a benchmark.
 
