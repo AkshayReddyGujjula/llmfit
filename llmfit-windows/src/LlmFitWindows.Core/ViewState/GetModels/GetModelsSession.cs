@@ -843,11 +843,12 @@ public sealed class GetModelsSession
                 }
                 // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
                 var defaults = _host.Defaults;
+                var singleProgram = KnownRunTools() != false;
                 (startInfo, buildWhy, withoutLlamaCli) = await _chatFolders.RunAsync(
                     () =>
                     {
-                        var start = ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why);
-                        return (start, why, start is not null && ChatTerminal.LlamaCli(start.Environment["PATH"]) is null);
+                        var start = ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, singleProgram, out var why);
+                        return (start, why, start is not null && ChatTerminal.ChatProgram(start.Environment["PATH"], singleProgram) is null);
                     },
                     ChatNoAnswer, startCts.Token).ConfigureAwait(false);
             }
