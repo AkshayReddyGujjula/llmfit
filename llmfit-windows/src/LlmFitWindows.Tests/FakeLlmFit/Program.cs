@@ -19,6 +19,7 @@ using System.Text.Json;
 //        { "rubbish_bytes": 3000000 }, // write that much non-JSON to stdout
 //        { "repeat": { "text": "x", "times": 1000, "err": true } }, // write a text many times; without "times" until killed
 //        { "half_file": "<path>" }, // write the first half of a file (a cut-off document)
+//        { "save": { "path": "C:\\m\\a.gguf", "text": "x" } }, // as llmfit: write a.gguf.part, then move it over a.gguf
 //        { "hang": true }           // sleep for ten minutes (a hang; the test must kill it)
 //      ],
 //      "exit": 0                    // exit code at the end
@@ -114,6 +115,18 @@ if (scenarioDoc is not null)
                     {
                         var b = File.ReadAllBytes(p.Value.GetString()!);
                         Out(stdout, b.AsSpan(0, b.Length / 2));
+                        break;
+                    }
+                    case "save":
+                    {
+                        var path = p.Value.GetProperty("path").GetString()!;
+                        File.WriteAllText(path + ".part", p.Value.GetProperty("text").GetString());
+                        try { File.Move(path + ".part", path, overwrite: true); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            Out(stderr, Encoding.UTF8.GetBytes($"\nDownload failed: Failed to finalize download: {ex.Message}\n"));
+                            return 1;
+                        }
                         break;
                     }
                     case "sleep_ms": Thread.Sleep(p.Value.GetInt32()); break;

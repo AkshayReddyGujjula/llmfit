@@ -69,6 +69,8 @@ public sealed record DownloadState
     public double? Percent { get; init; }
     /// <summary>llmfit's status text after the percent ("Downloading 0.1/0.4 GB").</summary>
     public string? Status { get; init; }
+    /// <summary>A question that waits for its answer. The download was stopped for it (<see cref="TaskPhase.Idle"/>).</summary>
+    public DownloadQuestion? Question { get; init; }
     /// <summary>The repo llmfit chose when it searched for the name ("Using first result: ...").</summary>
     public string? ChosenRepo { get; init; }
     /// <summary>Every stdout line except the progress redraws, as llmfit printed them.</summary>

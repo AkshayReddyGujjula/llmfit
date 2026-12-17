@@ -92,6 +92,9 @@ public static partial class ModelFiles
     /// <summary>The typed text when it is a full path already, else null. Does not look at the disk.</summary>
     public static string? FullPath(string text) => CleanPath(text) is var path && Path.IsPathFullyQualified(path) ? path : null;
 
+    /// <summary>A "mmproj" file: the part of a model that reads pictures. It cannot run on its own.</summary>
+    internal static bool IsHelper(string? name) => name?.Contains("mmproj", StringComparison.OrdinalIgnoreCase) == true;
+
     private static string Stem(ModelFile file) => OneSign(Path.GetFileNameWithoutExtension(file.Name));
 
     private static string OneSign(string name) => name.Replace('_', '-').Replace('.', '-');

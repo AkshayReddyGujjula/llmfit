@@ -30,6 +30,8 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
+    private ContentDialog? _question;
+    private DownloadQuestion? _asked;
     private int _modelLooks;
     private bool _fillModel;
     private ModelFileBox _model = new();
@@ -108,6 +110,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        _question?.Hide();
         if (Live is not null)
             _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text, ModelNow(), PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
@@ -265,7 +268,11 @@ public sealed partial class GetModelsPage : AppPageBase
             ResultPlace.RunButtons => RunButtons,
             _ => null,
         };
-        if (downloadDone && Live is { } live) _ = LoadModelFilesAsync(live, fill: true);
+        if (Live is { } live)
+        {
+            if (downloadDone) _ = LoadModelFilesAsync(live, fill: true);
+            if (s.Download.Question is { } question) _ = AskAsync(live, question);
+        }
         if (target is not null) ScrollTo(target, onScrolled);
         else onScrolled?.Invoke();
     }
@@ -707,6 +714,44 @@ public sealed partial class GetModelsPage : AppPageBase
     }
 
     private void CancelDownloadButton_Click(object sender, RoutedEventArgs e) => Live?.CancelDownload();
+
+    /// <summary>Asks before a download that would replace a file or is probably not what the person wants. Leaving the
+    /// page while the question is open is a No. One that comes while the page is away is asked on the next visit.</summary>
+    private async Task AskAsync(GetModelsSession s, DownloadQuestion question)
+    {
+        if (ReferenceEquals(_asked, question)) return;
+        _asked = question;
+        try
+        {
+            var answer = ContentDialogResult.None;
+            while (true)
+            {
+                if (!_loaded || XamlRoot is not { } root) return;
+                _question = new ContentDialog
+                {
+                    XamlRoot = root,
+                    Title = question.Title,
+                    Content = question.Text,
+                    PrimaryButtonText = question.Yes,
+                    CloseButtonText = question.No,
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                try
+                {
+                    answer = await _question.ShowAsync();
+                    break;
+                }
+                catch (COMException) // only one question at a time, and the app may be asking whether to close
+                {
+                    await Task.Delay(500);
+                }
+            }
+            await s.AnswerDownloadAsync(question, yes: answer == ContentDialogResult.Primary && _loaded);
+            if (_loaded) (DownloadButton.IsEnabled ? DownloadButton : CancelDownloadButton).Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: question before a download"); }
+        finally { _question = null; }
+    }
 
     // ---------------- model file ----------------
 
