@@ -28,10 +28,28 @@ public sealed partial class SingleInstance : IDisposable
 
     private SingleInstance(string key, bool packaged)
     {
-        var scope = $"{key}.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}"
+        var scope = $"{key}.{AccountId}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}"
             + (packaged ? ".Packaged" : "");
         _pipeName = scope + ".Activate";
         _mutex = new Mutex(initiallyOwned: true, $@"Local\{scope}.Instance", out _ownsMutex);
+    }
+
+    /// <summary>The Windows account's SID, so two accounts with the same short name never share one lock and pipe.</summary>
+    private static string AccountId
+    {
+        get
+        {
+            try
+            {
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (!string.IsNullOrWhiteSpace(identity.User?.Value)) return identity.User.Value;
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or PlatformNotSupportedException)
+            {
+                // Fall back to the short name on a system without a Windows account identity.
+            }
+            return Environment.UserName;
+        }
     }
 
     public static SingleInstance Claim(string key) => new(key, StorePackage.IsPackaged);
