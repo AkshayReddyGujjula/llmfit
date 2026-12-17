@@ -45,7 +45,12 @@ public sealed record SortKey(string Value, string Label)
 /// </summary>
 public sealed record ModelsQuery
 {
+    /// <summary>llmfit's own defaults: no flag, every maker.</summary>
     public static readonly ModelsQuery Default = new();
+
+    /// <summary>What the page starts with: the "Well-known makers" switch on. Most of llmfit's models are versions made by
+    /// the community, and for most of those llmfit knows no GGUF file that Get models could download.</summary>
+    public static readonly ModelsQuery Start = new() { Providers = KnownMakers.Providers };
 
     public ModelsSource Source { get; init; } = ModelsSource.Fit;
 
@@ -92,6 +97,10 @@ public sealed record ModelsQuery
     /// such a call, and the fit bar counts it (<c>--show-incompatible</c> only adds rows the count leaves out).</summary>
     public bool IsUnrestrictedFit => Source == ModelsSource.Fit && !HasFitFlags;
 
+    /// <summary>True for the table of plain <c>fit</c>: score order and no flag, whatever <see cref="Providers"/> says.</summary>
+    public bool IsPlainFit => this is { Source: ModelsSource.Fit, ToolUse: false, ShowIncompatible: false, Limit: null }
+        && string.Equals(Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The <c>fit</c> flags for this query. No provider selected passes no <c>--providers</c> (that would
     /// mean every provider); the page shows no rows instead.</summary>
     public FitOptions ToFitOptions() => new()
@@ -131,7 +140,7 @@ public sealed record PicksQuery
     /// <summary>What the page starts with: only models llmfit rates for llama.cpp (<c>--runtime llamacpp</c>), because that
     /// is what Get models can download and run. On a PC with an NVIDIA card llmfit also rates models for vLLM, which this
     /// app cannot run. On other PCs the picks are the same with and without it.</summary>
-    public static readonly PicksQuery Start = new() { Runtime = "llamacpp" };
+    public static readonly PicksQuery Start = new() { Runtime = "llamacpp", Providers = ModelsQuery.Start.Providers };
 
     /// <summary>llmfit's default limit for recommend.</summary>
     public const int DefaultLimit = 5;
@@ -184,6 +193,10 @@ public sealed record PicksQuery
             + (Providers is null ? "" : ", from well-known makers")
             + (Runtime is null ? "" : ", estimated for " + LlmFitTerms.ShowRuntime(Runtime));
     }
+
+    /// <summary>The line in place of the picks when llmfit has none.</summary>
+    public string NoPicks() => "llmfit found no model for this choice that fits this PC."
+        + (Providers is null ? "" : " Well-known makers is on. Turn it off to see models from everyone.");
 
     /// <summary>The llmfit command that gives the same picks, for the tooltip.</summary>
     public string CommandText()

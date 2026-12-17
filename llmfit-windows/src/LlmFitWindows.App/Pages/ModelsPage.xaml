@@ -304,6 +304,13 @@
                 </Border>
 
                 <TextBlock x:Name="CatalogueNote" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                <models:ModelsWrapPanel x:Name="MakersLine" HorizontalSpacing="12" VerticalSpacing="4" Visibility="Collapsed">
+                    <TextBlock x:Name="MakersLineText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="Models_MakersLine" />
+                    <Button x:Name="ShowAllMakersButton" Content="Show all models" VerticalAlignment="Center" Click="ShowAllMakers_Click"
+                            AutomationProperties.AutomationId="Models_ShowAllMakers" AutomationProperties.Name="Show all models. Turns Well-known makers off"
+                            ToolTipService.ToolTip="Turns Well-known makers off" />
+                </models:ModelsWrapPanel>
                 <TextBlock x:Name="CountText" Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="Models_Count" />
                 <!-- Why the rows on screen may not match the controls yet (an older result while llmfit runs), and when

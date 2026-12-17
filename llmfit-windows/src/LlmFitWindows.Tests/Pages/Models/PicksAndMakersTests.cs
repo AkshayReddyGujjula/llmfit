@@ -46,7 +46,6 @@ public sealed class PicksAndMakersTests
         Assert.False(KnownMakers.IsChoice([]));
         Assert.False(KnownMakers.IsChoice([.. KnownMakers.Providers.Skip(1)]));
         Assert.False(KnownMakers.IsChoice([.. KnownMakers.Providers.Skip(1), "unsloth"]));
-        Assert.Null(ModelsQuery.Default.Providers); // off at the start
     }
 
     [Fact]
@@ -111,12 +110,12 @@ public sealed class PicksAndMakersTests
     public void The_first_picks_are_models_for_llama_cpp()
     {
         Assert.Equal("llamacpp", PicksQuery.Start.Runtime);
-        Assert.Equal(PicksQuery.Default, PicksQuery.Start with { Runtime = null, Capabilities = PicksQuery.Default.Capabilities, Licenses = PicksQuery.Default.Licenses });
+        Assert.Equal(PicksQuery.Default, PicksQuery.Start with { Runtime = null, Providers = null, Capabilities = PicksQuery.Default.Capabilities, Licenses = PicksQuery.Default.Licenses });
         Assert.Contains("--runtime=llamacpp", LlmFitCommands.Recommend(PicksQuery.Start.ToRecommendOptions()).ToArgumentList());
-        Assert.Equal("Picked by llmfit for this PC, estimated for llama.cpp", PicksQuery.Start.Sentence());
+        Assert.Equal("Picked by llmfit for this PC, estimated for llama.cpp", (PicksQuery.Start with { Providers = null }).Sentence());
         Assert.Equal("Picked by llmfit for this PC, for coding, from well-known makers, estimated for llama.cpp",
             (PicksQuery.Start with { UseCase = "coding", Providers = KnownMakers.Providers }).Sentence());
-        Assert.Equal("The same as: llmfit recommend --runtime=llamacpp", PicksQuery.Start.CommandText());
+        Assert.Equal("The same as: llmfit recommend --runtime=llamacpp", (PicksQuery.Start with { Providers = null }).CommandText());
 
         var t = Table("""
             {"models":[
@@ -125,9 +124,10 @@ public sealed class PicksAndMakersTests
               {"name":"a/coder","fit_level":"Good","category":"Coding","runtime":"llama.cpp"},
               {"name":"a/chat","fit_level":"Good","category":"Chat","runtime":"llama.cpp"}]}
             """);
-        Assert.Equal(["a/coder", "a/chat"], Names(PicksFromFit.Read(PicksQuery.Start, t)));
-        Assert.Equal(["a/coder"], Names(PicksFromFit.Read(PicksQuery.Start with { UseCase = "coding" }, t)));
-        Assert.Equal(["a/coder-AWQ", "a/coder-bitnet", "a/coder", "a/chat"], Names(PicksFromFit.Read(PicksQuery.Start with { Runtime = null }, t)));
+        var start = PicksQuery.Start with { Providers = null };
+        Assert.Equal(["a/coder", "a/chat"], Names(PicksFromFit.Read(start, t)));
+        Assert.Equal(["a/coder"], Names(PicksFromFit.Read(start with { UseCase = "coding" }, t)));
+        Assert.Equal(["a/coder-AWQ", "a/coder-bitnet", "a/coder", "a/chat"], Names(PicksFromFit.Read(start with { Runtime = null }, t)));
         // With Any chosen, a pick that needs something else than llama.cpp says so on its face.
         Assert.Equal(["a · Coding · Needs vLLM", "a · Coding · Needs bitnet.cpp", "a · Coding", "a · Chat"], t.Rows.Select(r => PickCardView.From(r).SubLine));
         Assert.EndsWith("Needs vLLM", PickCardView.From(t.Rows[0]).AccessibleName, StringComparison.Ordinal);
@@ -150,7 +150,7 @@ public sealed class PicksAndMakersTests
         Assert.False(PicksFromFit.CanAnswer(q, t with { Limit = 50 }));
         Assert.False(PicksFromFit.CanAnswer(q, t with { ToolUse = true }));
         Assert.True(PicksFromFit.CanAnswer(q, t with { Filters = ModelsFilters.None with { Fit = FitFilter.Perfect } }));
-        Assert.True(PicksFromFit.CanAnswer(PicksQuery.Start, t)); // the first picks come from the one fit call
+        Assert.True(PicksFromFit.CanAnswer(PicksQuery.Start, ModelsQuery.Start)); // the first picks come from the one fit call
         Assert.False(PicksFromFit.CanAnswer(q with { Runtime = "vllm" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { ForceRuntime = "vllm" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { Capabilities = ["vision"] }, t));
@@ -213,6 +213,68 @@ public sealed class PicksAndMakersTests
         Assert.Null(cache.TableMatching(Makers with { Providers = ["Meta"] }));
     }
 
+    // ----- the switch is on at the start -----
+
+    [Fact]
+    public void The_page_starts_with_the_well_known_makers()
+    {
+        Assert.True(KnownMakers.IsChoice(ModelsQuery.Start.Providers));
+        Assert.True(KnownMakers.IsChoice(PicksQuery.Start.Providers));
+        Assert.True(ModelsQuery.Start.SameCall(Makers));
+        // Turning it off leaves llmfit's plain table.
+        Assert.True((ModelsQuery.Start with { Providers = null }).SameCall(ModelsQuery.Default));
+    }
+
+    /// <summary>The first call is the same plain fit as before the switch was on: it gives the makers' rows, the counts of
+    /// all models, and the table for the switch off.</summary>
+    [Fact]
+    public void The_switch_alone_asks_llmfit_for_every_model()
+    {
+        Assert.Equal("--no-dashboard fit --json", string.Join(' ', LlmFitCommands.Fit(KnownMakers.CallFor(ModelsQuery.Start).ToFitOptions()).ToArgumentList()));
+        Assert.True(KnownMakers.CallFor(ModelsQuery.Start).IsUnrestrictedFit);
+        // With another flag, another order or a hand-made choice llmfit is asked for exactly that.
+        foreach (var q in new[]
+                 {
+                     ModelsQuery.Default, Makers with { Sort = "tps" }, Makers with { ToolUse = true }, Makers with { Limit = 5 },
+                     Makers with { ShowIncompatible = true }, Makers with { Source = ModelsSource.Catalogue }, Makers with { Providers = ["Meta"] },
+                     Makers with { Providers = [] },
+                 })
+            Assert.Same(q, KnownMakers.CallFor(q));
+        Assert.Equal("tiny", KnownMakers.CallFor(Makers with { Search = "tiny" }).Search);
+    }
+
+    [Fact]
+    public void The_table_says_that_the_switch_is_on()
+    {
+        Assert.Equal("Well-known makers is on. The table has 794 of 16,858 models.", KnownMakers.TableLine(Makers, 794, 16858));
+        Assert.Equal("Well-known makers is on. The table has only their models.", KnownMakers.TableLine(Makers, 794, null));
+        Assert.Equal("Well-known makers is on. The table has only their models.", KnownMakers.TableLine(Makers with { Limit = 5 }, 5, 16858));
+        Assert.Null(KnownMakers.TableLine(ModelsQuery.Default, 16858, 16858));
+        Assert.Null(KnownMakers.TableLine(Makers with { Source = ModelsSource.Catalogue }, 3, 3));
+        Assert.Null(KnownMakers.TableLine(Makers with { Providers = ["Meta"] }, 3, 16858));
+        Assert.Equal("llmfit found no model for this choice that fits this PC.", PicksQuery.Default.NoPicks());
+        Assert.EndsWith("Well-known makers is on. Turn it off to see models from everyone.", PicksQuery.Start.NoPicks(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A search for a model of somebody else finds nothing in the table while the switch is on. The page says so and
+    /// offers all models. A search without any hit in llmfit is not the switch's doing.</summary>
+    [Fact]
+    public void A_search_that_the_switch_hides_says_so()
+    {
+        static IReadOnlyList<ModelRowView> Hits(params string[] names) => names.Select(n => new ModelRowView { Name = n }).ToList();
+        var rows = Table("""{"models":[{"name":"meta/a","provider":"Meta","fit_level":"Good"}]}""").Rows;
+        var search = Makers with { Search = "tinyllama" };
+
+        var hidden = ModelsView.Build(search, rows, Hits("TinyLlama/x", "other/y"));
+        Assert.Equal(ModelsEmpty.SearchNotByMakers, hidden.Empty);
+        Assert.Equal("No model in this table matches 'tinyllama'", hidden.EmptyTitle);
+        Assert.Equal("Well-known makers is on, so the table has only their models. llmfit search found 2 model(s) for these words in its whole catalogue.", hidden.EmptyBody);
+
+        Assert.Equal(ModelsEmpty.NoSearchMatch, ModelsView.Build(search, rows, []).Empty);
+        Assert.Equal(ModelsEmpty.SearchNotInFit, ModelsView.Build(search with { Providers = null }, rows, Hits("other/y")).Empty);
+        Assert.Equal(ModelsEmpty.None, ModelsView.Build(search, rows, Hits("meta/a", "other/y")).Empty);
+    }
+
     // ----- against the engine -----
 
     /// <summary>The makers table read from the table for everyone holds exactly the rows, in the order and with the
@@ -248,7 +310,7 @@ public sealed class PicksAndMakersTests
         Assert.True(table.IsReady, table.Message);
         foreach (var (label, useCase, _) in PicksQuery.Purposes)
         {
-            foreach (var start in new[] { PicksQuery.Default, PicksQuery.Start })
+            foreach (var start in new[] { PicksQuery.Default, PicksQuery.Start with { Providers = null } })
             {
                 // Ten instead of five, so a difference further down shows too.
                 var q = start with { UseCase = useCase, Limit = 10 };
