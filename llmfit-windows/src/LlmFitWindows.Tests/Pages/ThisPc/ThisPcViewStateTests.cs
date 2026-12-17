@@ -59,7 +59,7 @@ public sealed class ThisPcViewStateTests
     [InlineData(false, null, "llama-server.exe", "Not checked by llmfit")]
     [InlineData(false, "llama-cli.exe", "llama-server.exe", "Not checked by llmfit")]
     [InlineData(false, " ", null, "Not running")]
-    [InlineData(true, null, null, "Running")]
+    [InlineData(true, null, null, "Something answers on its port")]
     [InlineData(null, "llama-cli.exe", null, "-")]
     public void Llama_server_status_distinguishes_a_skipped_probe(bool? running, string? cli, string? server, string expected)
     {
