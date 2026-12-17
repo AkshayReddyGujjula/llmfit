@@ -23,6 +23,8 @@ public sealed class BenchmarkRemoteStoreTests
     [InlineData("[::1]:8080", null, null, false)]
     [InlineData("0.0.0.0:8080", null, null, false)]
     [InlineData("this-pc", null, null, false)]
+    [InlineData("this-pc.local", null, null, false)]
+    [InlineData("http://localhost:8080", null, null, false)]
     public async Task ThroughputKeepsPossibleRemoteRunsOutOfTheModelsStore(
         string? typed, string? ollama, string? ferrum, bool isolated)
     {
@@ -44,7 +46,7 @@ public sealed class BenchmarkRemoteStoreTests
                 ["DOCKER_MODEL_RUNNER_HOST"] = null,
             },
         });
-        if (typed == "this-pc") typed = Environment.MachineName + ":8080";
+        if (typed?.StartsWith("this-pc") == true) typed = typed.Replace("this-pc", Environment.MachineName) + ":8080";
         var request = new BenchmarkRequest
         {
             Url = typed,

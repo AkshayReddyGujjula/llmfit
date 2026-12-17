@@ -183,8 +183,9 @@ internal static class BenchmarkStore
         var host = uri.Host.Trim('[', ']').TrimEnd('.');
         if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) return true;
         if (IPAddress.TryParse(host, out var ip)) return IsLocalIp(ip);
-        if (host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
-        try { return host.Equals(Dns.GetHostName(), StringComparison.OrdinalIgnoreCase); }
+        var name = host.Split('.')[0]; // "this-pc.local" and "this-pc.company.com" are this PC too
+        if (name.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
+        try { return name.Equals(Dns.GetHostName().Split('.')[0], StringComparison.OrdinalIgnoreCase); }
         catch (SocketException) { return false; }
     }
 
