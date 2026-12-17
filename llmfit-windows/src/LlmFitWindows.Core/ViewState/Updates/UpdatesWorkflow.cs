@@ -14,10 +14,31 @@ public sealed record CatalogueUpdateOptions(ulong? Trending = null, ulong? Downl
 
 public sealed record CatalogueStatus(string Text, bool Failed)
 {
-    /// <summary>What llmfit's "No cache found" (llmfit-tui/src/main.rs, run_update) means, shown above its own text.</summary>
-    public string? Meaning => !Failed && Text.StartsWith("No cache found", StringComparison.Ordinal) ? NoUpdateMeaning : null;
+    /// <summary>What llmfit's own cache text means, shown above it: no cache file yet, or a cache file llmfit
+    /// could not read (it then reports the file with "Models: 0" and uses its built-in list).</summary>
+    public string? Meaning => !Failed && Text.StartsWith("No cache found", StringComparison.Ordinal) ? NoUpdateMeaning
+        : !Failed && HasUnreadableCache(Text) ? UnreadableMeaning : null;
     public const string NoUpdateMeaning =
         "llmfit found no downloaded update for your Windows account. It uses its built-in model list. Choose Update to fetch the latest models.";
+    public const string UnreadableMeaning =
+        "The saved model list could not be read, so llmfit uses its built-in list until you choose Update to fetch it again.";
+
+    private static bool HasUnreadableCache(string text)
+    {
+        var hasCacheFile = false;
+        var zeroModels = false;
+        foreach (var rawLine in text.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("Cache file", StringComparison.Ordinal)) hasCacheFile = true;
+            else if (line.StartsWith("Models", StringComparison.Ordinal))
+            {
+                var colon = line.IndexOf(':');
+                zeroModels = colon >= 0 && line[(colon + 1)..].Trim() == "0";
+            }
+        }
+        return hasCacheFile && zeroModels;
+    }
 
     internal static CatalogueStatus FromResult(LlmFitResult<string> result) =>
         !string.IsNullOrWhiteSpace(result.Stderr) ? new(result.Stderr, true)
