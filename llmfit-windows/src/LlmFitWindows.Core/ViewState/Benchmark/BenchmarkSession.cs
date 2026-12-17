@@ -241,6 +241,7 @@ public sealed class BenchmarkSession
             SetStartNotice(GetModelsSession.StartingMessage);
             return new LongStart(false, null, GetModelsSession.StartingMessage);
         }
+        inv = BenchmarkStore.IsolateIfRemote(inv, r, _host.Defaults);
         RaiseChanged();
         var op = new object();
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
