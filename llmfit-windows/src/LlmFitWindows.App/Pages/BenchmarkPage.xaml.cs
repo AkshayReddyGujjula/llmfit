@@ -244,7 +244,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             catch (FormatException ex) { error = ex.Message; return false; }
         }
         ulong? runs = null;
-        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Number of runs"))
+        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 1, uint.MaxValue, out runs, out error, "Number of runs"))
             return false;
         request = new BenchmarkRequest
         {
