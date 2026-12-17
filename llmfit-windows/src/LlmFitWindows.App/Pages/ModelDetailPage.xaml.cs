@@ -142,8 +142,10 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Never leave the page on Loading: show the error state, with the details in the log only.
+            Program.Log.LogError(ex, "Model detail: the call failed unexpectedly.");
             if (!_loaded || gen != _loadGen) return;
-            ErrorReporter.Report(ex, "Model detail: load");
+            ApplyState(ModelDetailViewStateBuilder.Unexpected(modelName));
         }
         finally
         {

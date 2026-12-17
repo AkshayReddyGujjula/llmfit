@@ -77,6 +77,18 @@ public sealed record ModelsLoad
         Message = "The table could not be loaded. The details are in the app's log. Try again.",
     };
 
+    /// <summary>The same for the search. The count line puts "The search did not run: " before it.</summary>
+    public static ModelsLoad UnexpectedSearch { get; } = Unexpected with
+    {
+        Message = "Something went wrong in the app. The details are in the app's log. Press Enter or Refresh (F5) to try again.",
+    };
+
+    /// <summary>The same for the top picks.</summary>
+    public static ModelsLoad UnexpectedPicks { get; } = Unexpected with
+    {
+        Message = "The top picks could not be loaded. The details are in the app's log. Refresh (F5) tries again.",
+    };
+
     public bool IsReady => Outcome == ModelsOutcome.Ready;
 
     /// <summary>The heading for an outcome that is not Ready (the runner's sentence goes under it).</summary>

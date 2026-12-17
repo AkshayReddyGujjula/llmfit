@@ -393,13 +393,15 @@ public sealed partial class ModelsPage : AppPageBase
         var gen = ++_systemGen;
         var stamp = Session.EngineStamp ?? "";
         _systemRunning = true;
-        var specs = await ModelsLoader.SystemAsync(Client, Globals, ct);
-        if (gen != _systemGen) return;
-        _systemRunning = false;
-        TakeSystem(specs, stamp);
-        RenderRunning();
-        RenderStrip();
+        void Draw() { RenderRunning(); RenderStrip(); }
+        await GuardedCall.RunAsync(() => ModelsLoader.SystemAsync(Client, Globals, ct), () => gen == _systemGen,
+            ended: () => _systemRunning = false,
+            take: specs => { TakeSystem(specs, stamp); Draw(); },
+            failed: Draw,
+            log: ex => LogFailed(ex, "system"));
     }
+
+    private static void LogFailed(Exception ex, string call) => Program.Log.LogError(ex, "Models: the {Call} call failed unexpectedly.", call);
 
     private void TakeSystem(SystemSpecs? specs, string stamp)
     {
@@ -523,17 +525,22 @@ public sealed partial class ModelsPage : AppPageBase
         var gen = ++_rawGen;
         _rawRunning = true;
         Render();
-        var (load, raw) = await ModelsLoader.RawParamsAsync(Client, Globals, ct);
-        if (gen != _rawGen) return;
-        _rawRunning = false;
-        if (raw is not null)
-        {
-            _raw = raw;
-            if (_visit is { } visit) Session.Cache.StoreRawParams(visit, raw);
-        }
-        else if (load.Outcome != ModelsOutcome.Cancelled)
-            Session.RawParamsProblem = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
-        Render();
+        await GuardedCall.RunAsync(() => ModelsLoader.RawParamsAsync(Client, Globals, ct), () => gen == _rawGen,
+            ended: () => _rawRunning = false,
+            take: answer =>
+            {
+                var (load, raw) = answer;
+                if (raw is not null)
+                {
+                    _raw = raw;
+                    if (_visit is { } visit) Session.Cache.StoreRawParams(visit, raw);
+                }
+                else if (load.Outcome != ModelsOutcome.Cancelled)
+                    Session.RawParamsProblem = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
+                Render();
+            },
+            failed: () => { Session.RawParamsProblem = ModelsLoad.Title(ModelsOutcome.Unexpected); Render(); },
+            log: ex => LogFailed(ex, "list"));
     }
 
     private async void StartSearch()
@@ -554,9 +561,15 @@ public sealed partial class ModelsPage : AppPageBase
         var gen = ++_searchGen;
         _searchRunning = true;
         Render();
-        var load = await ModelsLoader.SearchAsync(Client, text, Globals, ct);
-        if (gen != _searchGen) return;
-        _searchRunning = false;
+        await GuardedCall.RunAsync(() => ModelsLoader.SearchAsync(Client, text, Globals, ct), () => gen == _searchGen,
+            ended: () => _searchRunning = false,
+            take: load => TakeHits(text, load),
+            failed: () => TakeHits(text, ModelsLoad.UnexpectedSearch),
+            log: ex => LogFailed(ex, "search"));
+    }
+
+    private void TakeHits(string text, ModelsLoad load)
+    {
         // A stopped search leaves the last finished hits on screen (marked as older) and is not kept.
         if (load.Outcome == ModelsOutcome.Cancelled && _hits is { IsReady: true })
         {
@@ -628,11 +641,19 @@ public sealed partial class ModelsPage : AppPageBase
         var ended = _picksEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _picksRunning = true;
         PicksChanged();
-        PicksLoad load;
-        try { load = await ModelsLoader.PicksAsync(Client, q, Globals, ct); }
-        finally { ended.TrySetResult(); }
-        if (gen != _picksGen) return;
-        _picksRunning = false;
+        await GuardedCall.RunAsync(async () =>
+            {
+                try { return await ModelsLoader.PicksAsync(Client, q, Globals, ct); }
+                finally { ended.TrySetResult(); }
+            }, () => gen == _picksGen,
+            ended: () => _picksRunning = false,
+            take: load => TakePicks(q, load),
+            failed: () => TakePicks(q, new PicksLoad { Load = ModelsLoad.UnexpectedPicks }),
+            log: ex => LogFailed(ex, "recommend"));
+    }
+
+    private void TakePicks(PicksQuery q, PicksLoad load)
+    {
         if (load.Load.Outcome == ModelsOutcome.Cancelled && _picks is { Load.IsReady: true })
         {
             PicksChanged();
