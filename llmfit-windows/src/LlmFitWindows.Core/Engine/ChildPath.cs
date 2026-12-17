@@ -25,7 +25,35 @@ internal static class ChildPath
         if (!KeepsWmic) env["PATH"] = WithoutWmic(env["PATH"]!);
     }
 
-    internal static string WithoutWmic(string path) => string.Join(';', path.Split(';')
+    /// <summary>The entries of a PATH as Windows programs read it: a ";" inside quotes belongs to the folder's name. With a
+    /// quote that is never closed, every ";" counts. The entries keep their quotes.</summary>
+    internal static IEnumerable<string> Split(string? path)
+    {
+        path ??= "";
+        if (!path.Contains('"') || path.Count(c => c == '"') % 2 != 0) return path.Split(';');
+        var entries = new List<string>();
+        var (start, quoted) = (0, false);
+        for (var i = 0; i < path.Length; i++)
+        {
+            if (path[i] == '"') quoted = !quoted;
+            else if (path[i] == ';' && !quoted)
+            {
+                entries.Add(path[start..i]);
+                start = i + 1;
+            }
+        }
+        entries.Add(path[start..]);
+        return entries;
+    }
+
+    /// <summary>One folder as one entry of PATH.</summary>
+    private static string Entry(string? folder)
+    {
+        var name = (folder ?? "").Trim().Trim('"').TrimEnd(';');
+        return name.Contains(';') ? $"\"{name}\"" : name;
+    }
+
+    internal static string WithoutWmic(string path) => string.Join(';', Split(path)
         .Where(folder => !folder.Trim().Trim('"').TrimEnd('\\').EndsWith(@"\system32\wbem", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>True on a PC with a separate AMD or Intel Arc card. Where PowerShell is blocked, wmic is llmfit's only way to
@@ -74,9 +102,10 @@ internal static class ChildPath
         if (string.IsNullOrWhiteSpace(llamaCpp))
             llamaCpp = ofWindows("LLAMA_CPP_PATH", EnvironmentVariableTarget.User) ?? ofWindows("LLAMA_CPP_PATH", EnvironmentVariableTarget.Machine);
         env.TryGetValue("PATH", out var own);
-        string?[] paths = [llamaCpp, own, ofWindows("PATH", EnvironmentVariableTarget.Machine), ofWindows("PATH", EnvironmentVariableTarget.User)];
+        string?[] paths = [own, ofWindows("PATH", EnvironmentVariableTarget.Machine), ofWindows("PATH", EnvironmentVariableTarget.User)];
         env["PATH"] = string.Join(';', paths
-            .SelectMany(p => (p ?? "").Split(';'))
+            .SelectMany(Split)
+            .Prepend(Entry(llamaCpp))
             .Where(folder => !string.IsNullOrWhiteSpace(folder))
             .DistinctBy(folder => folder.Trim().Trim('"').TrimEnd('\\'), StringComparer.OrdinalIgnoreCase));
     }
