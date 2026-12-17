@@ -96,6 +96,14 @@ public sealed class DownloadQuestionTests : IDisposable
     }
 
     [Fact]
+    public async Task ATypedBudget_IsNamedAsTyped()
+    {
+        Plays("Warning: No quantization fits within 0 GB. Downloading smallest: m.gguf (0.4 GB)\n\n", "m.gguf", beforeFile: 3000, size: "0.4 GB"); // llmfit rounds it
+        var question = (await RunAsync(new DownloadRequest { Model = "a/b", Budget = 0.1 })).Question;
+        Assert.Equal("llmfit found no file that fits a memory budget of 0.1 GB. It would download m.gguf (0.4 GB). Download it anyway?", question!.Text);
+    }
+
+    [Fact]
     public async Task TooBigForTheBudget_IsAskedWithTheWholeSize()
     {
         Plays("Warning: No quantization fits within 4 GB. Downloading smallest: m-00003-of-00003.gguf (1.0 GB)\n\n" +

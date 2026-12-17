@@ -21,7 +21,7 @@ public sealed class NetworkFoldersTests
     }
 
     [Fact]
-    public void ASilentServerIsLeftOut_TheOthersStayInTheirOrder()
+    public void AServerThatIsSilentOrGoneIsLeftOut_TheOthersStayInTheirOrder()
     {
         using var never = new ManualResetEventSlim();
         try
@@ -29,11 +29,11 @@ public sealed class NetworkFoldersTests
             var folders = Folders(folder => { if (folder.Contains("silent")) never.Wait(); return folder.Contains("good"); }, TimeSpan.FromSeconds(5));
             const string path = @"C:\a;\\silent\one;\\good\tools;""\\silent\t;wo"";\\answers\not-there;C:\b";
 
-            Assert.Equal(@"C:\a;\\good\tools;\\answers\not-there;C:\b", folders.WithoutSilent(path));
+            Assert.Equal(@"C:\a;\\good\tools;C:\b", folders.WithoutSilent(path));
 
             // The answers count for a while: no second question and no second wait.
             var again = Stopwatch.StartNew();
-            Assert.Equal(@"C:\a;\\good\tools;\\answers\not-there;C:\b", folders.WithoutSilent(path));
+            Assert.Equal(@"C:\a;\\good\tools;C:\b", folders.WithoutSilent(path));
             Assert.True(again.ElapsedMilliseconds < 4000, $"waited again: {again.ElapsedMilliseconds} ms");
             Assert.Equal(4, _asked.Count);
         }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace LlmFitWindows.Core.ViewState.GetModels;
@@ -34,7 +35,7 @@ public sealed partial record DownloadQuestion
 
         var what = plan.Files.Count > 1 ? $"{first} ({plan.Size} in {plan.Files.Count} parts)" : $"{first} ({plan.Size})";
         var text = new List<string>();
-        if (tooBig) text.Add($"llmfit found no file that fits a memory budget of {plan.OverBudget} GB. It would download {what}.");
+        if (tooBig) text.Add($"llmfit found no file that fits a memory budget of {request.Budget?.ToString(CultureInfo.InvariantCulture) ?? plan.OverBudget} GB. It would download {what}.");
         else if (helper) text.Add($"llmfit chose {what}.");
         if (helper) text.Add("This is only the helper file for pictures, it cannot run on its own. To get the model, type a quantization, for example Q4_K_M.");
         if (there.Count == 1) text.Add($"{there[0]} is already in {plan.Folder}.");

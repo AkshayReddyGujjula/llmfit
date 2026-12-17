@@ -5,8 +5,9 @@ namespace LlmFitWindows.Core.Engine;
 /// <summary>
 /// llmfit looks into every folder of PATH for several programs. When a folder is on a server that gives no answer, for
 /// example the laptop is not in the office, Windows waits each time, for minutes in all, and the call ends without a
-/// result. So before a start every network folder of PATH is asked once, all at the same time, and those without an answer
-/// are left out of PATH for this call. Without a network folder on PATH nothing is asked and nothing changes.
+/// result. So before a start every network folder of PATH is asked once, all at the same time, and those that are not there
+/// or give no answer are left out of PATH for this call. "Not there" counts too: for some seconds after a wait Windows
+/// gives this answer at once, and then waits again. Without a network folder on PATH nothing is asked or changed.
 /// </summary>
 /// <param name="onNetwork">Whether a folder is on the network. Must not ask the server.</param>
 /// <param name="exists">Asks for the folder. May hang.</param>
@@ -21,7 +22,7 @@ internal sealed class NetworkFolders(Func<string, bool> onNetwork, Func<string, 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Question> _questions = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>This PATH without the network folders that give no answer, all others in their order. Waits up to the
+    /// <summary>This PATH without the network folders that cannot be reached, all others in their order. Waits up to the
     /// patience when there are network folders, so never call it on the window's thread.</summary>
     public string WithoutSilent(string path)
     {
@@ -29,7 +30,7 @@ internal sealed class NetworkFolders(Func<string, bool> onNetwork, Func<string, 
         var asked = entries.Select(Name).Where(onNetwork).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (asked.Count == 0) return path;
         var questions = asked.Select(folder => (Folder: folder, Question: Ask(folder))).ToList(); // all at once, then wait
-        var silent = questions.Where(q => !Answers(q.Question)).Select(q => q.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var silent = questions.Where(q => !Reachable(q.Question)).Select(q => q.Folder).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return silent.Count == 0 ? path : string.Join(';', entries.Where(entry => !silent.Contains(Name(entry))));
     }
 
@@ -58,11 +59,11 @@ internal sealed class NetworkFolders(Func<string, bool> onNetwork, Func<string, 
     private bool Counts(Question q) =>
         (q.Answer.Result.Took <= patience || !q.Answer.Result.There) && Stopwatch.GetElapsedTime(q.Asked) - q.Answer.Result.Took < keep;
 
-    /// <summary>Whether the answer came in time, "there is no such folder" too. Waits only for what is left of the patience.</summary>
-    private bool Answers(Question q)
+    /// <summary>Whether the folder is there and said so in time. Waits only for what is left of the patience.</summary>
+    private bool Reachable(Question q)
     {
         var left = patience - Stopwatch.GetElapsedTime(q.Asked);
-        return (q.Answer.IsCompleted || left > TimeSpan.Zero && q.Answer.Wait(left)) && q.Answer.Result.Took <= patience;
+        return (q.Answer.IsCompleted || left > TimeSpan.Zero && q.Answer.Wait(left)) && q.Answer.Result.There && q.Answer.Result.Took <= patience;
     }
 
     /// <summary>True for \\server\share and for a drive letter that Windows has connected to one. Windows knows that itself,
