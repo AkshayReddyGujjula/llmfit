@@ -219,6 +219,9 @@ public sealed class BenchmarkSession
     public const string ServerStoppedMessage =
         "The model server from Get models stopped before the benchmark finished, so there is no result. Start the server again, then start the benchmark.";
 
+    public const string RunsRefusal =
+        "Number of runs must be a whole number from 1 to 4294967295.";
+
     /// <summary>Starts <c>bench --json</c>, waiting (without blocking) for the engine's version check. Refused with
     /// a reason when another long task runs or the engine is missing. The app's own model server may run: when it ends
     /// during a benchmark that uses it, the benchmark ends too, as <see cref="BenchProblem.ServerStopped"/>.</summary>
@@ -230,6 +233,11 @@ public sealed class BenchmarkSession
         {
             SetStartNotice(ex.Message);
             return new LongStart(false, null, ex.Message);
+        }
+        if (r.RunsU32 == 0 || (r.RunsU32 is null && r.Runs is <= 0))
+        {
+            SetStartNotice(RunsRefusal);
+            return new LongStart(false, null, RunsRefusal);
         }
         if (_host.Long.BlockedBy(LlmFitCommandKind.Bench) is { } busyKind)
         {
