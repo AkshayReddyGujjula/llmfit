@@ -559,6 +559,11 @@ public sealed class GetModelsSessionTests
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Failed, session.State.Files.Phase);
             Assert.Contains("Make sure this is a valid GGUF repository on HuggingFace.", session.State.Files.ErrorLines);
+            Assert.Equal(Repo, session.State.Files.RepositoryWithoutGguf);
+
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = "qwen2.5" }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            Assert.Equal(Repo, session.State.Download.RepositoryWithoutGguf); // the one llmfit names, not the typed word
         }
     }
 
@@ -1087,7 +1092,7 @@ public sealed class GetModelsSessionTests
             await Wait.UntilAsync(() => host.Long.BusyKind == LlmFitCommandKind.HfSearch);
             Assert.NotNull(session.State.Busy);
             Assert.NotNull(bench.State.Busy);
-            Assert.Contains("HuggingFace search", session.State.Busy);
+            Assert.Contains("Hugging Face search", session.State.Busy);
             await search;
             Assert.Null(session.State.Busy);
             Assert.Null(bench.State.Busy);

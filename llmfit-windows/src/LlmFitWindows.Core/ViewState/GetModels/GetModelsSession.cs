@@ -7,7 +7,7 @@ namespace LlmFitWindows.Core.ViewState.GetModels;
 /// <summary>What the user asked <c>download</c> for. Null values leave llmfit's own choice.</summary>
 public sealed record DownloadRequest
 {
-    /// <summary>A HuggingFace repo id, a known model name, or a search term (llmfit decides which).</summary>
+    /// <summary>A Hugging Face repo id, a known model name, or a search term (llmfit decides which).</summary>
     public required string Model { get; init; }
     public string? Quant { get; init; }
     /// <summary><c>--budget</c> in GB, as the user typed it.</summary>
@@ -601,7 +601,7 @@ public sealed class GetModelsSession
     public async Task<LongStart> StartServerAsync(RunRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) return RefuseServer("Type a model file name or path first.");
+        if (model.Length == 0) return RefuseServer(NoModelTyped);
         if (FolderProblem() is { } problem) return RefuseServer(problem);
         if (_host.Long.BusyKind is { } busyKind) return RefuseServer(LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseServer(BusyReason());
@@ -782,7 +782,7 @@ public sealed class GetModelsSession
     public async Task<ChatStart> OpenChatAsync(RunRequest r, CancellationToken ct = default)
     {
         var model = r.Model.Trim();
-        if (model.Length == 0) return RefuseChat(model, "Type a model file name or path first.");
+        if (model.Length == 0) return RefuseChat(model, NoModelTyped);
         if (FolderProblem() is { } problem) return RefuseChat(model, problem);
         if (_host.Long.BusyKind is { } busyKind) return RefuseChat(model, LlmFitMessages.Busy(LongCommandRunner.CommandWord(busyKind)));
         if (!BeginStart()) return RefuseChat(model, BusyReason());
@@ -830,6 +830,7 @@ public sealed class GetModelsSession
 
             System.Diagnostics.ProcessStartInfo? startInfo;
             string? buildWhy;
+            bool withoutLlamaCli;
             try
             {
                 if (await FindModelAsync(model, folder, startCts.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding) is not { } file)
@@ -839,8 +840,12 @@ public sealed class GetModelsSession
                 }
                 // Looks at the model file and for llama-cli in every folder on PATH, the user's llama.cpp folder first.
                 var defaults = _host.Defaults;
-                (startInfo, buildWhy) = await _chatFolders.RunAsync(
-                    () => (ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why), why),
+                (startInfo, buildWhy, withoutLlamaCli) = await _chatFolders.RunAsync(
+                    () =>
+                    {
+                        var start = ChatTerminal.Build(status.ExePath, defaults, r with { Model = file }, folder, out var why);
+                        return (start, why, start is not null && ChatTerminal.LlamaCli(start.Environment["PATH"]) is null);
+                    },
                     ChatNoAnswer, startCts.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -895,6 +900,7 @@ public sealed class GetModelsSession
                             Model = model,
                             Opened = true,
                             Running = true,
+                            WithoutLlamaCli = withoutLlamaCli,
                             Message = "A terminal window opened with llmfit's chat. Close that window or press Stop chat to end it.",
                         },
                     };
@@ -961,6 +967,7 @@ public sealed class GetModelsSession
                             Model = model,
                             Opened = _state.Chat.Opened,
                             Running = false,
+                            WithoutLlamaCli = _state.Chat.WithoutLlamaCli,
                             Message = consoleStillOpen
                                 ? "Terminal chat ended. The terminal window stays open so you can read its output."
                                 : "Terminal chat ended.",
@@ -1018,6 +1025,9 @@ public sealed class GetModelsSession
 
     /// <summary>Shown while this page waits for llmfit to start (the engine check can take a moment).</summary>
     public const string StartingMessage = "Starting llmfit...";
+
+    /// <summary>Why a run was refused: the Model file box is empty.</summary>
+    public const string NoModelTyped = "Type a model file name or path first.";
 
     /// <summary>Why a run was refused: the page then opens the list of the files that fit.</summary>
     public const string SeveralFiles = "Several of your model files fit this name. Choose one in Model file.";
@@ -1122,7 +1132,7 @@ public sealed class GetModelsSession
         return next;
     }
 
-    private const string NoNetwork = "Windows reports no network connection, and llmfit needs one to reach HuggingFace.";
+    private const string NoNetwork = "Windows reports no network connection, and llmfit needs one to reach Hugging Face.";
 
     internal static string Word(LlmFitCommandKind k) => k switch
     {
@@ -1130,7 +1140,7 @@ public sealed class GetModelsSession
         LlmFitCommandKind.Run => "running model",
         LlmFitCommandKind.Bench => "benchmark",
         LlmFitCommandKind.Update => "catalogue update",
-        LlmFitCommandKind.HfSearch => "HuggingFace search",
+        LlmFitCommandKind.HfSearch => "Hugging Face search",
         _ => k.ToString().ToLowerInvariant(),
     };
 

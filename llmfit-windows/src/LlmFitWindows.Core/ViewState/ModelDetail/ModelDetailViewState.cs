@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.ModelDetail;
@@ -131,6 +132,9 @@ public sealed record ModelDetailData
 
     // Actions supported by llmfit for this model
     public required bool CanDownload { get; init; }
+    /// <summary>Why Get models may have no file of this model, shown with a button that searches for one. Null when
+    /// llmfit knows a GGUF repository.</summary>
+    public string? NoGgufNote { get; init; }
     public required bool CanRun { get; init; }
     public string? PreferredDownloadRepo { get; init; }
     public string? PreferredDownloadQuant { get; init; }
@@ -548,10 +552,22 @@ public static class ModelDetailViewStateBuilder
             Notes = (m.Notes ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).ToList(),
 
             CanDownload = canDownload,
+            NoGgufNote = BuildNoGgufNote(m.Name, runtime, ggufSources.Count > 0, canDownload),
             CanRun = canRun,
             PreferredDownloadRepo = ggufSources.FirstOrDefault()?.Repo ?? TextOrNull(m.Name),
             PreferredDownloadQuant = bestQuant,
         };
+    }
+
+    private static string? BuildNoGgufNote(string? name, Runtime? runtime, bool hasSource, bool canDownload)
+    {
+        if (hasSource || string.IsNullOrWhiteSpace(name)) return null;
+        if (runtime == Runtime.Vllm)
+            return "llmfit rates this model for vLLM. Get models runs only GGUF files with llama.cpp. A GGUF version of the same model may exist.";
+        if (!canDownload) return "llmfit knows no GGUF file for this model. One may exist on Hugging Face.";
+        // Download then asks the model's own repository, which is right when that is a GGUF repository.
+        return GgufSearch.NamesGguf(name) ? null
+            : "llmfit knows no GGUF file for this model, so Download may find nothing. One may exist on Hugging Face.";
     }
 
     private static EstimateBasisView BuildEstimateBasis(EstimateBasis? b)

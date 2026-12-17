@@ -5,6 +5,8 @@ public enum ModelHandoffAction
 {
     Download,
     Run,
+    /// <summary>Search Hugging Face for a GGUF version of the model. Fills no other box.</summary>
+    FindGguf,
 }
 
 /// <summary>Pending request passed from Model detail to Get models.</summary>

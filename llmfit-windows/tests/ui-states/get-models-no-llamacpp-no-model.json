@@ -1,0 +1,22 @@
+{
+  "name": "get-models-no-llamacpp-no-model",
+  "page": "GetModels",
+  "description": "Start server with neither llama.cpp nor the model file (run/model-not-found.stderr.txt): llama.cpp is named first.",
+  "data": {
+    "server": {
+      "phase": "Failed",
+      "model": "llama-3.2-3b-instruct",
+      "exitCode": 1,
+      "message": "llmfit reported an error: Model 'llama-3.2-3b-instruct' not found. Available models in C:\\Users\\user\\AppData\\Local\\llmfit\\models: Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+      "errorLines": [
+        "Model 'llama-3.2-3b-instruct' not found.",
+        "",
+        "Available models in C:\\Users\\user\\AppData\\Local\\llmfit\\models:",
+        "  Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+        "",
+        "Use 'llmfit download <model>' to download a model first."
+      ]
+    },
+    "llamaCppRunToolsAvailable": false
+  }
+}

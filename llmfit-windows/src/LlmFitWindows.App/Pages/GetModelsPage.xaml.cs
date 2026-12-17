@@ -84,8 +84,10 @@ public sealed partial class GetModelsPage : AppPageBase
             _session = GetModelsSession.Shared;
             _session.Changed += OnSessionChanged;
             var live = _session.State;
-            Prefill(live, ModelDetailHandoff.Take());
+            var handoff = ModelDetailHandoff.Take();
+            Prefill(live, handoff);
             Render(live);
+            if (handoff is { Action: ModelHandoffAction.FindGguf }) FindGguf(handoff.ModelName);
             if (OpenAtRunCard)
             {
                 OpenAtRunCard = false;
@@ -181,10 +183,13 @@ public sealed partial class GetModelsPage : AppPageBase
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
         LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is not null
+        // A search for a GGUF version leaves what was typed here alone: no file is known yet.
+        var search = handoff is { Action: ModelHandoffAction.FindGguf };
+        DownloadModelBox.Text = search ? form?.Repo ?? s.Download.Model
+            : handoff is not null
             ? handoff.Repo ?? handoff.ModelName
             : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
-        if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
+        if (handoff is not null && !search) QuantBox.Text = handoff.Quant ?? "";
         else QuantBox.Text = form?.Quant ?? s.Download.Quant ?? "";
         BudgetBox.Text = form?.Budget ?? s.Download.Budget ?? "";
         OutputDirBox.Text = form?.OutputDir ?? s.Download.OutputDir ?? "";
@@ -237,16 +242,16 @@ public sealed partial class GetModelsPage : AppPageBase
         StopChatButton.Visibility = Vis(s.ChatRunning);
 
         if (!s.NetworkAvailable) NetworkBar.Show(NoticeKind.Warning, "No network",
-            "Windows reports no network connection. Search and download need HuggingFace.");
+            "Windows reports no network connection. Search and download need Hugging Face.");
         else NetworkBar.Hide();
 
         RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
         RunPrerequisite.Visibility = Vis(s.ShowRunSetup);
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
-        RenderServer(s.Server, s.ServerNotice);
+        RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 
-        ChatStatusText.Text = s.Chat.Message ?? "";
+        ChatStatusText.Text = s.ChatText ?? "";
         ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
 
         // When a download or the server starts or ends, bring its part of the page into view (once per change, so
@@ -333,7 +338,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private Border ResultRow(Core.Wire.HfSearchRow row)
     {
         var name = Text(row.Repository, "AppBodyTextStyle", semiBold: true, select: true);
-        var type = Text(row.Type.Length > 0 ? row.Type : "-", "AppCaptionTextStyle");
+        var type = Text(GgufSearch.RowLine(row), "AppCaptionTextStyle");
         var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(name);
         info.Children.Add(type);
@@ -408,6 +413,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     DownloadResultBar.Show(NoticeKind.Success, "Download complete",
                         d.SavedLine ?? (d.SavedTo is null ? null : "Saved to: " + d.SavedTo));
                     break;
+                case TaskPhase.Failed when d.RepositoryWithoutGguf is { } repo:
+                    DownloadResultBar.Show(NoticeKind.Error, $"llmfit found no GGUF file in {repo}", GgufSearch.NoFileHelp);
+                    break;
                 case TaskPhase.Failed:
                     DownloadResultBar.Show(NoticeKind.Error, "The download did not finish", d.ErrorLines.Count > 0 ? "llmfit said:" : d.Message);
                     break;
@@ -422,6 +430,14 @@ public sealed partial class GetModelsPage : AppPageBase
         var errorLines = d.Phase is TaskPhase.Failed or TaskPhase.Cancelled ? d.ErrorLines : [];
         DownloadErrorText.Text = string.Join("\n", errorLines);
         DownloadErrorSurface.Visibility = Vis(errorLines.Count > 0);
+        foreach (var (button, repo) in new[] { (DownloadFindGguf, d.RepositoryWithoutGguf), (FilesFindGguf, f.RepositoryWithoutGguf) })
+        {
+            button.Tag = repo;
+            button.Visibility = Vis(repo is not null);
+            button.IsEnabled = s.Busy is null;
+            ToolTipService.SetToolTip(button, s.Busy);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, repo is null ? "Find a GGUF version" : $"Find a GGUF version of {repo}");
+        }
 
         // download --list (rebuild only when file-list data changes so focus is preserved)
         var filesChanged = _lastFiles is null
@@ -447,8 +463,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     }
                     break;
                 case TaskPhase.Failed:
-                    FilesTitle.Text = $"llmfit could not list the files in {f.Repo}";
-                    FilesList.Children.Add(Text(f.Message ?? "", "AppBodySmallTextStyle", select: true));
+                    var noGguf = f.RepositoryWithoutGguf;
+                    FilesTitle.Text = noGguf is null ? $"llmfit could not list the files in {f.Repo}" : $"llmfit found no GGUF file in {noGguf}";
+                    FilesList.Children.Add(Text(noGguf is null ? f.Message ?? "" : GgufSearch.NoFileHelp, "AppBodySmallTextStyle", select: true));
                     if (f.ErrorLines.Count > 0)
                         FilesList.Children.Add(new Border
                         {
@@ -503,7 +520,7 @@ public sealed partial class GetModelsPage : AppPageBase
             : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
-    private void RenderServer(ServerState s, string? serverNotice)
+    private void RenderServer(ServerState s, string? serverNotice, bool needsLlamaCpp)
     {
         ServerStarting.Visibility = Vis(s.Phase == ServerPhase.Starting);
         if (s.Phase == ServerPhase.Starting)
@@ -527,6 +544,10 @@ public sealed partial class GetModelsPage : AppPageBase
                     break;
                 case ServerPhase.Ended:
                     ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
+                    break;
+                case ServerPhase.Failed when needsLlamaCpp:
+                    ServerResultBar.Show(NoticeKind.Error, "This needs llama.cpp on this PC",
+                        "Set it up as described above. llmfit looks for the model file first and said:");
                     break;
                 case ServerPhase.Failed:
                     ServerResultBar.Show(NoticeKind.Error, s.ListeningLine is null ? "llmfit run did not start the model" : "The server stopped with an error", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
@@ -597,17 +618,41 @@ public sealed partial class GetModelsPage : AppPageBase
         var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
         if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
-            _lastSearch = s.State.Search; // its rows stay hidden until the next search
-            SearchResults.Visibility = Visibility.Collapsed;
-            SearchLoading.Visibility = Visibility.Collapsed;
-            SearchEmpty.Glyph = "\uE783";
-            SearchEmpty.Title = error is null ? "Nothing to search for" : "Invalid search option";
-            SearchEmpty.Body = error ?? "Type a model name first.";
-            SearchEmpty.Visibility = Visibility.Visible;
+            ShowNoSearch(s, error is null ? "Nothing to search for" : "Invalid search option", error ?? "Type a model name first.");
             return;
         }
         try { await s.SearchAsync(QueryBox.Text, limit); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: search"); }
+    }
+
+    private void ShowNoSearch(GetModelsSession s, string title, string body)
+    {
+        _lastSearch = s.State.Search; // its rows stay hidden until the next search
+        SearchResults.Visibility = Visibility.Collapsed;
+        SearchLoading.Visibility = Visibility.Collapsed;
+        SearchEmpty.Glyph = "\uE783";
+        SearchEmpty.Title = title;
+        SearchEmpty.Body = body;
+        SearchEmpty.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Searches for a GGUF version of a model that has no GGUF file. While another long task runs it only fills
+    /// in the words and says why.</summary>
+    private void FindGguf(string modelName)
+    {
+        if (Live is not { } s) return;
+        QueryBox.Text = GgufSearch.Words(modelName);
+        ScrollTo(SearchCard, after: null);
+        if (s.State is { Busy: { } busy, Search.Phase: not SearchPhase.Searching })
+            ShowNoSearch(s, "The search has not started", busy + " Then choose Search.");
+        else StartSearch();
+    }
+
+    private void FindGgufVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (Live is null || sender is not Button { Tag: string repo }) return;
+        QueryBox.Focus(FocusState.Programmatic); // the button goes off while the search runs
+        FindGguf(repo);
     }
 
     private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)

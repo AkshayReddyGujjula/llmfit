@@ -1,0 +1,16 @@
+{
+  "name": "get-models-files-no-gguf",
+  "page": "GetModels",
+  "description": "List files: a repository without GGUF files, as hf-search can return (llmfit-tui/src/main.rs run_download).",
+  "data": {
+    "files": {
+      "phase": "Failed",
+      "repo": "Qwen/Qwen2.5-7B-Instruct",
+      "message": "llmfit reported an error: No GGUF files found in repository 'Qwen/Qwen2.5-7B-Instruct'. Make sure this is a valid GGUF repository on HuggingFace.",
+      "errorLines": [
+        "No GGUF files found in repository 'Qwen/Qwen2.5-7B-Instruct'.",
+        "Make sure this is a valid GGUF repository on HuggingFace."
+      ]
+    }
+  }
+}

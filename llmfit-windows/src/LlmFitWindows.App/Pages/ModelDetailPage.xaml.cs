@@ -195,6 +195,13 @@ public sealed partial class ModelDetailPage : AppPageBase
         NavigateToGetModels(model.Name);
     }
 
+    private void FindGgufButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun || _state?.Model is not { NoGgufNote: not null } model) return;
+        ModelDetailHandoff.Set(new ModelHandoffRequest(model.Name, ModelHandoffAction.FindGguf));
+        App.MainWindow?.Navigate(AppPage.GetModels); // without the model: its name must not land in the other boxes
+    }
+
     private static void NavigateToGetModels(string modelName)
     {
         if (App.MainWindow is not { } win) return;
@@ -249,6 +256,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         SubtitleText.Visibility = Visibility.Collapsed;
         BadgesPanel.Visibility = Visibility.Collapsed;
         ActionsPanel.Visibility = Visibility.Collapsed;
+        FindGgufPanel.Visibility = Visibility.Collapsed;
         ScoreCard.Visibility = Visibility.Collapsed;
         BadgesPanel.Children.Clear();
 
@@ -317,6 +325,8 @@ public sealed partial class ModelDetailPage : AppPageBase
         DownloadButton.Visibility = m.CanDownload ? Visibility.Visible : Visibility.Collapsed;
         RunButton.Visibility = m.CanRun ? Visibility.Visible : Visibility.Collapsed;
         ActionsPanel.Visibility = Visibility.Visible;
+        NoGgufText.Text = m.NoGgufNote ?? "";
+        FindGgufPanel.Visibility = m.NoGgufNote is null ? Visibility.Collapsed : Visibility.Visible;
 
         // Score card
         OverallScoreRun.Text = m.ScoreText;
