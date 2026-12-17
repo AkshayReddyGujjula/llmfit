@@ -42,7 +42,7 @@ public sealed class ModelsStateData
 
     /// <summary>The top picks, or null when the state has no picks data (the section is not shown).</summary>
     public PicksLoad? Picks { get; init; } = PicksLoad.Loading;
-    public PicksQuery PicksQuery { get; init; } = PicksQuery.Default;
+    public PicksQuery PicksQuery { get; init; } = PicksQuery.Start;
     public bool ShowFilters { get; init; }
     public bool ShowPickOptions { get; init; }
 
@@ -162,13 +162,13 @@ public sealed class ModelsStateData
 
     private static PicksQuery ReadPicksQuery(JsonElement d)
     {
-        if (!d.TryGetProperty("picksQuery", out var q) || q.ValueKind != JsonValueKind.Object) return PicksQuery.Default;
+        if (!d.TryGetProperty("picksQuery", out var q) || q.ValueKind != JsonValueKind.Object) return PicksQuery.Start;
         return new PicksQuery
         {
             Limit = q.TryGetProperty("limit", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : null,
             UseCase = Null(Str(q, "useCase")),
             MinFit = Null(Str(q, "minFit")),
-            Runtime = Null(Str(q, "runtime")),
+            Runtime = Str(q, "runtime") switch { "" => PicksQuery.Start.Runtime, "any" => null, var r => r },
             ForceRuntime = Null(Str(q, "forceRuntime")),
             Capabilities = Strings(q, "capabilities"),
             Licenses = Strings(q, "licenses"),

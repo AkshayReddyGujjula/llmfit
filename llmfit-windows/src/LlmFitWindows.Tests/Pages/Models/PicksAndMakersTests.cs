@@ -105,6 +105,34 @@ public sealed class PicksAndMakersTests
         Assert.Equal(["a/one"], Names(PicksFromFit.Read(PicksQuery.Default with { Limit = 1 }, t)));
     }
 
+    /// <summary>On a PC with an NVIDIA card llmfit rates models in AWQ and GPTQ format for vLLM. Get models runs only
+    /// llama.cpp, so the page starts with llmfit's own --runtime llamacpp. Any brings the others back.</summary>
+    [Fact]
+    public void The_first_picks_are_models_for_llama_cpp()
+    {
+        Assert.Equal("llamacpp", PicksQuery.Start.Runtime);
+        Assert.Equal(PicksQuery.Default, PicksQuery.Start with { Runtime = null, Capabilities = PicksQuery.Default.Capabilities, Licenses = PicksQuery.Default.Licenses });
+        Assert.Contains("--runtime=llamacpp", LlmFitCommands.Recommend(PicksQuery.Start.ToRecommendOptions()).ToArgumentList());
+        Assert.Equal("Picked by llmfit for this PC, estimated for llama.cpp", PicksQuery.Start.Sentence());
+        Assert.Equal("Picked by llmfit for this PC, for coding, from well-known makers, estimated for llama.cpp",
+            (PicksQuery.Start with { UseCase = "coding", Providers = KnownMakers.Providers }).Sentence());
+        Assert.Equal("The same as: llmfit recommend --runtime=llamacpp", PicksQuery.Start.CommandText());
+
+        var t = Table("""
+            {"models":[
+              {"name":"a/coder-AWQ","fit_level":"Perfect","category":"Coding","runtime":"vLLM"},
+              {"name":"a/coder-bitnet","fit_level":"Perfect","category":"Coding","runtime":"bitnet.cpp"},
+              {"name":"a/coder","fit_level":"Good","category":"Coding","runtime":"llama.cpp"},
+              {"name":"a/chat","fit_level":"Good","category":"Chat","runtime":"llama.cpp"}]}
+            """);
+        Assert.Equal(["a/coder", "a/chat"], Names(PicksFromFit.Read(PicksQuery.Start, t)));
+        Assert.Equal(["a/coder"], Names(PicksFromFit.Read(PicksQuery.Start with { UseCase = "coding" }, t)));
+        Assert.Equal(["a/coder-AWQ", "a/coder-bitnet", "a/coder", "a/chat"], Names(PicksFromFit.Read(PicksQuery.Start with { Runtime = null }, t)));
+        // With Any chosen, a pick that needs something else than llama.cpp says so on its face.
+        Assert.Equal(["a · Coding · Needs vLLM", "a · Coding · Needs bitnet.cpp", "a · Coding", "a · Chat"], t.Rows.Select(r => PickCardView.From(r).SubLine));
+        Assert.EndsWith("Needs vLLM", PickCardView.From(t.Rows[0]).AccessibleName, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Only_a_whole_table_in_score_order_can_answer_and_only_for_plain_options()
     {
@@ -122,7 +150,8 @@ public sealed class PicksAndMakersTests
         Assert.False(PicksFromFit.CanAnswer(q, t with { Limit = 50 }));
         Assert.False(PicksFromFit.CanAnswer(q, t with { ToolUse = true }));
         Assert.True(PicksFromFit.CanAnswer(q, t with { Filters = ModelsFilters.None with { Fit = FitFilter.Perfect } }));
-        Assert.False(PicksFromFit.CanAnswer(q with { Runtime = "llamacpp" }, t));
+        Assert.True(PicksFromFit.CanAnswer(PicksQuery.Start, t)); // the first picks come from the one fit call
+        Assert.False(PicksFromFit.CanAnswer(q with { Runtime = "vllm" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { ForceRuntime = "vllm" }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { Capabilities = ["vision"] }, t));
         Assert.False(PicksFromFit.CanAnswer(q with { Licenses = ["mit"] }, t));
@@ -219,12 +248,15 @@ public sealed class PicksAndMakersTests
         Assert.True(table.IsReady, table.Message);
         foreach (var (label, useCase, _) in PicksQuery.Purposes)
         {
-            // Ten instead of five, so a difference further down shows too.
-            var q = PicksQuery.Default with { UseCase = useCase, Limit = 10 };
-            var asked = await ModelsLoader.PicksAsync(client, q, null, default);
-            Assert.True(asked.Load.IsReady, asked.Load.Message);
-            Assert.NotEmpty(asked.Load.Rows);
-            Assert.True(asked.Load.Rows.Select(Line).SequenceEqual(PicksFromFit.Read(q, table).Load.Rows.Select(Line)), label);
+            foreach (var start in new[] { PicksQuery.Default, PicksQuery.Start })
+            {
+                // Ten instead of five, so a difference further down shows too.
+                var q = start with { UseCase = useCase, Limit = 10 };
+                var asked = await ModelsLoader.PicksAsync(client, q, null, default);
+                Assert.True(asked.Load.IsReady, asked.Load.Message);
+                Assert.NotEmpty(asked.Load.Rows);
+                Assert.True(asked.Load.Rows.Select(Line).SequenceEqual(PicksFromFit.Read(q, table).Load.Rows.Select(Line)), label + " " + q.Runtime);
+            }
         }
     }
 

@@ -22,7 +22,7 @@ public static class PicksFromFit
         table is { Source: ModelsSource.Fit, ToolUse: false, Limit: null }
         && string.Equals(table.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase)
         && SameProviders(picks.Providers, table.Providers)
-        && picks.Runtime is null && picks.ForceRuntime is null && picks.Capabilities.Count == 0 && picks.Licenses.Count == 0
+        && picks.Runtime is null or "llamacpp" && picks.ForceRuntime is null && picks.Capabilities.Count == 0 && picks.Licenses.Count == 0
         && !picks.OutputLlamaCpp;
 
     private static bool SameProviders(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
@@ -53,6 +53,8 @@ public static class PicksFromFit
         if (!fits) return false;
         // recommend leaves out models made only for Apple's MLX (models.rs is_mlx_only).
         if (r.Name.Contains("-MLX", StringComparison.OrdinalIgnoreCase) || r.Name.StartsWith("mlx-community/", StringComparison.OrdinalIgnoreCase)) return false;
+        // --runtime keeps the rows llmfit rates for that runtime (main.rs run_recommend, runtime_filter).
+        if (q.Runtime is { } runtime && r.Source?.RuntimeKind != LlmFitTerms.ParseRuntime(runtime)) return false;
         // --use-case filters on the category llmfit prints (docs/json-output.md).
         return q.UseCase is null || string.Equals(r.UseCase, q.UseCase, StringComparison.OrdinalIgnoreCase);
     }
