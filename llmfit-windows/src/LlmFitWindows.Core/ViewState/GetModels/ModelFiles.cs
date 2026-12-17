@@ -25,6 +25,11 @@ public static partial class ModelFiles
     /// puts around it, and with %VARIABLES% filled in. Empty for a blank text.</summary>
     public static string CleanPath(string? typed) => Environment.ExpandEnvironmentVariables((typed ?? "").Trim().Trim('"').Trim());
 
+    /// <summary>One spelling for a folder, so that paths in it can be compared: "C:/m" and "C:\m\sub\.." are "C:\m".
+    /// Does not look at the disk.</summary>
+    internal static string OneSpelling(string folder) =>
+        Path.IsPathFullyQualified(folder) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) : folder;
+
     /// <summary>The models folder llmfit uses: the page's, else <c>LLMFIT_MODELS_DIR</c>, else its own default.</summary>
     public static string Folder(string? modelsDir)
     {

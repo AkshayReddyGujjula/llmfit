@@ -35,12 +35,12 @@ public sealed class DownloadQuestionTests : IDisposable
     private DownloadState Download => _session.State.Download;
 
     /// <summary>llmfit's lines up to "Downloading ...", then the file, then the end.</summary>
-    private void Plays(string lines, string name = Name, int beforeFile = 0, string size = "0.4 GB") => _fake.Scenario(new
+    private void Plays(string lines, string name = Name, int beforeFile = 0, string size = "0.4 GB", string? folder = null) => _fake.Scenario(new
     {
         log = _fake.LogFile,
         steps = new object[]
         {
-            new { @out = $"Fetching available files from a/b...\n{lines}\nDownloading {name} ({size}) to {_models}\n" },
+            new { @out = $"Fetching available files from a/b...\n{lines}\nDownloading {name} ({size}) to {folder ?? _models}\n" },
             new { sleep_ms = beforeFile },
             new { save = new { path = Model(name), text = "new" } },
             new { @out = $"\n\n\u2713 Download complete!\n  Saved to: {Model(name)}\n" },
@@ -112,7 +112,7 @@ public sealed class DownloadQuestionTests : IDisposable
         File.WriteAllText(Model("m-00002-of-00003.gguf"), "");
         await _session.AnswerDownloadAsync(question, yes: true);
         await Wait.UntilAsync(() => Download.Question is not null);
-        Assert.Equal($"2 files with the same names are already in {_models}, for example m-00001-of-00003.gguf. Download them again and replace them?",
+        Assert.Equal($"The download has 3 files, and 2 files with the same names are already in {_models}, for example m-00001-of-00003.gguf. Download them again and replace them?",
             Download.Question!.Text);
     }
 
@@ -145,6 +145,34 @@ public sealed class DownloadQuestionTests : IDisposable
         var question = (await RunAsync(new DownloadRequest { Model = "a/b", Quant = "q8_0" })).Question;
         Assert.Equal($"m-Q8_0-00002-of-00002.gguf is already in {_models}. Download it again and replace it?", question!.Text);
         Assert.Equal(1, Runs); // only the list
+    }
+
+    [Fact]
+    public async Task AFolderInAnotherSpelling_IsTheSameFolder_SoYesReplacesTheFile()
+    {
+        File.WriteAllText(Model(Name), "old");
+        var typed = _models.Replace('\\', '/') + "/sub/../";
+        _session.ModelsDir = typed;
+        Plays("", beforeFile: 1000, folder: typed);
+        var question = (await RunAsync()).Question;
+        Assert.Equal($"{Name} is already in {_models}. Download it again and replace it?", question!.Text);
+        await _session.AnswerDownloadAsync(question, yes: true);
+        await Wait.UntilAsync(() => Download.Phase != TaskPhase.Running);
+        Assert.Equal(TaskPhase.Done, Download.Phase);
+        Assert.Equal("new", File.ReadAllText(Model(Name)));
+    }
+
+    [Fact]
+    public async Task AfterCancel_ALateYesStartsNothing()
+    {
+        File.WriteAllText(Model(Name), "old");
+        Plays("", beforeFile: 3000);
+        var question = (await RunAsync()).Question;
+        _session.CancelDownload();
+        Assert.Equal((TaskPhase.Cancelled, "Nothing was changed."), (Download.Phase, Download.Message));
+        await _session.AnswerDownloadAsync(question!, yes: true);
+        Assert.Equal((TaskPhase.Cancelled, 1), (Download.Phase, Runs));
+        Assert.Equal("old", File.ReadAllText(Model(Name)));
     }
 
     [Fact]

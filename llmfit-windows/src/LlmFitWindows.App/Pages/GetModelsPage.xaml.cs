@@ -273,6 +273,7 @@ public sealed partial class GetModelsPage : AppPageBase
         if (Live is { } live)
         {
             if (downloadDone) _ = LoadModelFilesAsync(live, fill: true);
+            if (!ReferenceEquals(s.Download.Question, _asked)) _question?.Hide(); // Cancel or a new download has answered it
             if (s.Download.Question is { } question) _ = AskAsync(live, question);
         }
         if (target is not null) ScrollTo(target, onScrolled);
@@ -723,13 +724,14 @@ public sealed partial class GetModelsPage : AppPageBase
     {
         if (ReferenceEquals(_asked, question)) return;
         _asked = question;
+        ContentDialog? dialog = null;
         try
         {
             var answer = ContentDialogResult.None;
             while (true)
             {
-                if (!_loaded || XamlRoot is not { } root) return;
-                _question = new ContentDialog
+                if (!_loaded || XamlRoot is not { } root || !ReferenceEquals(s.State.Download.Question, question)) return;
+                dialog = _question = new ContentDialog
                 {
                     XamlRoot = root,
                     Title = question.Title,
@@ -740,7 +742,7 @@ public sealed partial class GetModelsPage : AppPageBase
                 };
                 try
                 {
-                    answer = await _question.ShowAsync();
+                    answer = await dialog.ShowAsync();
                     break;
                 }
                 catch (COMException) // only one question at a time, and the app may be asking whether to close
@@ -752,7 +754,7 @@ public sealed partial class GetModelsPage : AppPageBase
             if (_loaded) (DownloadButton.IsEnabled ? DownloadButton : CancelDownloadButton).Focus(FocusState.Programmatic);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: question before a download"); }
-        finally { _question = null; }
+        finally { if (ReferenceEquals(_question, dialog)) _question = null; }
     }
 
     // ---------------- model file ----------------

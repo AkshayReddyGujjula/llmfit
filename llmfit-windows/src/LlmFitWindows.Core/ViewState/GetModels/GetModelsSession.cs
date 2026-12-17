@@ -149,7 +149,11 @@ public sealed class GetModelsSession
     {
         var stamp = RunToolsStamp();
         if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return true;
-        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return false;
+        if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available)
+        {
+            if (State.LlamaCppFolderProblem is not null) Update(s => s with { LlamaCppFolderProblem = null }); // not known to be true any more
+            return false;
+        }
         var folderProblem = available ? null : await _host.LlamaCppFolderProblemAsync(ct).ConfigureAwait(false);
         lock (_gate)
         {
@@ -463,8 +467,7 @@ public sealed class GetModelsSession
         lock (_gate)
         {
             if (!ReferenceEquals(_state.Download.Question, question)) return;
-            var answered = _state.Download with { Question = null };
-            _state = _state with { Download = yes ? answered : answered with { Phase = TaskPhase.Cancelled, Message = "Nothing was changed." } };
+            _state = _state with { Download = yes ? _state.Download with { Question = null } : AnsweredNo(_state.Download) };
         }
         RaiseChanged();
         if (yes && question.Request is { } request) await StartDownloadAsync(request, question.Answers, CancellationToken.None).ConfigureAwait(false);
@@ -505,7 +508,7 @@ public sealed class GetModelsSession
             LongStart start;
             try
             {
-                var folder = dir ?? ModelFiles.Folder(ModelsDir);
+                var folder = ModelFiles.OneSpelling(dir ?? ModelFiles.Folder(ModelsDir));
                 var known = DownloadQuestion.KnownPlan(State.Files, model, quant, folder);
                 var question = await _folders.RunAsync(() =>
                 {
@@ -514,7 +517,13 @@ public sealed class GetModelsSession
                 }, SaveNoAnswer, startCts.Token).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                 if (question is not null)
                 {
-                    Update(s => ReferenceEquals(_downloadOp, op) ? s with { Download = running with { Phase = TaskPhase.Idle, Question = question } } : s);
+                    lock (_gate)
+                    {
+                        startCts.Token.ThrowIfCancellationRequested(); // Cancel came in this moment: it wins
+                        if (ReferenceEquals(_downloadOp, op))
+                            _state = _state with { Download = running with { Phase = TaskPhase.Idle, Question = question } };
+                    }
+                    RaiseChanged();
                     return Refused(question.Text);
                 }
                 start = await _host.Long.TryStartAsync(inv, e => OnDownloadEvent(op, e), startCts.Token).ConfigureAwait(false);
@@ -577,13 +586,20 @@ public sealed class GetModelsSession
         }
     }
 
-    /// <summary>Cancels the download or the file list (including during the version check): kills llmfit's process tree.</summary>
+    /// <summary>Cancels the download or the file list (including during the version check): kills llmfit's process tree.
+    /// A question on the page is answered with No.</summary>
     public void CancelDownload()
     {
         LongCommand? d, f;
+        var asked = false;
         lock (_gate)
         {
             if (_downloadOp is { } run) (run.Cancelled, run.Question) = (true, null); // Cancel wins over a question
+            if (_state.Download.Question is not null)
+            {
+                _state = _state with { Download = AnsweredNo(_state.Download) };
+                asked = true;
+            }
             _downloadStartCts?.Cancel();
             _filesStartCts?.Cancel();
             d = _download;
@@ -591,13 +607,17 @@ public sealed class GetModelsSession
         }
         if (d is { IsRunning: true }) d.Cancel();
         if (f is { IsRunning: true }) f.Cancel();
+        if (asked) RaiseChanged();
     }
+
+    private static DownloadState AnsweredNo(DownloadState d) =>
+        d with { Question = null, Phase = TaskPhase.Cancelled, Message = "Nothing was changed." };
 
     /// <summary>llmfit has said what it will download: stops it when that needs a question first.</summary>
     private void LookAtPlan(DownloadRun run, DownloadPlan plan)
     {
-        run.Plan = plan;
-        var question = DownloadQuestion.For(plan, run.Request, run.Answers, File.Exists);
+        run.Plan = plan = plan with { Folder = ModelFiles.OneSpelling(plan.Folder) };
+        var question = DownloadQuestion.For(plan, run.Request, run.Answers, run.Saved.WasThere);
         LongCommand? running = null;
         if (question is not null)
         {

@@ -38,7 +38,7 @@ public sealed partial record DownloadQuestion
         else if (helper) text.Add($"llmfit chose {what}.");
         if (helper) text.Add("This is only the helper file for pictures, it cannot run on its own. To get the model, type a quantization, for example Q4_K_M.");
         if (there.Count == 1) text.Add($"{there[0]} is already in {plan.Folder}.");
-        else if (there.Count > 1) text.Add($"{there.Count} files with the same names are already in {plan.Folder}, for example {there[0]}.");
+        else if (there.Count > 1) text.Add($"The download has {plan.Files.Count} files, and {there.Count} files with the same names are already in {plan.Folder}, for example {there[0]}.");
         text.Add(there.Count switch
         {
             0 => "Download it anyway?",
