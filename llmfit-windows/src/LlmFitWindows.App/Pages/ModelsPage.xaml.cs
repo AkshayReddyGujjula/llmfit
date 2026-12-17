@@ -65,7 +65,8 @@ public sealed partial class ModelsPage : AppPageBase
     }
 
     /// <summary>The names of the models llmfit scored for this PC, or null until it has done so with the settings of now.</summary>
-    internal static IReadOnlySet<string>? ScoredNames => Session.EngineStamp == CurrentEngineStamp() ? Session.ScoredNames : null;
+    internal static IReadOnlySet<string>? ScoredNames =>
+        Session.EngineStamp == CurrentEngineStamp() && Session.Cache.Graphics == SystemReading.Shared.Graphics ? Session.ScoredNames : null;
 
     /// <summary>Whether llmfit's last fit found this model installed, or null when no fit with the settings of now, and
     /// since the last download, tells.</summary>
@@ -167,6 +168,7 @@ public sealed partial class ModelsPage : AppPageBase
         }
         Session.EngineStamp = stamp;
         _visit = Session.Cache.Begin(stamp);
+        TakeGraphics();
 
         _query = Session.Query;
         _picksQuery = Session.Picks;
@@ -404,6 +406,16 @@ public sealed partial class ModelsPage : AppPageBase
         if (specs is null) return;
         _system = specs;
         SystemReading.Shared.Store(stamp, specs);
+        TakeGraphics();
+    }
+
+    /// <summary>When llmfit reads other graphics, here or on This PC, what is kept for the old ones is forgotten: the next
+    /// visit asks llmfit again.</summary>
+    private static void TakeGraphics()
+    {
+        if (!Session.Cache.TakeGraphics(SystemReading.Shared.Graphics)) return;
+        Session.FullSummary = null;
+        Session.ScoredNames = null;
     }
 
     private async void StartTable()
@@ -436,6 +448,7 @@ public sealed partial class ModelsPage : AppPageBase
                 : await ModelsLoader.FitAsync(Client, call, Globals, ct);
             if (gen != _tableGen) return;
             _tableRunning = false;
+            TakeSystem(load.System, Session.EngineStamp ?? ""); // first: other graphics forget what is kept, not this answer
             // A stopped call leaves the last finished rows on screen; anything else replaces them.
             if (load.Outcome == ModelsOutcome.Cancelled && _table.IsReady && _tableFor?.Source == query.Source)
             {
@@ -459,7 +472,6 @@ public sealed partial class ModelsPage : AppPageBase
             if (!load.IsReady && load.Outcome != ModelsOutcome.Cancelled && call.IsUnrestrictedFit) Session.FullSummary = null;
             if (load.IsReady)
             {
-                TakeSystem(load.System, Session.EngineStamp ?? "");
                 if (query.Source == ModelsSource.Fit) TakeFacts(query, load);
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
                 {
