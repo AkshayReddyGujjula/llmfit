@@ -14,8 +14,7 @@
   new is written into the published folder (checked). The run from the copy uses the real launch path with no data
   folder given: single-instance on, and the portable data folder beside the exe, so it checks that logs\ appears
   beside the copy's exe and that the log names the Portable data folder.
-  Run it through the shared build lock from outside (it does not take the lock itself):
-    & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\test-launch.ps1')
+  Run it from a short folder path, and not two at the same time.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\test-launch.ps1

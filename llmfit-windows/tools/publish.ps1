@@ -7,7 +7,8 @@
   Windows cannot load the app's runtime from a very long path near 240 characters). It holds the app (self-contained, so no
   .NET or Windows App SDK install is needed), engine\llmfit.exe with the vcruntime140.dll it loads,
   engine\engine.json, llmfit's LICENSE and THIRD-PARTY-NOTICES.txt. The working published folder and zip are replaced only after the staging pair has been
-  checked, zipped and passed gate 7:
+  checked, zipped and passed gate 7 (src\LlmFitWindows.Tests\Gates\NoOtherAppScanTests.cs: the source, the folder and
+  the zip hold nothing that belongs to another app and no personal data):
   1. dotnet publish (Release, win-x64, self-contained, unpackaged, not trimmed) into a staging folder.
   2. Adds the engine: llmfit.exe, vcruntime140.dll, engine.json and LICENSE from llmfit-windows\engine\ (put there by
      tools\fetch-official-engine.ps1). The sha256 of the exe and of the dll must match engine.json.
@@ -23,8 +24,7 @@
   8. Promotes both the staging folder and staging zip together, carrying over any existing portable settings.json
      and logs\ from the previous published folder into the new folder (never into the zip), and keeping the previous
      pair recoverable until promotion succeeds. With -NoZip, any stale release zip is removed on promotion.
-  Run it through the shared build lock from outside (it does not take the lock itself):
-    & "$env:TEMP\llmfit-windows-run\tools\run-locked.ps1" -Label shell -Exe powershell -ArgList @('-NoProfile','-ExecutionPolicy','Bypass','-File','llmfit-windows\tools\publish.ps1')
+  Run it from a short folder path, and not two at the same time.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish.ps1
@@ -210,7 +210,7 @@ if (-not $NoZip) {
     Write-Host ("publish: staging zip {0} ({1:N1} MB)" -f $stagingZip, ((Get-Item -LiteralPath $stagingZip).Length / 1MB))
 }
 
-# 7. Gate 7 over the staging pair BEFORE promoting, inside the same build lock as this script.
+# 7. Gate 7 over the staging pair BEFORE promoting.
 if ($NoGate) {
     Write-Host 'publish: gate 7 was NOT run (-NoGate). Do not ship this folder before running it.' -ForegroundColor Yellow
 }

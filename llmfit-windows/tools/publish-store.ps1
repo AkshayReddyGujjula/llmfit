@@ -17,7 +17,7 @@
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1 -AppFolder "D:\build\LLMfit For Windows" -Out D:\store
+  powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1 -AppFolder "<folder>" -Out <folder>
 #>
 param(
     [string]$AppFolder,     # what publish.ps1 made; default llmfit-windows\publish\LLMfit For Windows

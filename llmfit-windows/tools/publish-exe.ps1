@@ -3,10 +3,12 @@
   Makes the one exe for users, with the loading screen: llmfit-windows\publish\<product name>.exe (git-ignored).
 .DESCRIPTION
   1. tools\publish.ps1 makes and checks the app folder (engine hashes, licences, smoke test, gate 7 strict).
+     Gate 7 (src\LlmFitWindows.Tests\Gates\NoOtherAppScanTests.cs) checks that the source, the folder and the zip
+     hold nothing that belongs to another app and no personal data.
   2. tools\pack-launcher.ps1 packs exactly that folder into the launcher.
   3. tools\test-launcher.ps1 tests the launcher (every error and repair case) and the real exe.
   4. Compares the files the exe really unpacked with the folder that passed gate 7, byte for byte.
-  The exe in publish\ is replaced only when everything passed. Run it through the shared build lock from outside.
+  The exe in publish\ is replaced only when everything passed. Run it from a short folder path, and not two at the same time.
 #>
 param(
     [string]$Work = (Join-Path $env:TEMP 'llmfit-windows-exe'),

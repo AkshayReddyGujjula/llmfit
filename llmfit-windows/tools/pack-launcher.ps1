@@ -13,7 +13,7 @@
   4. Reads the result back, unpacks nothing, and looks for this PC's user name and folder in the launcher's own bytes.
   5. Writes <exe> and <exe>.sha256. An exe that is already there is replaced only at the very end.
   Sign the finished exe if you have a certificate: a signature at the end does not disturb the packed app.
-  Run it through the shared build lock from outside (it does not take the lock itself).
+  Run it from a short folder path, and not two at the same time.
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\pack-launcher.ps1 -AppFolder "publish\My App" -Out "publish\My App.exe"
