@@ -1,26 +1,24 @@
-<p align="center"><img src="images/logo.png" width="96" alt="LLMFit for Windows logo"></p>
+<p align="center"><img src="images/logo.png" width="96" alt="LLMfit For Windows logo"></p>
 
-<h1 align="center">LLMFit for Windows</h1>
+<h1 align="center">LLMfit For Windows</h1>
 
 <p align="center">See which AI models your PC can run, before you download one.</p>
 
-<p align="center"><a href="https://github.com/AkshayReddyGujjula/llmfit/releases/latest"><b>Download for Windows</b></a></p>
+<p align="center"><b>A signed version is coming soon</b></p>
 
 ![The Models page: this PC's hardware, how many models fit it, and the top picks](images/models.png)
 
-LLMFit for Windows looks at your processor, memory and graphics, checks more than 15,000 AI models against them, and shows which ones fit, how fast they should be and how much memory they need. It is one file, with nothing to install.
+LLMfit For Windows looks at your processor, memory and graphics, checks more than 15,000 AI models against them, and shows which ones fit, how fast they should be and how much memory they need. It is one file, with nothing to install.
 
 > **Community app. Not part of the llmfit project.** It is built on [llmfit](https://github.com/AlexsJones/llmfit) by Alex Jones, and every score and number comes from llmfit. If you want the command line tool, go to [his repository](https://github.com/AlexsJones/llmfit).
 
-**This version is frozen while it is tested on more laptops.** Pull requests are closed for now. Found a problem? [Tell us by email](#something-wrong).
+**There is no download here right now.** The next version is being tested and signed, and it will be on this page soon. Pull requests are closed for now. Found a problem in a version you already have? [Tell us by email](#something-wrong).
 
-## Start it
+## Get it
 
-1. [Download](https://github.com/AkshayReddyGujjula/llmfit/releases/latest) `LLMFit.for.Windows.exe`.
-2. Double-click it. The first start unpacks the app and checks its files, which takes a few seconds longer.
-3. Windows may say "Windows protected your PC", because the file is not signed. Choose **More info**, then **Run anyway**. The release page has the SHA-256, so you can check your download.
+The older versions were not signed, so their files were taken down. The signed one will be on the [release page](https://github.com/AkshayReddyGujjula/llmfit/releases). If you do not want to wait, you can [build the app yourself](../llmfit-windows/README.md).
 
-It needs 64-bit Windows 10 or 11. It has been tested on Windows 11 only.
+It needs 64-bit Windows 10 or 11. It has been tested on laptops and a desktop PC with Windows 11, and on virtual PCs with Windows 11 and Windows 10 (version 22H2). Laptops with a Snapdragon processor have not been tested yet.
 
 ## What it can do
 
@@ -40,11 +38,11 @@ It needs 64-bit Windows 10 or 11. It has been tested on Windows 11 only.
 
 ![The hardware one model needs: minimum and recommended](images/plan-dark.png)
 
-It can also search Hugging Face, download a model, run it with llama.cpp, measure its real speed and refresh the model list. Speeds are llmfit's estimates until you run a benchmark. The [release page](https://github.com/AkshayReddyGujjula/llmfit/releases/latest) says what has been tested so far.
+It can also search Hugging Face, download a model, run it with llama.cpp, measure its real speed and refresh the model list. Speeds are llmfit's estimates until you run a benchmark.
 
 ## Something wrong?
 
-Open **This PC** in the app, choose **Run doctor** and then **Copy report**. Paste it into an email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com) and say which laptop you have, what you did and what happened. Please read the report before you send it: it has hardware names, driver versions and memory sizes.
+Open **This PC** in the app, go down to **Diagnostic report (doctor)** and choose **Copy report**. Paste it into an email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com) and say which laptop you have, what you did and what happened. Please read the report before you send it: it has hardware names, driver versions and memory sizes.
 
 Please do not post problems with this app on the llmfit project.
 
