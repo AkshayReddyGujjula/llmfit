@@ -74,6 +74,18 @@ public sealed record EngineDefaults
         return this with { Environment = new Dictionary<string, string?>(Environment, StringComparer.OrdinalIgnoreCase) { [OllamaHost] = OllamaDefaultAddress } };
     }
 
+    /// <summary>The address with its "http://" or "https://" in lower case, the rest as typed. llmfit knows only lower case:
+    /// with "HTTPS://host" it asks this PC instead, and sends the LM Studio key there.</summary>
+    public static string WithLowerCaseScheme(string address)
+    {
+        foreach (var scheme in new[] { "http://", "https://" })
+            if (address.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return scheme + address[scheme.Length..];
+        return address;
+    }
+
+    private static string? ValueFor(string name, string? value) =>
+        value is not null && name.EndsWith("_HOST", StringComparison.OrdinalIgnoreCase) ? WithLowerCaseScheme(value.Trim()) : value;
+
     /// <summary>True when the app may set <paramref name="name"/> for llmfit.</summary>
     public static bool IsAllowedVariable(string? name) => !string.IsNullOrWhiteSpace(name) && Variables.Contains(name.Trim());
 
@@ -87,9 +99,9 @@ public sealed record EngineDefaults
 
         var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in Environment)
-            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = ValueFor(k.Trim(), v);
         foreach (var (k, v) in invocation.Environment)
-            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = ValueFor(k.Trim(), v);
 
         return invocation with
         {
