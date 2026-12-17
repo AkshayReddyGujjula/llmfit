@@ -37,7 +37,7 @@ public sealed class WindowsProxyTests
     public async Task OnlyCallsThatGoOnline_GetTheProxy_AndNeverForThisPc()
     {
         using var fake = Logging();
-        using var host = fake.Host(proxy: new WindowsProxy(_ => Address, Env(("NO_PROXY", "intranet.example,")), Long));
+        using var host = fake.Host(proxy: new WindowsProxy(_ => Address, Env(("NO_PROXY", "intranet.example, nas.local ,")), Long));
         bool Passed()
         {
             var lines = fake.LogLines();
@@ -45,7 +45,7 @@ public sealed class WindowsProxyTests
             Assert.NotEmpty(lines);
             if (!lines.Contains("ENV HTTPS_PROXY=" + Address)) return false;
             Assert.Contains("ENV HTTP_PROXY=" + Address, lines);
-            Assert.Contains("ENV NO_PROXY=intranet.example,localhost,127.0.0.1,::1,[::1]", lines);
+            Assert.Contains("ENV NO_PROXY=intranet.example,nas.local,localhost,127.0.0.1,::1,[::1]", lines);
             return true;
         }
 
@@ -71,10 +71,7 @@ public sealed class WindowsProxyTests
     {
         var asked = 0;
         var proxy = new WindowsProxy(_ => { asked++; return Address; }, Env((name, "http://own:1")), Long);
-        await proxy.LookAsync(LlmFitCommands.Update(), CancellationToken.None);
-        var env = new Dictionary<string, string?>();
-        proxy.AddTo(env, LlmFitCommands.Update());
-        Assert.Empty(env);
+        Assert.Null(await proxy.LookAsync(LlmFitCommands.Update(), CancellationToken.None));
         Assert.Equal(0, asked);
     }
 
@@ -82,10 +79,31 @@ public sealed class WindowsProxyTests
     public async Task WithoutAProxy_TheEnvironmentStaysAsItIs()
     {
         var proxy = new WindowsProxy(_ => null, Env(), Long);
-        await proxy.LookAsync(LlmFitCommands.Update(), CancellationToken.None);
+        Assert.Null(await proxy.LookAsync(LlmFitCommands.Update(), CancellationToken.None));
         var env = new Dictionary<string, string?>();
         proxy.AddTo(env, LlmFitCommands.Update());
         Assert.Empty(env);
+    }
+
+    /// <summary>A search beside an update: the one without an answer must not take the proxy from the other.</summary>
+    [Fact]
+    public async Task TwoOnlineCallsAtOnce_KeepTheirOwnAnswer()
+    {
+        var asked = 0;
+        using var gate = new FolderGate { Holds = 0 };
+        var proxy = new WindowsProxy(_ =>
+        {
+            if (Interlocked.Increment(ref asked) == 2) gate.Ask();
+            return Address;
+        }, Env(), TimeSpan.FromSeconds(1));
+        var defaults = new EngineDefaults { Proxy = proxy };
+
+        var update = await EngineDefaults.SettleAsync(() => defaults, LlmFitCommands.Update(), CancellationToken.None);
+        var search = await EngineDefaults.SettleAsync(() => defaults, LlmFitCommands.HfSearch("qwen"), CancellationToken.None);
+
+        Assert.Equal(Address, defaults.ApplyTo(update).Environment["HTTPS_PROXY"]);
+        Assert.DoesNotContain("HTTPS_PROXY", defaults.ApplyTo(search).Environment.Keys);
+        Assert.DoesNotContain("proxy.example", update.ToString());
     }
 
     /// <summary>A PAC file on a server that does not answer.</summary>

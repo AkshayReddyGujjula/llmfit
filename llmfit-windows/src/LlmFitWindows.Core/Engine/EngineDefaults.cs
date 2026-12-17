@@ -115,17 +115,21 @@ public sealed record EngineDefaults
         };
     }
 
-    /// <summary>As <see cref="Read"/>, but waits for the first answer about a slow llama.cpp folder, and before a call that
-    /// goes online for the proxy of Windows. For any other call it is done at once. Never throws: a cancelled caller finds out at its next step.</summary>
-    internal static async ValueTask<EngineDefaults> ReadSettledAsync(Func<EngineDefaults>? provider, LlmFitInvocation invocation,
+    /// <summary>What a call waits for before its defaults are read: the first answer about a slow llama.cpp folder, and for a
+    /// call that goes online the proxy of Windows, which comes back in the invocation. Any other call is done at once.
+    /// Never throws: a cancelled caller finds out at its next step.</summary>
+    internal static async ValueTask<LlmFitInvocation> SettleAsync(Func<EngineDefaults>? provider, LlmFitInvocation invocation,
         CancellationToken ct)
     {
         var defaults = Read(provider);
-        if (defaults.Proxy is { } proxy && WindowsProxy.GoesOnline(invocation)) await proxy.LookAsync(invocation, ct).ConfigureAwait(false);
-        if (defaults.FirstLook is not { } look) return defaults;
-        try { await look.WaitAsync(ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) { return defaults; }
-        return Read(provider);
+        if (defaults.Proxy is { } proxy && WindowsProxy.GoesOnline(invocation))
+            invocation = invocation with { ProxyAddress = await proxy.LookAsync(invocation, ct).ConfigureAwait(false) };
+        if (defaults.FirstLook is { } look)
+        {
+            try { await look.WaitAsync(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+        return invocation;
     }
 
     /// <summary>Reads <paramref name="provider"/>; a missing provider, a null result or a provider that throws gives

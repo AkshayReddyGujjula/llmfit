@@ -50,6 +50,9 @@ public sealed record LlmFitInvocation
     /// a token.</summary>
     public IReadOnlyDictionary<string, string?> Environment { get; init; } = NoEnvironment;
 
+    /// <summary>The proxy of Windows for this one call, found by <see cref="EngineDefaults.SettleAsync"/>. Null: none.</summary>
+    internal string? ProxyAddress { get; init; }
+
     /// <summary>An empty environment set.</summary>
     public static readonly IReadOnlyDictionary<string, string?> NoEnvironment =
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);

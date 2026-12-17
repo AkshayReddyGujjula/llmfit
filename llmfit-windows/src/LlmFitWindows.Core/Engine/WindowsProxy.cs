@@ -25,7 +25,6 @@ internal sealed class WindowsProxy
     private readonly Func<Uri, string?> _find;
     private readonly Func<string, string?> _variable;
     private readonly SlowFolder _worker;
-    private volatile string? _address;
 
     public WindowsProxy() : this(WindowsProxySettings.Find, Environment.GetEnvironmentVariable, DefaultPatience) { }
 
@@ -46,23 +45,23 @@ internal sealed class WindowsProxy
         _ => false,
     };
 
-    /// <summary>Asks Windows before an online call. Without an answer in time the call goes on without a proxy, as it did
-    /// before. Never throws: a cancelled caller finds out at its next step.</summary>
-    public async Task LookAsync(LlmFitInvocation invocation, CancellationToken ct)
+    /// <summary>Asks Windows before an online call. Null: no proxy, also when there is no answer in time, so the call goes on
+    /// as it did before. Never throws: a cancelled caller finds out at its next step.</summary>
+    public async Task<string?> LookAsync(LlmFitInvocation invocation, CancellationToken ct)
     {
-        if (!GoesOnline(invocation) || HasOwnProxy()) return;
-        try { _address = await _worker.RunAsync(() => _find(HuggingFace), "", ct).ConfigureAwait(false); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { _address = null; }
+        if (!GoesOnline(invocation) || HasOwnProxy()) return null;
+        try { return await _worker.RunAsync(() => _find(HuggingFace), "", ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
-    /// <summary>Adds the proxy that the last look found to the environment of an online call.</summary>
+    /// <summary>Adds the proxy that was found for this call to its environment.</summary>
     public void AddTo(IDictionary<string, string?> env, LlmFitInvocation invocation)
     {
-        if (_address is not { } address || !GoesOnline(invocation) || HasOwnProxy()) return;
+        if (invocation.ProxyAddress is not { } address) return;
         env["HTTPS_PROXY"] = address;
         env["HTTP_PROXY"] = address;
-        var own = _variable("NO_PROXY")?.Trim().TrimEnd(',');
-        env["NO_PROXY"] = string.IsNullOrEmpty(own) ? ThisPc : own + "," + ThisPc;
+        var own = (_variable("NO_PROXY") ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        env["NO_PROXY"] = string.Join(',', own.Append(ThisPc));
     }
 
     /// <summary>A proxy that the user or the company set for programs like llmfit wins.</summary>
