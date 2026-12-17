@@ -62,7 +62,8 @@ public sealed partial class ModelTableHeader : Grid
     private static string Plain(string key) => key switch
     {
         "score" => PlainWords.Score.Text,
-        "tps" => PlainWords.Speed.Text,
+        // main.rs run_fit ranks by estimated_tps, also the rows whose cell shows a measured speed.
+        "tps" => PlainWords.Speed.Text + "\nllmfit sorts by its estimate, also when the cell shows a measured speed.",
         "mem" => PlainWords.MemoryPercent.Text,
         _ => PlainWords.Context.Text,
     };
