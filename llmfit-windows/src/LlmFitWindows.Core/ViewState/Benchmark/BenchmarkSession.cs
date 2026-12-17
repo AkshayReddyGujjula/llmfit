@@ -472,7 +472,9 @@ public sealed class BenchmarkSession
         bool Has(string s) => t.Contains(s, StringComparison.OrdinalIgnoreCase);
         if (Has("No inference provider found") || Has("actively refused")
             || Has("Connection refused") || Has("did not identify as")
-            || Has("error sending request") || Has("os error 10061"))
+            || Has("error sending request") || Has("os error 10061")
+            || Has("os error 10060") || Has("os error 11001")
+            || Has("timed out") || Has("failed to lookup"))
             return BenchProblem.ProviderNotRunning;
         if ((Has("Model '") && Has("not found")) || Has("No models installed"))
             return BenchProblem.ModelNotFound;
