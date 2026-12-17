@@ -75,6 +75,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         ArgumentNullException.ThrowIfNull(protector);
         FilePath = Path.GetFullPath(filePath);
         _protector = protector;
+        DeleteOldTempFiles();
         var loaded = LoadFile(FilePath, _protector);
         _current = loaded.Settings;
         _problem = loaded.Problem;
@@ -361,6 +362,39 @@ public sealed class JsonSettingsStore : ISettingsStore
             try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return $"The settings could not be saved to {path} ({ex.Message}). They last until the app closes.";
         }
+    }
+
+    /// <summary>At start, removes leftover temp files of an interrupted save that are older than a day: exactly
+    /// <c>&lt;settings file name&gt;.&lt;32 lowercase hex digits&gt;.tmp</c> in the same folder.</summary>
+    private void DeleteOldTempFiles()
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(FilePath);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            var prefix = Path.GetFileName(FilePath) + ".";
+            var cutoff = DateTime.UtcNow.AddDays(-1);
+            foreach (var file in Directory.EnumerateFiles(folder, prefix + "*.tmp"))
+            {
+                var name = Path.GetFileName(file);
+                if (name.Length != prefix.Length + 32 + 4 || !name.StartsWith(prefix, StringComparison.Ordinal)
+                    || !name.EndsWith(".tmp", StringComparison.Ordinal)) continue;
+                var own = true;
+                for (var i = prefix.Length; i < prefix.Length + 32; i++)
+                {
+                    var c = name[i];
+                    if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) { own = false; break; }
+                }
+                if (!own) continue;
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(file) < cutoff) File.Delete(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
+                                       or System.Security.SecurityException) { }
     }
 
     /// <summary>Where a broken settings file is copied before its first replacement: <c>settings.broken.json</c>

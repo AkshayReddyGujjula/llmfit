@@ -496,10 +496,31 @@ public static class WhatIfViewBuilder
             new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({cores})"),
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
-            new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)),
-            new(s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)),
-            new("Backend", PlanViewBuilder.Show(s.Backend)),
         };
+        // More than one card (in gpus[], so every card is named): one line per group instead of only the first
+        // card, saying whether its memory is for one card ("NAME, 8.0 GB") or for each of several ("NAME, 2 cards
+        // with 24.0 GB each"; with no memory llmfit gave, only the name and count). With one card, unchanged below.
+        var groups = s.Gpus ?? [];
+        if (s.HasGpu != false && (groups.Count > 1 || groups.Any(g => g.Count?.AsLong > 1)))
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                var value = PlanViewBuilder.Show(g.Name);
+                if (g.Count?.AsLong > 1)
+                    value += $", {LlmNumber.Show(g.Count)} cards" + (g.VramGb is null ? "" : $" with {Gb(g.VramGb)} each");
+                else if (g.VramGb is not null)
+                    value += $", {Gb(g.VramGb)}";
+                system.Add(new PlanLine(label, value));
+            }
+        }
+        else
+        {
+            system.Add(new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)));
+            system.Add(new(s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)));
+        }
+        system.Add(new("Backend", PlanViewBuilder.Show(s.Backend)));
         if (s.UnifiedMemory is bool u) system.Add(new("Unified memory", u ? "Yes" : "No"));
 
         return SectionState<WhatIfView>.Ready(new WhatIfView

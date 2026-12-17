@@ -257,7 +257,8 @@
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
                             <TextBlock x:Name="LlamaCppFolderText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap"
-                                       IsTextSelectionEnabled="True" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_LlamaCppFolder" />
+                                       IsTextSelectionEnabled="True" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_LlamaCppFolder"
+                                       AutomationProperties.LiveSetting="Polite" />
                             <TextBlock Text="To install it, run this command in PowerShell or Terminal. Then choose Check again. If that is not possible on this PC, download llama.cpp yourself and choose its folder in Settings." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock x:Name="InstallCommandText" Style="{StaticResource CodeTextStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">

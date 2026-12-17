@@ -18,6 +18,7 @@
          their behaviour can be tested. -->
     <Compile Include="..\LlmFitWindows.App\SingleInstance.cs" Link="Linked\SingleInstance.cs" />
     <Compile Include="..\LlmFitWindows.App\ErrorReporter.cs" Link="Linked\ErrorReporter.cs" />
+    <Compile Include="..\LlmFitWindows.App\Launch\FileLogger.cs" Link="Linked\FileLogger.cs" />
   </ItemGroup>
 
   <!-- The fake llmfit program: built first, not referenced as an assembly; the tests start its exe.

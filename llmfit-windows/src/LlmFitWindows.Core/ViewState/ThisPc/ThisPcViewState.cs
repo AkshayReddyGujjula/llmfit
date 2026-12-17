@@ -82,6 +82,10 @@ public sealed record GpuGroupView
     /// <summary>Graphics built into the processor have no memory of their own: the number is a share of the PC's memory.</summary>
     public string VramLabel => UnifiedMemory == true ? "Shared memory" : "VRAM (per card)";
     public required string FreeVramGbText { get; init; }
+    /// <summary>How many cards this group has, when llmfit gave a whole number.</summary>
+    public long? CountValue { get; init; }
+    /// <summary>llmfit sums free VRAM over every card in the group, so above one card the label says so.</summary>
+    public string FreeVramLabel => CountValue > 1 ? "Free VRAM (all cards)" : "Free VRAM";
     public required bool? UnifiedMemory { get; init; }
     public required string UnifiedMemoryText { get; init; }
     public required string MemoryBandwidthGbpsText { get; init; }
@@ -390,10 +394,16 @@ public static class ThisPcViewStateBuilder
                     ? $"Gen {gen.Text} x{w.Text}"
                     : l.Generation is { } genOnly
                         ? $"Gen {genOnly.Text}"
-                        : Missing;
+                        : l.Width is { } wOnly
+                            ? $"x{wOnly.Text}"
+                            : Missing;
                 var max = l.MaxGeneration is { } mg && l.MaxWidth is { } mw
                     ? $" (max Gen {mg.Text} x{mw.Text})"
-                    : "";
+                    : l.MaxGeneration is { } mgOnly
+                        ? $" (max Gen {mgOnly.Text})"
+                        : l.MaxWidth is { } mwOnly
+                            ? $" (max x{mwOnly.Text})"
+                            : "";
                 links.Add($"{idx}{cur}{max}");
             }
         }
@@ -405,6 +415,7 @@ public static class ThisPcViewStateBuilder
             CountText = LlmNumber.Show(g.Count),
             VramGbText = LlmNumber.Show(g.VramGb),
             FreeVramGbText = LlmNumber.Show(g.FreeVramGb),
+            CountValue = g.Count?.AsLong,
             UnifiedMemory = g.UnifiedMemory,
             UnifiedMemoryText = BoolYesNo(g.UnifiedMemory),
             MemoryBandwidthGbpsText = LlmNumber.Show(g.MemoryBandwidthGbps),
@@ -419,11 +430,15 @@ public static class ThisPcViewStateBuilder
         foreach (var (name, p) in providers.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (p is null) continue;
+            // No llama.cpp program found, but something answers on its port: llmfit calls that available and
+            // running, which would claim a llama.cpp server. Say only what is known, in exactly this case.
+            var answersOnly = p.ServerRunning == true
+                && string.IsNullOrWhiteSpace(p.LlamaCliPath) && string.IsNullOrWhiteSpace(p.LlamaServerPath);
             list.Add(new ProviderStatusView
             {
                 Name = name,
                 Available = p.Available,
-                AvailableText = p.Available switch
+                AvailableText = answersOnly ? "Program not found" : p.Available switch
                 {
                     true => "Available",
                     false => "Not detected",
@@ -434,7 +449,7 @@ public static class ThisPcViewStateBuilder
                 LlamaCliPath = TextOrMissing(p.LlamaCliPath),
                 LlamaServerPath = TextOrMissing(p.LlamaServerPath),
                 ServerRunning = p.ServerRunning,
-                ServerRunningText = p.ServerRunning switch
+                ServerRunningText = answersOnly ? "Something answers on its port" : p.ServerRunning switch
                 {
                     true => "Running",
                     false when !string.IsNullOrWhiteSpace(p.LlamaCliPath) || !string.IsNullOrWhiteSpace(p.LlamaServerPath)

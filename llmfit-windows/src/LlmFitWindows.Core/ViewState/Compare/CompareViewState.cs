@@ -303,15 +303,37 @@ public static class CompareViewStateBuilder
     public static IReadOnlyList<(string Label, string Value)> SystemRows(DiffSystem? s)
     {
         if (s is null) return [];
+        static string Gb(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(n, 2) + " GB";
         var rows = new List<(string, string)>
         {
             ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LogicalCores.Text(s.TotalCpuCores)})"),
-            ("Total RAM", s.TotalRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.TotalRamGb, 2) + " GB"),
-            ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
+            ("Total RAM", Gb(s.TotalRamGb)),
+            ("Available RAM", Gb(s.AvailableRamGb)),
             ("Backend", LlmFitCliFormat.Backend(s.Backend)),
-            ("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : Show(s.GpuName)),
-            (s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
         };
+        // More than one card (in gpus[], so every card is named): one line per group, with its own memory and,
+        // for a group of more than one, how many cards share that memory each. With one card, the lines below
+        // are unchanged.
+        var groups = s.Gpus?.Where(g => g is not null).ToList() ?? [];
+        if (s.HasGpu != false && (groups.Count > 1 || groups.Any(g => g.Count?.AsLong > 1)))
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                var value = Show(g.Name);
+                if (g.Count?.AsLong > 1)
+                    value += $", {LlmNumber.Show(g.Count)} cards" + (g.VramGb is null ? "" : $" with {Gb(g.VramGb)} each");
+                else if (g.VramGb is not null)
+                    value += $", {Gb(g.VramGb)}";
+                rows.Add((label, value));
+            }
+        }
+        else
+        {
+            rows.Add(("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : Show(s.GpuName)));
+            rows.Add((s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)));
+        }
         if (s.UnifiedMemory is bool u) rows.Add(("Unified memory", u ? "Yes" : "No"));
         return rows;
     }

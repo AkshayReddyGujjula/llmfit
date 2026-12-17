@@ -430,7 +430,7 @@ public static class ChatTerminal
     internal static string? LlamaCli(string? path) => First(path, "llama-cli.exe");
 
     /// <summary>The first file with this name on this PATH, or null.</summary>
-    private static string? First(string? path, string program) => (path ?? "").Split(';')
+    private static string? First(string? path, string program) => ChildPath.Split(path)
         .Select(folder => Path.Combine(folder.Trim().Trim('"'), program))
         .FirstOrDefault(file => Path.IsPathFullyQualified(file) && File.Exists(file));
 

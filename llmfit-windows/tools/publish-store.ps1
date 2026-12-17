@@ -17,17 +17,17 @@
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1 -AppFolder "D:\build\LLMFit for Windows" -Out D:\store
+  powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-store.ps1 -AppFolder "D:\build\LLMfit For Windows" -Out D:\store
 #>
 param(
-    [string]$AppFolder,     # what publish.ps1 made; default llmfit-windows\publish\LLMFit for Windows
+    [string]$AppFolder,     # what publish.ps1 made; default llmfit-windows\publish\LLMfit For Windows
     [string]$Out,           # default llmfit-windows\publish\store (git-ignored)
     [string]$Identity       # default store-identity.json beside this script
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-if (-not $AppFolder) { $AppFolder = Join-Path $root 'publish\LLMFit for Windows' }
+if (-not $AppFolder) { $AppFolder = Join-Path $root 'publish\LLMfit For Windows' }
 if (-not $Out) { $Out = Join-Path $root 'publish\store' }
 if (-not $Identity) { $Identity = Join-Path $PSScriptRoot 'store-identity.json' }
 $description = 'See which AI models this PC can run. Community app. Not part of the llmfit project.'

@@ -36,7 +36,7 @@ param(
 )
 
 # The product name, in one place for this script (the app's own copy is ProductInfo.ProductName in Core).
-$ProductName = 'LLMFit for Windows'
+$ProductName = 'LLMfit For Windows'
 # What Windows shows in the exe's details, the taskbar and Task Manager (the launcher's copy is in launcher.ini).
 $Description = "$ProductName (community app)"
 
