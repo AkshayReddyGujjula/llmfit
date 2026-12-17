@@ -7,7 +7,15 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:LlmFitWindows.App.Pages"
     xmlns:detail="using:LlmFitWindows.App.Pages.ModelDetail"
-    xmlns:controls="using:LlmFitWindows.App.Controls">
+    xmlns:controls="using:LlmFitWindows.App.Controls"
+    xmlns:picker="using:LlmFitWindows.Core.ViewState.Compare">
+    <pages:AppPageBase.Resources>
+        <!-- The whole name: long names of one family differ only at their end. The same template is on Compare. -->
+        <DataTemplate x:Key="ModelNameTemplate" x:DataType="picker:ModelSuggestion">
+            <TextBlock Text="{x:Bind Name}" TextWrapping="Wrap" Margin="0,8,0,8" />
+        </DataTemplate>
+    </pages:AppPageBase.Resources>
+
     <ScrollViewer x:Name="PageScroller" Style="{StaticResource PageScrollViewerStyle}">
         <StackPanel x:Name="PageColumn" MaxWidth="{StaticResource PageColumnMaxWidth}" Spacing="16">
             <TextBlock x:Name="PageTitle" Text="Plan" Style="{StaticResource PageTitleStyle}"
@@ -91,6 +99,7 @@
                 </Grid.ColumnDefinitions>
                 <AutoSuggestBox x:Name="ModelBox" Header="Model" HorizontalAlignment="Stretch" PlaceholderText="Search llmfit's models" QueryIcon="Find"
                                 AutomationProperties.AutomationId="Plan_Model" AutomationProperties.Name="Model"
+                                ItemTemplate="{StaticResource ModelNameTemplate}"
                                 TextChanged="ModelBox_TextChanged" SuggestionChosen="ModelBox_SuggestionChosen"
                                 QuerySubmitted="ModelBox_QuerySubmitted" />
             </Grid>
