@@ -74,6 +74,91 @@ public sealed class SlowStartTests
         created.AssertOneThatNeverRan(fake);
     }
 
+    [Fact]
+    public async Task LongCommand_TheCallerAndTheSlotQuestionsGoOn_WhileWindowsCreatesLlmfit()
+    {
+        var (fake, host) = await ReadyAsync(new { hang = true });
+        using var _ = fake;
+        using var __ = host;
+        using var scanner = new FolderGate();
+        EngineProcess.BeforeCreateProcessForTests = scanner.Ask;
+        try
+        {
+            var first = await Soon.ReturnsAsync(() => host.Long.TryStartAsync(LlmFitCommands.Update()));
+            await LlmFitRunnerTests.WaitForAsync(() => scanner.Asked == 1, 10_000);
+
+            // What the window asks in the meantime is answered at once, and a second start finds the slot taken.
+            var second = await Soon.AnswersAsync(() => host.Long.TryStartAsync(LlmFitCommands.Update()));
+            Assert.False(second.Started);
+            Assert.Contains("Another long task is running (update)", second.Reason);
+            Assert.Equal(LlmFitCommandKind.Update, await Soon.AnswersAsync(() => Task.FromResult(host.Long.BusyKind)));
+            Assert.Null(host.Long.Current);
+            Assert.False(first.IsCompleted);
+
+            scanner.Open();
+            var start = await first.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.True(start.Started, start.Reason);
+            Assert.Same(start.Command, host.Long.Current);
+            await LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("PID").Count == 1, 15_000);
+            start.Command!.Cancel();
+            Assert.Equal(LongCommandState.Cancelled, (await start.Command.Completion.WaitAsync(TimeSpan.FromSeconds(20))).State);
+            Assert.Null(host.Long.BusyKind);
+            Assert.Equal(1, scanner.Asked);
+        }
+        finally
+        {
+            EngineProcess.BeforeCreateProcessForTests = null;
+        }
+    }
+
+    [Theory]
+    [InlineData("token")]
+    [InlineData("stop")]
+    [InlineData("close accepted")]
+    [InlineData("app ends")]
+    public async Task LongCommand_StoppedWhileWindowsCreatesLlmfit_ItNeverRuns(string how)
+    {
+        var (fake, host) = await ReadyAsync(new { hang = true });
+        using var _ = fake;
+        using var __ = host;
+        using var scanner = new FolderGate();
+        using var cts = new CancellationTokenSource();
+        var created = new Created();
+        EngineProcess.BeforeCreateProcessForTests = scanner.Ask;
+        try
+        {
+            var call = await Soon.ReturnsAsync(() => host.Long.TryStartAsync(LlmFitCommands.Update(), ct: cts.Token));
+            await LlmFitRunnerTests.WaitForAsync(() => scanner.Asked == 1, 10_000);
+            await Soon.AnswersAsync(() =>
+            {
+                if (how == "token") cts.Cancel();
+                else if (how == "stop") host.Long.CancelCurrent();
+                else if (how == "close accepted") host.Long.BeginClosing();
+                else host.Dispose();
+                return Task.FromResult(0);
+            });
+            scanner.Open();
+            if (how == "token")
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(20)));
+            }
+            else
+            {
+                var start = await call.WaitAsync(TimeSpan.FromSeconds(20));
+                Assert.False(start.Started);
+                Assert.Equal(how == "stop" ? LlmFitMessages.Cancelled : LlmFitMessages.Closing, start.Reason);
+            }
+            Assert.Null(host.Long.BusyKind); // the slot is free again
+            Assert.Null(host.Long.Current);
+        }
+        finally
+        {
+            EngineProcess.BeforeCreateProcessForTests = null;
+            created.Dispose();
+        }
+        created.AssertOneThatNeverRan(fake);
+    }
+
     /// <summary>Notes every process that Windows creates.</summary>
     private sealed class Created : IDisposable
     {
