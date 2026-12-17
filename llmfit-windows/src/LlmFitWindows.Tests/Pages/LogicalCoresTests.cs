@@ -43,4 +43,13 @@ public sealed class LogicalCoresTests
         var modelPage = ModelDetailViewStateBuilder.FromDocument("example/model", document);
         Assert.Equal(onModelPage, modelPage.SystemSummary);
     }
+
+    [Fact]
+    public void A_count_typed_on_Plan_stays_cores()
+    {
+        Assert.True(CliInteger.TryRead("4", 1, CliInteger.Int32Max, out var typed));
+        var document = new FitDocument { System = new SystemSpecs { CpuName = Cpu, CpuCores = new LlmNumber("4") }, Models = [] };
+        var plan = WhatIfViewBuilder.FromDocument(document, new WhatIfInput { CpuCores = typed }).View!;
+        Assert.Equal(Cpu + " (4 cores)", plan.System.Single(l => l.Label == "CPU").Value);
+    }
 }

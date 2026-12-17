@@ -489,9 +489,11 @@ public static class WhatIfViewBuilder
         if (d.System is null) return SectionState<WhatIfView>.Failed(LlmFitProblem.Unreadable("there is no \"system\" object"));
         var s = d.System;
         static string Gb(LlmNumber? n) => n is { } v ? v.Text + " GB" : LlmNumber.Missing;
+        // A count the user typed under "CPU cores" stays "cores"; llmfit's own count is logical cores.
+        var cores = input.CpuCores is null ? LogicalCores.Text(s.CpuCores) : LlmNumber.Show(s.CpuCores) + " cores";
         var system = new List<PlanLine>
         {
-            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LogicalCores.Text(s.CpuCores)})"),
+            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({cores})"),
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
             new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)),
