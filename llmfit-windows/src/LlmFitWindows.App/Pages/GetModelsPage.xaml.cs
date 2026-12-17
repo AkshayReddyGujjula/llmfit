@@ -183,11 +183,13 @@ public sealed partial class GetModelsPage : AppPageBase
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
         LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is { Action: ModelHandoffAction.FindGguf } ? "" // no file is known there
+        // A search for a GGUF version leaves what was typed here alone: no file is known yet.
+        var search = handoff is { Action: ModelHandoffAction.FindGguf };
+        DownloadModelBox.Text = search ? form?.Repo ?? s.Download.Model
             : handoff is not null
             ? handoff.Repo ?? handoff.ModelName
             : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
-        if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
+        if (handoff is not null && !search) QuantBox.Text = handoff.Quant ?? "";
         else QuantBox.Text = form?.Quant ?? s.Download.Quant ?? "";
         BudgetBox.Text = form?.Budget ?? s.Download.Budget ?? "";
         OutputDirBox.Text = form?.OutputDir ?? s.Download.OutputDir ?? "";
@@ -434,6 +436,7 @@ public sealed partial class GetModelsPage : AppPageBase
             button.Visibility = Vis(repo is not null);
             button.IsEnabled = s.Busy is null;
             ToolTipService.SetToolTip(button, s.Busy);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, repo is null ? "Find a GGUF version" : $"Find a GGUF version of {repo}");
         }
 
         // download --list (rebuild only when file-list data changes so focus is preserved)
@@ -615,27 +618,34 @@ public sealed partial class GetModelsPage : AppPageBase
         var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
         if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
-            _lastSearch = s.State.Search; // its rows stay hidden until the next search
-            SearchResults.Visibility = Visibility.Collapsed;
-            SearchLoading.Visibility = Visibility.Collapsed;
-            SearchEmpty.Glyph = "\uE783";
-            SearchEmpty.Title = error is null ? "Nothing to search for" : "Invalid search option";
-            SearchEmpty.Body = error ?? "Type a model name first.";
-            SearchEmpty.Visibility = Visibility.Visible;
+            ShowNoSearch(s, error is null ? "Nothing to search for" : "Invalid search option", error ?? "Type a model name first.");
             return;
         }
         try { await s.SearchAsync(QueryBox.Text, limit); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: search"); }
     }
 
-    /// <summary>Searches for a GGUF version of a model that has no GGUF file.</summary>
+    private void ShowNoSearch(GetModelsSession s, string title, string body)
+    {
+        _lastSearch = s.State.Search; // its rows stay hidden until the next search
+        SearchResults.Visibility = Visibility.Collapsed;
+        SearchLoading.Visibility = Visibility.Collapsed;
+        SearchEmpty.Glyph = "\uE783";
+        SearchEmpty.Title = title;
+        SearchEmpty.Body = body;
+        SearchEmpty.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Searches for a GGUF version of a model that has no GGUF file. While another long task runs it only fills
+    /// in the words and says why.</summary>
     private void FindGguf(string modelName)
     {
-        if (Live is null) return;
+        if (Live is not { } s) return;
         QueryBox.Text = GgufSearch.Words(modelName);
-        LimitBox.Text = "";
         ScrollTo(SearchCard, after: null);
-        StartSearch();
+        if (s.State is { Busy: { } busy, Search.Phase: not SearchPhase.Searching })
+            ShowNoSearch(s, "The search has not started", busy + " Then choose Search.");
+        else StartSearch();
     }
 
     private void FindGgufVersion_Click(object sender, RoutedEventArgs e)

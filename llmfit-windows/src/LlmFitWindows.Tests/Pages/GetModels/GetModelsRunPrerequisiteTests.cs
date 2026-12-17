@@ -144,6 +144,9 @@ public sealed class GetModelsRunPrerequisiteTests
     {
         var chat = new ChatState { Opened = true, WithoutLlamaCli = without, Message = "Terminal chat ended." };
         Assert.Equal(shown, new GetModelsViewState { LlamaCppRunToolsAvailable = available, Chat = chat }.ChatText);
+        // While the server runs the page does not show how to set llama.cpp up, so the text does not point there.
+        var serving = new ServerState { Phase = ServerPhase.Running };
+        Assert.Equal("Terminal chat ended.", new GetModelsViewState { LlamaCppRunToolsAvailable = available, Chat = chat, Server = serving }.ChatText);
     }
 
     [Theory]

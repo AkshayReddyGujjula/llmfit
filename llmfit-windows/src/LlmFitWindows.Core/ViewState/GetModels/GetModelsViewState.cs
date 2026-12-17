@@ -171,11 +171,14 @@ public sealed record GetModelsViewState
     /// <summary>Shown first when a start cannot work without llama.cpp. How to set it up stands above the buttons.</summary>
     internal const string NeedsLlamaCpp = "This needs llama.cpp on this PC. Set it up as described above";
 
+    /// <summary>True when llama.cpp is known to be missing and the page shows how to set it up.</summary>
+    private bool SetupStandsAbove => ShowRunSetup && LlamaCppRunToolsAvailable == false;
+
     /// <summary><see cref="ServerNotice"/> as the page shows it.</summary>
     public string? ServerNoticeText => LlamaCppFirst(ServerNotice);
 
     /// <summary>The chat's message as the page shows it.</summary>
-    public string? ChatText => LlamaCppRunToolsAvailable == false && Chat.WithoutLlamaCli
+    public string? ChatText => SetupStandsAbove && Chat.WithoutLlamaCli
         ? NeedsLlamaCpp + ". " + Chat.Message
         : LlamaCppFirst(Chat.Message);
 
@@ -185,7 +188,7 @@ public sealed record GetModelsViewState
         && Server.ErrorLines is [var first, ..] && first.StartsWith("Model '", StringComparison.Ordinal) && first.EndsWith("' not found.", StringComparison.Ordinal);
 
     /// <summary>A complaint about the Model file box names llama.cpp first when that is known to be missing.</summary>
-    private string? LlamaCppFirst(string? message) => LlamaCppRunToolsAvailable != false ? message : message switch
+    private string? LlamaCppFirst(string? message) => !SetupStandsAbove ? message : message switch
     {
         GetModelsSession.NoModelTyped => NeedsLlamaCpp + ", then type a model file name or path.",
         GetModelsSession.SeveralFiles => NeedsLlamaCpp + ". " + message,

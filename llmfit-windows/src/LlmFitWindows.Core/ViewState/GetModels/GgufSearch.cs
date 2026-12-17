@@ -28,8 +28,8 @@ public static partial class GgufSearch
 
     /// <summary>What to do about a repository without GGUF files. llmfit's own line follows below it.</summary>
     public const string NoFileHelp =
-        "Get models needs a GGUF file. Search for a GGUF version of this model. llmfit says the same when Hugging Face " +
-        "cannot be reached, so check your internet connection too. llmfit said:";
+        "Get models needs a GGUF file. Search for a GGUF version of this model. llmfit says the same when it " +
+        "cannot read the repository, so check the name and your internet connection too. llmfit said:";
 
     /// <summary>The repository in llmfit's "No GGUF files found in repository '...'." (main.rs run_download), or null when
     /// it ended with anything else.</summary>
