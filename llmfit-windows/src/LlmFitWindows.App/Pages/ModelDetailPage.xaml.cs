@@ -3,6 +3,7 @@ using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.ModelDetail;
+using LlmFitWindows.Core.ViewState.Models;
 using LlmFitWindows.Core.Wire;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Text;
@@ -44,6 +45,8 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loaded = true;
+        InstalledRevision.Changed -= OnDownloadDone;
+        if (!IsToolRun) InstalledRevision.Changed += OnDownloadDone;
         if (!IsToolRun) BackButton.Focus(FocusState.Programmatic); // the row that opened the page is gone
         _ = StartLoadAsync();
     }
@@ -51,6 +54,7 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        InstalledRevision.Changed -= OnDownloadDone;
         CancelInFlight();
     }
 
@@ -154,6 +158,20 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
     }
 
+    private void OnDownloadDone() => DispatcherQueue.TryEnqueue(AskAgainAfterDownload);
+
+    /// <summary>A download finished while this page is open: it may be this model. A page that is still loading asks by itself
+    /// when it is there.</summary>
+    private async void AskAgainAfterDownload()
+    {
+        if (!_loaded || _state is not { HasModel: true, Model: { Installed: not true, Provider: not LlmNumber.Missing } model }) return;
+        CancelInFlight(); // a question from before this download
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        await AskInstalledAsync(model, _loadGen, cts.Token);
+        if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
+    }
+
     /// <summary>After a download the mark from the last table is no answer: the page is there already, and the mark follows
     /// when llmfit has looked. Without a download this asks nothing.</summary>
     private async Task AskInstalledAsync(ModelDetailData model, int gen, CancellationToken ct)
@@ -161,7 +179,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         try
         {
             var installed = await ModelsPage.AskInstalledAsync(model.Name, model.Provider, ct);
-            if (installed is null || !_loaded || gen != _loadGen || _state is not { HasModel: true }) return;
+            if (installed is null || installed == model.Installed || !_loaded || gen != _loadGen || _state is not { HasModel: true }) return;
             var told = model with { Installed = installed };
             _state = _state with { Model = told };
             BuildBadges(told);
