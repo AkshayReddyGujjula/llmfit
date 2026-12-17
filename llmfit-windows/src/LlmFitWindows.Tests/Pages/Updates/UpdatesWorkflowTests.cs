@@ -71,6 +71,17 @@ public sealed class UpdatesWorkflowTests
     }
 
     [Fact]
+    public void NoCacheIsExplained_WhileLlmFitsOwnTextStays()
+    {
+        const string said = "No cache found at cache.json\nRun 'llmfit update' to fetch the latest models.";
+        var status = new CatalogueStatus(said, Failed: false);
+        Assert.Contains("uses its built-in model list", status.Meaning);
+        Assert.Equal(said, status.Text);
+        Assert.Null(new CatalogueStatus("Cache file : cache.json\nModels     : 118", Failed: false).Meaning);
+        Assert.Null(new CatalogueStatus(said, Failed: true).Meaning);
+    }
+
+    [Fact]
     public async Task ClearAlsoWorksOfflineAndShowsLlmFitsText()
     {
         using var fake = new FakeEngine().Log();

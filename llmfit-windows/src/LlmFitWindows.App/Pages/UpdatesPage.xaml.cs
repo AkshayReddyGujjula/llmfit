@@ -144,6 +144,8 @@ public sealed partial class UpdatesPage : AppPageBase
     {
         CacheError.IsOpen = status?.Failed == true;
         CacheError.Visibility = CacheError.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        CacheMeaning.Text = status?.Meaning ?? "";
+        CacheMeaning.Visibility = status?.Meaning is null ? Visibility.Collapsed : Visibility.Visible;
         CacheText.Text = string.IsNullOrWhiteSpace(status?.Text) ? "-" : status.Text;
     }
 
@@ -236,8 +238,8 @@ public sealed partial class UpdatesPage : AppPageBase
             var dialog = new ContentDialog
             {
                 XamlRoot = root,
-                Title = "Clear cached models?",
-                Content = "llmfit will remove the cached catalogue entries and return to its built-in catalogue.",
+                Title = "Clear the updated model list?",
+                Content = "llmfit deletes the model list that Update downloaded and uses its built-in list again. Models you have downloaded stay on this PC.",
                 PrimaryButtonText = "Clear cache",
                 CloseButtonText = "Keep cache",
                 DefaultButton = ContentDialogButton.Close,

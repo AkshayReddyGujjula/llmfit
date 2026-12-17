@@ -47,13 +47,13 @@ public static class SettingsValidator
         return ValidationOutcome.Ok(full);
     }
 
-    public static ValidationOutcome ValidatePort(string? rawPort, string envName)
+    public static ValidationOutcome ValidatePort(string? rawPort)
     {
         if (string.IsNullOrWhiteSpace(rawPort)) return ValidationOutcome.Ok(null);
         var trimmed = rawPort.Trim();
         if (!int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var port) || port is < 1 or > 65535)
         {
-            return ValidationOutcome.Fail($"{envName} must be a port number between 1 and 65535.");
+            return ValidationOutcome.Fail("The port must be a whole number from 1 to 65535.");
         }
         return ValidationOutcome.Ok(port.ToString(CultureInfo.InvariantCulture));
     }
@@ -111,14 +111,14 @@ public static class SettingsValidator
             Version = draft.Version,
             LlamaCppPath = Check(nameof(EngineOptions.LlamaCppPath), LlamaCppSetting.Validate(draft.LlamaCppPath, directoryExists)),
             LlamaServerHost = Check(nameof(EngineOptions.LlamaServerHost), ValidateEndpoint(draft.LlamaServerHost, EngineOptionMetadata.EnvLlamaServerHost, requireScheme: true)),
-            LlamaServerPort = Check(nameof(EngineOptions.LlamaServerPort), ValidatePort(draft.LlamaServerPort, EngineOptionMetadata.EnvLlamaServerPort)),
+            LlamaServerPort = Check(nameof(EngineOptions.LlamaServerPort), ValidatePort(draft.LlamaServerPort)),
             CustomModelsPath = Check(nameof(EngineOptions.CustomModelsPath), ValidateCustomModelsFile(draft.CustomModelsPath, fileExists)),
             OllamaHost = Check(nameof(EngineOptions.OllamaHost), ValidateEndpoint(draft.OllamaHost, EngineOptionMetadata.EnvOllamaHost, requireScheme: false)),
             LmStudioHost = Check(nameof(EngineOptions.LmStudioHost), ValidateEndpoint(draft.LmStudioHost, EngineOptionMetadata.EnvLmStudioHost, requireScheme: false)),
             LmStudioApiKey = string.IsNullOrWhiteSpace(draft.LmStudioApiKey) ? null : draft.LmStudioApiKey.Trim(),
             DockerModelRunnerHost = Check(nameof(EngineOptions.DockerModelRunnerHost), ValidateEndpoint(draft.DockerModelRunnerHost, EngineOptionMetadata.EnvDockerModelRunnerHost, requireScheme: false)),
             VllmHost = Check(nameof(EngineOptions.VllmHost), ValidateEndpoint(draft.VllmHost, EngineOptionMetadata.EnvVllmHost, requireScheme: false)),
-            VllmPort = Check(nameof(EngineOptions.VllmPort), ValidatePort(draft.VllmPort, EngineOptionMetadata.EnvVllmPort)),
+            VllmPort = Check(nameof(EngineOptions.VllmPort), ValidatePort(draft.VllmPort)),
             MlxLmHost = Check(nameof(EngineOptions.MlxLmHost), ValidateEndpoint(draft.MlxLmHost, EngineOptionMetadata.EnvMlxLmHost, requireScheme: true)),
             RamaLamaHost = Check(nameof(EngineOptions.RamaLamaHost), ValidateEndpoint(draft.RamaLamaHost, EngineOptionMetadata.EnvRamaLamaHost, requireScheme: false)),
             FerrumHost = Check(nameof(EngineOptions.FerrumHost), ValidateEndpoint(draft.FerrumHost, EngineOptionMetadata.EnvFerrumHost, requireScheme: true)),

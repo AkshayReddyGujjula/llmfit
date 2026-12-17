@@ -27,6 +27,9 @@ public sealed partial class BenchmarkPage : AppPageBase
     private bool _prefilled;
     private int _renderQueued;
     private int _tileColumns;
+    /// <summary>Start was pressed here, until the end is there: the running card and then the end are brought into view, once each.</summary>
+    private (bool Pressed, bool RunningShown) _start;
+    private AnswerView? _answer;
     /// <summary>The app's server whose address the form was given, so it is filled in once and taken out when it ends.</summary>
     private BenchServer? _filled;
 
@@ -314,6 +317,23 @@ public sealed partial class BenchmarkPage : AppPageBase
                 RenderResult(s);
                 break;
         }
+        BringIntoView(s);
+    }
+
+    private void BringIntoView(BenchmarkViewState s)
+    {
+        if (!_start.Pressed) return;
+        var refused = !string.IsNullOrEmpty(s.StartNotice);
+        if (s.Phase == BenchPhase.Running && !refused)
+        {
+            if (!_start.RunningShown) _answer?.Show(RunningCard);
+            _start.RunningShown = true;
+            return;
+        }
+        _start = default;
+        _answer?.Show(refused ? StartBar
+            : s.Phase == BenchPhase.Cancelled ? EndBar
+            : ProblemView.Visibility == Visibility.Visible ? ProblemView : ResultPanel);
     }
 
     private void ShowProblem(BenchmarkViewState s)
@@ -328,7 +348,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             _ => ("\uE783", "The benchmark did not finish"),
         };
         var ours = s.Problem is BenchProblem.NoResults or BenchProblem.ServerStopped; // the app's own sentence
-        ProblemView.Body = ours ? s.Message ?? "" : "llmfit said:";
+        ProblemView.Body = ours ? s.Message ?? "" : s.Advice is { } advice ? $"{advice}\n\nllmfit said:" : "llmfit said:";
         ProblemView.Visibility = Visibility.Visible;
         var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : ours ? "" : s.Message ?? "";
         ProblemText.Text = lines;
@@ -531,6 +551,8 @@ public sealed partial class BenchmarkPage : AppPageBase
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun || _session is not { } s) return;
+        _start = (true, false);
+        (_answer ??= new(Scroller)).Press();
         if (!TryBuildRequest(out var request, out var error))
         {
             s.SetStartNotice(error);

@@ -225,7 +225,7 @@ public static class CompareViewStateBuilder
         [
             // display.rs:386-393: {:.1} and a delta from M1.
             new CompareRow("Score", models.Select((m, i) => Delta(Fixed1(m.Score), i, V(m.Score) - V(b.Score), higherIsBetter: true, m.Score is null || b.Score is null)).ToList(),
-                "llmfit's overall score for this model on this machine."),
+                "llmfit's overall score for this model on this PC."),
             // display.rs:394-399, 473-482: "-" with no speed; no delta when M1 has no speed.
             new CompareRow("Baseline tok/s", models.Select((m, i) => TpsCell(m, b, i)).ToList(),
                 "llmfit's estimated decode speed, in tokens per second."),
@@ -293,7 +293,7 @@ public static class CompareViewStateBuilder
             Row("MoE", m => YesNo(m.Model?.IsMoe)),
             Row("Architecture", m => Show(m.Model?.Architecture)),
             Row("Capabilities", m => Join(m.Model?.Capabilities)),
-            Row("License", m => Show(m.Model?.License)),
+            Row("Licence", m => Show(m.Model?.License)),
             Row("Released", m => Show(m.Model?.ReleaseDate)),
         ];
     }
