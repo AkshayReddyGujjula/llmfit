@@ -1,5 +1,6 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.Models;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.GetModels;
@@ -531,6 +532,8 @@ public sealed class GetModelsSession
     private void OnDownloadEvent(object op, LongCommandEvent e)
     {
         var updated = false;
+        // Before the page hears of the end, so that whoever looks again then asks llmfit again.
+        if (e is EndedEvent { Outcome.State: LongCommandState.Done }) InstalledRevision.Advance();
         lock (_gate)
         {
             if (!ReferenceEquals(_downloadOp, op)) return;
