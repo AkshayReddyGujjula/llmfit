@@ -37,6 +37,9 @@ internal sealed class EngineProcess : IDisposable
     /// <summary>Tests only: as if Windows refused to create a process inside a job, so it is put there afterwards.</summary>
     internal static volatile bool RefuseJobAtCreationForTests;
 
+    /// <summary>Tests only: the temporary folder, instead of the one of the PC.</summary>
+    internal static volatile string? TempFolderForTests;
+
     /// <summary>Tests only: runs as soon as the process exists, before anything else is done with it.</summary>
     internal static Action<IntPtr, ProcessJob>? AfterCreateProcessForTests;
 
@@ -87,14 +90,19 @@ internal sealed class EngineProcess : IDisposable
                 return null;
             }
             BeforeCreateProcessForTests?.Invoke();
-            var inJob = !FailJobAssignmentForTests && !RefuseJobAtCreationForTests
-                        && CreateSuspended(exePath, args, envBlock, handles, job, out pi) == 0;
-            if (!inJob)
+            var tryInJob = !FailJobAssignmentForTests && !RefuseJobAtCreationForTests;
+            var inJob = false;
+            var error = ERROR_DIRECTORY;
+            foreach (var folder in WorkingFolders(exePath))
             {
+                error = CreateSuspended(exePath, args, envBlock, folder, handles, tryInJob ? job : null, out pi);
+                inJob = tryInJob && error == 0;
                 // The way without the job in the start attributes; its error is the one to show.
-                var error = CreateSuspended(exePath, args, envBlock, handles, null, out pi);
-                if (error != 0) throw new Win32Exception(error);
+                if (tryInJob && error is not (0 or ERROR_DIRECTORY))
+                    error = CreateSuspended(exePath, args, envBlock, folder, handles, null, out pi);
+                if (error != ERROR_DIRECTORY) break;
             }
+            if (error != 0) throw new Win32Exception(error);
             created = true;
             AfterCreateProcessForTests?.Invoke(pi.hProcess, job);
 
@@ -152,10 +160,29 @@ internal sealed class EngineProcess : IDisposable
         "llmfit was not started: Windows did not let the app put it in a process group it can stop, "
         + "so anything it started could be left running.";
 
-    /// <summary>Creates llmfit suspended, with <paramref name="handles"/> (stdin, stdout, stderr) as the only handles it
-    /// gets, and inside <paramref name="job"/> unless that is null. Returns 0, or the Windows error.</summary>
-    private static int CreateSuspended(string exePath, IReadOnlyList<string> args, IntPtr envBlock, IntPtr[] handles,
-        ProcessJob? job, out PROCESS_INFORMATION pi)
+    /// <summary>The temporary folder Windows refused. It is not offered again, because a network drive that is gone can
+    /// keep Windows waiting on every start.</summary>
+    private static volatile string? s_refusedTemp;
+
+    /// <summary>Where llmfit can run, best first: the temporary folder, the engine's own folder, the folder of Windows.
+    /// The next one is only asked for when Windows said that the last one is no folder. Nothing is checked here: a check
+    /// could wait for a dead network drive.</summary>
+    private static IEnumerable<string> WorkingFolders(string exePath)
+    {
+        var temp = TempFolderForTests ?? Path.GetTempPath();
+        if (temp != s_refusedTemp)
+        {
+            yield return temp;
+            s_refusedTemp = temp;
+        }
+        if (Path.GetDirectoryName(exePath) is { Length: > 0 } own) yield return own;
+        yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+    }
+
+    /// <summary>Creates llmfit suspended in <paramref name="folder"/>, with <paramref name="handles"/> (stdin, stdout,
+    /// stderr) as the only handles it gets, and inside <paramref name="job"/> unless that is null. Returns 0, or the Windows error.</summary>
+    private static int CreateSuspended(string exePath, IReadOnlyList<string> args, IntPtr envBlock, string folder,
+        IntPtr[] handles, ProcessJob? job, out PROCESS_INFORMATION pi)
     {
         pi = default;
         IntPtr attrList = IntPtr.Zero, handleArray = IntPtr.Zero, jobArray = IntPtr.Zero;
@@ -194,7 +221,7 @@ internal sealed class EngineProcess : IDisposable
             var commandLine = new StringBuilder(CommandLine(exePath, args)); // Windows may write in it
             return CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, true,
                 CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                envBlock, Path.GetTempPath(), ref si, out pi)
+                envBlock, folder, ref si, out pi)
                 ? 0
                 : LastError();
         }
@@ -379,6 +406,7 @@ internal sealed class EngineProcess : IDisposable
     private const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
     private const int PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D; // Windows 10 and later
     private const int ERROR_GEN_FAILURE = 31;
+    private const int ERROR_DIRECTORY = 267;
     private const uint HANDLE_FLAG_INHERIT = 0x00000001;
 
     [StructLayout(LayoutKind.Sequential)]
