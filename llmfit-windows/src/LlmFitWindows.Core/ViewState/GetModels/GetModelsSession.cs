@@ -1001,9 +1001,9 @@ public sealed class GetModelsSession
     private ChatStart RefuseChat(string model, string? reason)
     {
         var why = reason ?? "Chat did not start.";
-        Update(s => s with
+        Update(s => s.ServerRunning || s.ChatRunning ? s : s with
         {
-            Chat = s.Chat.Running ? s.Chat : new ChatState { Model = model, Opened = false, Running = false, Message = why },
+            Chat = new ChatState { Model = model, Opened = false, Running = false, Message = why },
             ServerNotice = why,
         });
         return new ChatStart(false, why);
@@ -1106,14 +1106,14 @@ public sealed class GetModelsSession
     private LongStart RefuseDownload(string? reason)
     {
         var why = reason ?? "llmfit did not start.";
-        Update(s => s with { DownloadNotice = why });
+        Update(s => s.DownloadRunning ? s : s with { DownloadNotice = why }); // a second click says nothing about the first
         return new LongStart(false, null, why);
     }
 
     private LongStart RefuseServer(string? reason)
     {
         var why = reason ?? "llmfit did not start.";
-        Update(s => WithServerNotice(s, why));
+        Update(s => s.ServerRunning || s.ChatRunning ? s : WithServerNotice(s, why)); // as in RefuseDownload
         return new LongStart(false, null, why);
     }
 

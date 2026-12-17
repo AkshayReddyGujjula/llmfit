@@ -27,4 +27,25 @@ public sealed class StaleMessageTests
         Assert.True(string.IsNullOrEmpty(session.State.ChatLine));
         session.StopServer();
     }
+
+    [Fact]
+    public async Task ASecondClick_LeavesNoNoticeOverAGoodDownloadOrServer()
+    {
+        using var fake = new FakeEngine().Fixtures().Case("download/success").LineDelay(5);
+        using var host = fake.Host();
+        var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+        await Wait.Started(session.StartDownloadAsync(new DownloadRequest { Model = "a/b" }));
+        Assert.False((await session.StartDownloadAsync(new DownloadRequest { Model = "a/b" })).Started);
+        Assert.False((await session.ListFilesAsync("a/b")).Started);
+        await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Done);
+        Assert.Null(session.State.DownloadNotice);
+
+        fake.Scenario(new { steps = new object[] { new { hang = true } }, exit = 0 });
+        await Wait.Started(session.StartServerAsync(new RunRequest { Model = "a" }));
+        Assert.False((await session.StartServerAsync(new RunRequest { Model = "a" })).Started);
+        Assert.False((await session.OpenChatAsync(new RunRequest { Model = "a" })).Opened);
+        Assert.Null(session.State.ServerNotice);
+        Assert.Null(session.State.Chat.Message);
+        session.StopServer();
+    }
 }
