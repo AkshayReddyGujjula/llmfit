@@ -22,13 +22,13 @@ public static class ProductInfo
 
     public const string SupervisorLine = "Supervisor: Professor Dean Mohamedally";
 
-    public const string UniversityLine = "Developed at UCL Computer Science";
+    public const string UniversityLine = "Developed at UCL Computer Science, in collaboration with UCL IXN partnerships.";
 
     /// <summary>The publisher as About shows it. The only place with this wording.</summary>
     public const string PublisherLine = "Published by MotionInput Games Ltd.";
 
     /// <summary>The copyright line as About shows it. The only place with this wording.</summary>
-    public const string CopyrightLine = "© 2026 MotionInput Games Ltd. All rights reserved.";
+    public const string CopyrightLine = "© 2026+ MotionInput Games Ltd. All Rights Reserved.";
 
     /// <summary>Who made the app and who publishes it, one line each, as About shows them.</summary>
     public static IReadOnlyList<string> CreditLines { get; } = [DevelopersLine, SupervisorLine, UniversityLine, PublisherLine, CopyrightLine];

@@ -1,8 +1,8 @@
 # Logo screen
 
 `logo-screen.png` is the logo screen for LLMFit for Windows: a 1920 x 1080 picture with the app's icon and name, the
-community notice, "Developed at UCL Computer Science", the publisher and the copyright line. It is a picture to show
-with the screenshots, not a screen inside the app.
+community notice, "Developed at UCL Computer Science, in collaboration with UCL IXN partnerships.", the publisher and
+the copyright line. It is a picture to show with the screenshots, not a screen inside the app.
 
 The words match `ProductInfo` (About), the colours are the app's light theme (`Themes/Tokens.xaml`) and the icon is
 `assets/icon/AppIcon.svg`. There is no UCL logo.
