@@ -22,10 +22,10 @@ public sealed class ThisPcNumberUnitTests
     [Fact]
     public void Summary_and_tiles_keep_a_bar_with_the_word_after_it()
     {
-        Assert.Contains("|\\u2060\\u00A0{ramSummary}", PageSource);
-        Assert.Contains("|\\u2060\\u00A0{gpuSummary}", PageSource);
-        Assert.Contains("|\\u2060\\u00A0Count:", PageSource);
-        Assert.Contains("|\\u2060\\u00A0GPU", PageSource);
+        Assert.Contains("|\\u2060\\u00A0\\u00A0\\u00A0{ramSummary}", PageSource);
+        Assert.Contains("|\\u2060\\u00A0\\u00A0\\u00A0{gpuSummary}", PageSource);
+        Assert.Contains("|\\u2060\\u00A0\\u00A0Count:", PageSource);
+        Assert.Contains("|\\u2060\\u00A0\\u00A0GPU", PageSource);
     }
 
     [Fact]
