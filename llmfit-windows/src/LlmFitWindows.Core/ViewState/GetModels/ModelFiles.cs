@@ -25,6 +25,11 @@ public static partial class ModelFiles
     /// puts around it, and with %VARIABLES% filled in. Empty for a blank text.</summary>
     public static string CleanPath(string? typed) => Environment.ExpandEnvironmentVariables((typed ?? "").Trim().Trim('"').Trim());
 
+    /// <summary>One spelling for a folder, so that paths in it can be compared: "C:/m" and "C:\m\sub\.." are "C:\m".
+    /// Does not look at the disk.</summary>
+    internal static string OneSpelling(string folder) =>
+        Path.IsPathFullyQualified(folder) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) : folder;
+
     /// <summary>The models folder llmfit uses: the page's, else <c>LLMFIT_MODELS_DIR</c>, else its own default.</summary>
     public static string Folder(string? modelsDir)
     {
@@ -91,6 +96,9 @@ public static partial class ModelFiles
 
     /// <summary>The typed text when it is a full path already, else null. Does not look at the disk.</summary>
     public static string? FullPath(string text) => CleanPath(text) is var path && Path.IsPathFullyQualified(path) ? path : null;
+
+    /// <summary>A "mmproj" file: the part of a model that reads pictures. It cannot run on its own.</summary>
+    internal static bool IsHelper(string? name) => name?.Contains("mmproj", StringComparison.OrdinalIgnoreCase) == true;
 
     private static string Stem(ModelFile file) => OneSign(Path.GetFileNameWithoutExtension(file.Name));
 

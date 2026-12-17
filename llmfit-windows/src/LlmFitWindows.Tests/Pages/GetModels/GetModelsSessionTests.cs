@@ -1045,7 +1045,7 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             var dlTask = session.StartDownloadAsync(new DownloadRequest { Model = Repo });
-            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running);
+            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running && host.Long.BusyKind is not null);
             Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
             session.CancelDownload();
             Assert.False((await dlTask).Started);
