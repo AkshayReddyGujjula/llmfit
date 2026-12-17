@@ -253,6 +253,8 @@ public sealed partial class GetModelsPage : AppPageBase
         RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
         RunPrerequisite.Visibility = Vis(s.ShowRunSetup);
+        LlamaCppFolderText.Text = s.LlamaCppFolderProblem ?? "";
+        LlamaCppFolderText.Visibility = Vis(s.LlamaCppFolderProblem is not null);
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
         RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 

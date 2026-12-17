@@ -141,6 +141,10 @@ public sealed record GetModelsViewState
     /// <summary>llmfit found both local llama.cpp executables. Null means no provider result was available.</summary>
     public bool? LlamaCppRunToolsAvailable { get; init; }
 
+    /// <summary>Why the llama.cpp folder saved in Settings is not used now, or null. Shown where the page explains that
+    /// llama.cpp is missing.</summary>
+    public string? LlamaCppFolderProblem { get; init; }
+
     /// <summary>The <c>LLMFIT_MODELS_DIR</c> folder passed to download and run, or null for llmfit's own default.</summary>
     public string? ModelsDir { get; init; }
 

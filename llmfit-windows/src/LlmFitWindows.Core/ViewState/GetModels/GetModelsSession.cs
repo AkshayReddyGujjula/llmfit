@@ -150,9 +150,11 @@ public sealed class GetModelsSession
         var stamp = RunToolsStamp();
         if (KnownRunTools() == true && !State.Server.LlamaCppMissing) return true;
         if (await CheckLlamaCppRunToolsAsync(ct).ConfigureAwait(false) is not { } available) return false;
+        var folderProblem = available ? null : await _host.LlamaCppFolderProblemAsync(ct).ConfigureAwait(false);
         lock (_gate)
         {
             _runTools = (stamp, available);
+            _state = _state with { LlamaCppFolderProblem = folderProblem };
             // Found since: the last run's "not found" is no longer true.
             if (available && _state.Server.LlamaCppMissing) _state = _state with { Server = new ServerState { Model = _state.Server.Model } };
         }
