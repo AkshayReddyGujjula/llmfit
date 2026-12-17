@@ -30,6 +30,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
+    private int _modelLooks;
     private ModelFileBox _model = new();
     private bool _focusHandedOn;
     /// <summary>What the boxes held when the page was last left: they hold it again on the next visit.</summary>
@@ -723,12 +724,24 @@ public sealed partial class GetModelsPage : AppPageBase
     private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
     {
         var folder = s.ModelsDir;
-        var files = await Task.Run(() => ModelFiles.List(folder));
+        var look = ++_modelLooks;
+        var reading = s.ListModelsAsync();
+        if (await Task.WhenAny(reading, Task.Delay(1000)) != reading && _loaded && look == _modelLooks)
+            ShowModelFilesStatus("Looking in the models folder...");
+        var (files, problem) = await reading;
         if (!_loaded || folder != s.ModelsDir) return; // the page was left or another folder was chosen meanwhile
+        if (look == _modelLooks) ShowModelFilesStatus(problem);
         _modelFiles = files;
         RunModelBox.PlaceholderText = folder is not null && !Path.IsPathFullyQualified(folder) ? ModelFiles.FullFolder
-            : files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+            : files.Count > 0 || problem is not null ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
         if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+    }
+
+    /// <summary>The line under the box, only while a models folder is slow or gives no answer.</summary>
+    private void ShowModelFilesStatus(string? text)
+    {
+        ModelFilesStatus.Text = text ?? "";
+        ModelFilesStatus.Visibility = Vis(!string.IsNullOrEmpty(text));
     }
 
     private void ShowModelFiles(string text)

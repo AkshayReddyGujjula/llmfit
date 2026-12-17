@@ -33,8 +33,12 @@ public static partial class ModelFiles
     /// <summary>The models in the folder and two levels below it, where llmfit looks too, by name. Without the later
     /// parts of a model in several files and without "mmproj" files, which cannot run on their own. A folder that is
     /// missing, cannot be read or is no full path gives an empty list.</summary>
-    public static IReadOnlyList<ModelFile> List(string? modelsDir)
+    public static IReadOnlyList<ModelFile> List(string? modelsDir) => List(modelsDir, out _);
+
+    /// <param name="answered">False when nothing is known about the folder: its drive or network place is not there.</param>
+    public static IReadOnlyList<ModelFile> List(string? modelsDir, out bool answered)
     {
+        answered = true;
         var folder = Folder(modelsDir);
         if (!Path.IsPathFullyQualified(folder)) return [];
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = 0 };
@@ -51,6 +55,8 @@ public static partial class ModelFiles
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // A folder that is only missing is an answer: llmfit makes it with the first download.
+            answered = ex is not IOException || (ex is DirectoryNotFoundException && Directory.Exists(Path.GetPathRoot(folder)));
             return [];
         }
     }

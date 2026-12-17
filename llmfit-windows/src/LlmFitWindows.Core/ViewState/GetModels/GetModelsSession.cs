@@ -41,6 +41,7 @@ public sealed class GetModelsSession
     private readonly ITerminalLauncher _terminal;
     private readonly SlowFolder _folders;
     private readonly SlowFolder _chatFolders;
+    private readonly SlowFolder _listFolders;
     private readonly Lock _gate = new();
     private GetModelsViewState _state = new();
     private LongCommand? _download;
@@ -62,13 +63,14 @@ public sealed class GetModelsSession
     public static GetModelsSession Shared => s_shared.Value;
 
     public GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal)
-        : this(host, network, terminal, new SlowFolder(), new SlowFolder()) { }
+        : this(host, network, terminal, new SlowFolder(), new SlowFolder(), new SlowFolder()) { }
 
     internal GetModelsSession(EngineHost host, INetworkStatus network, ITerminalLauncher terminal, SlowFolder folders,
-        SlowFolder? chatFolders = null)
+        SlowFolder? chatFolders = null, SlowFolder? listFolders = null)
     {
         _folders = folders;
         _chatFolders = chatFolders ?? folders;
+        _listFolders = listFolders ?? folders;
         _host = host;
         _network = network;
         _terminal = terminal;
@@ -1054,6 +1056,25 @@ public sealed class GetModelsSession
         ModelFiles.FullPath(text) is { } path
             ? Task.FromResult<string?>(path)
             : _folders.RunAsync(() => ModelFiles.Resolve(text, folder), ModelsNoAnswer, ct);
+
+    /// <summary>The model files for the list on the page, or why nothing is known about them. With looks of its own, so
+    /// that opening the page again and again does not use up those of Start server.</summary>
+    public async Task<(IReadOnlyList<ModelFile> Files, string? Problem)> ListModelsAsync(CancellationToken ct = default)
+    {
+        var folder = ModelsDir;
+        try
+        {
+            return await _listFolders.RunAsync(() =>
+            {
+                var files = ModelFiles.List(folder, out var answered);
+                return (files, answered ? null : ModelsNoAnswer);
+            }, ModelsNoAnswer, ct).ConfigureAwait(false);
+        }
+        catch (FolderNoAnswerException ex)
+        {
+            return ([], ex.Message);
+        }
+    }
 
     private int _starting;
 
