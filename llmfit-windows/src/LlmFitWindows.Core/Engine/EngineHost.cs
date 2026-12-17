@@ -87,17 +87,16 @@ public sealed class EngineHost : IDisposable
     public void UseDefaults(Func<EngineDefaults>? provider) 
     {
         Volatile.Write(ref _defaults, provider);
-        if (EngineDefaults.Read(provider).LlamaCppPath is { } folder && !string.IsNullOrWhiteSpace(folder)) _ = _llamaCppFolder.FirstLook(folder);
+        if (EngineDefaults.Read(provider).LlamaCppPath is { } folder && !string.IsNullOrWhiteSpace(folder)) _ = _llamaCppFolder.LookAgain(folder);
     }
 
     /// <summary>The ready sentence when the llama.cpp folder saved in Settings is not there now, else null (also when none
-    /// is saved). Safe on the window's thread: on a folder that does not answer it waits, without blocking, for the first
-    /// look only (<see cref="LlamaCppFolder"/>).</summary>
+    /// is saved). Looks again each time, without holding the window's thread (<see cref="LlamaCppFolder"/>).</summary>
     public async Task<string?> LlamaCppFolderProblemAsync(CancellationToken ct = default)
     {
         if (EngineDefaults.Read(Volatile.Read(ref _defaults)).LlamaCppPath is not { } folder || string.IsNullOrWhiteSpace(folder)) return null;
-        if (_llamaCppFolder.FirstLook(folder) is { } look) await look.WaitAsync(ct).ConfigureAwait(false);
-        return _llamaCppFolder.IsThere(folder) ? null : LlamaCppFolder.MissingMessage(folder);
+        await _llamaCppFolder.LookAgain(folder).WaitAsync(ct).ConfigureAwait(false);
+        return _llamaCppFolder.Now(folder).There ? null : LlamaCppFolder.MissingMessage(folder);
     }
 
     /// <summary>Checks the engine: found, starts, and new enough (see <see cref="EngineProbe"/>). The result is the
@@ -179,8 +178,9 @@ public sealed class EngineHost : IDisposable
     private EngineDefaults ReadDefaults()
     {
         var defaults = EngineDefaults.Read(Volatile.Read(ref _defaults));
-        if (defaults.LlamaCppPath is not { } folder || string.IsNullOrWhiteSpace(folder) || _llamaCppFolder.IsThere(folder)) return defaults;
-        return defaults.WithoutLlamaCppFolder() with { FirstLook = _llamaCppFolder.FirstLook(folder) };
+        if (defaults.LlamaCppPath is not { } folder || string.IsNullOrWhiteSpace(folder)) return defaults;
+        var (there, look) = _llamaCppFolder.Now(folder);
+        return there ? defaults : defaults.WithoutLlamaCppFolder() with { FirstLook = look };
     }
 
     /// <summary>Cancels every call, the long task and any version check, and kills every llmfit this host started.

@@ -48,8 +48,8 @@ public sealed class LlamaCppFolderTests
         Directory.CreateDirectory(folder);
         try
         {
-            await Wait.UntilAsync(() => host.Defaults.LlamaCppPath == folder);
-            Assert.Null(await host.LlamaCppFolderProblemAsync());
+            Assert.Null(await host.LlamaCppFolderProblemAsync()); // asks again at once
+            Assert.Equal(folder, host.Defaults.LlamaCppPath);
             await host.Client.SystemAsync();
             var lines = fake.LogLines();
             Assert.Contains(lines, l => l.StartsWith("ARGS ", StringComparison.Ordinal) && l.Contains("--llama-cpp-path=" + folder, StringComparison.Ordinal));
@@ -92,6 +92,28 @@ public sealed class LlamaCppFolderTests
         Assert.Empty(fake.LogLines());
         gate.Open();
         Assert.True((await call).IsOk);
+        Assert.True(Names(fake.LogLines(), "--llama-cpp-path=" + folder));
+    }
+
+    [Fact]
+    public async Task ALongTask_WaitsForASlowFolderToo_AndCancelEndsTheWait()
+    {
+        const string folder = @"E:\llama";
+        using var gate = new FolderGate();
+        using var fake = Logging();
+        using var host = fake.Host(() => Settings(folder), llamaCppFolder: new LlamaCppFolder(_ => { gate.Ask(); return true; }, Long));
+
+        using var cts = new CancellationTokenSource();
+        var cancelled = await Soon.ReturnsAsync(() => host.Long.TryStartAsync(LlmFitCommands.Update(), ct: cts.Token));
+        var call = await Soon.ReturnsAsync(() => host.Long.TryStartAsync(LlmFitCommands.Update()));
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(fake.LogLines());
+
+        gate.Open();
+        var start = await call;
+        Assert.True(start.Started, start.Reason);
+        await start.Command!.Completion;
         Assert.True(Names(fake.LogLines(), "--llama-cpp-path=" + folder));
     }
 
