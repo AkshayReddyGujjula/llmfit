@@ -1,21 +1,5 @@
 using LlmFitWindows.Tests.TestSupport;
 
-namespace LlmFitWindows.App
-{
-    /// <summary>Test stand-in for the App's error reporter, so SingleInstance.cs can be tested without WinUI.</summary>
-    internal static class ErrorReporter
-    {
-        public static Exception? LastException { get; private set; }
-        public static string? LastWhere { get; private set; }
-
-        public static void Report(Exception ex, string where)
-        {
-            LastException = ex;
-            LastWhere = where;
-        }
-    }
-}
-
 namespace LlmFitWindows.Tests.Shell
 {
     using System.Diagnostics;

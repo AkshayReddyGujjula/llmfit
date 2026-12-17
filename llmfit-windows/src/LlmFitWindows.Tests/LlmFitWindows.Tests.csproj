@@ -14,8 +14,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LlmFitWindows.Core\LlmFitWindows.Core.csproj" />
-    <!-- SingleInstance has no WinUI types; compiled here against a stub ErrorReporter so its behaviour can be tested. -->
+    <!-- SingleInstance and ErrorReporter have no WinUI types of their own; compiled here against small stubs so
+         their behaviour can be tested. -->
     <Compile Include="..\LlmFitWindows.App\SingleInstance.cs" Link="Linked\SingleInstance.cs" />
+    <Compile Include="..\LlmFitWindows.App\ErrorReporter.cs" Link="Linked\ErrorReporter.cs" />
   </ItemGroup>
 
   <!-- The fake llmfit program: built first, not referenced as an assembly; the tests start its exe.

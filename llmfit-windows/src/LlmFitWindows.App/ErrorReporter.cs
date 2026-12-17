@@ -36,6 +36,10 @@ public static partial class ErrorReporter
     /// <summary>Optional hook for the snapshot tool: called with every reported error.</summary>
     public static event Action<Exception, string>? Reported;
 
+    /// <summary>Test stand-ins for the two plain dialogs: null calls Windows itself.</summary>
+    internal static Func<int>? TaskDialogForTests;
+    internal static Func<int>? MessageBoxForTests;
+
     /// <summary>Called first thing in Main, before XAML starts.</summary>
     internal static void Initialise(ILogger log, LaunchOptions options)
     {
@@ -109,29 +113,52 @@ public static partial class ErrorReporter
         if (!IsHeadless) ShowPlainDialog();
     }
 
-    /// <summary>Windows task dialog with a Close button; falls back to a message box. Blocks until closed.</summary>
+    /// <summary>Windows task dialog with a Close button; falls back to a message box when the task dialog fails or
+    /// throws, and only to the log when the message box fails too. Blocks until closed and never throws.</summary>
     private static void ShowPlainDialog()
     {
         if (Interlocked.Exchange(ref _dialogOpen, 1) == 1) return;
         try
         {
+            var shown = false;
             try
             {
-                _ = TaskDialog(0, 0, ProductInfo.ProductName, Message, null, TdcbfCloseButton, TdErrorIcon, out _);
+                var hr = TaskDialogForTests is { } taskDialog
+                    ? taskDialog()
+                    : TaskDialog(0, 0, ProductInfo.ProductName, Message, null, TdcbfCloseButton, TdErrorIcon, out _);
+                shown = hr >= 0;
             }
-            catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException or COMException)
+            catch (Exception ex)
             {
-                _ = MessageBoxW(0, Message, ProductInfo.ProductName, MbOk | MbIconError);
+                LogPlainDialogError(ex);
             }
-        }
-        catch (Exception inner)
-        {
-            try { _log?.LogError(inner, "Could not show the plain error dialog."); } catch (Exception) { }
+            if (shown) return;
+            try
+            {
+                var result = MessageBoxForTests is { } messageBox
+                    ? messageBox()
+                    : MessageBoxW(0, Message, ProductInfo.ProductName, MbOk | MbIconError);
+                if (result == 0) LogPlainDialogError(null);
+            }
+            catch (Exception ex)
+            {
+                LogPlainDialogError(ex);
+            }
         }
         finally
         {
             Interlocked.Exchange(ref _dialogOpen, 0);
         }
+    }
+
+    private static void LogPlainDialogError(Exception? ex)
+    {
+        try
+        {
+            if (ex is null) _log?.LogError("Could not show the plain error dialog.");
+            else _log?.LogError(ex, "Could not show the plain error dialog.");
+        }
+        catch (Exception) { /* never throw from here */ }
     }
 
     /// <summary>A plain message before any window exists, for a start that ends on purpose. A message box and not the task
