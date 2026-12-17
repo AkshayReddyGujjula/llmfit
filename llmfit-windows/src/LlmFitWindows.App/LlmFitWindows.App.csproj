@@ -22,6 +22,7 @@
          neutral internal name. -->
     <Product Condition="'$(Product)' == ''">LlmFitWindows</Product>
     <AssemblyTitle Condition="'$(AssemblyTitle)' == ''">$(Product)</AssemblyTitle>
+    <Company>MotionInput Games Ltd.</Company>
     <Copyright>© 2026 MotionInput Games Ltd. All rights reserved. Community app. Not part of the llmfit project.</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

@@ -284,6 +284,14 @@ public sealed class AboutViewStateTests : IDisposable
     public void Exe_details_carry_the_copyright_line(params string[] path) =>
         Assert.Contains(ProductInfo.CopyrightLine, File.ReadAllText(Path.Combine([TestPaths.AppRoot, .. path])));
 
+    /// <summary>Both exes name the publisher as the company, as About does.</summary>
+    [Theory]
+    [InlineData("company = {0}\n", "src", "Launcher", "launcher.ini")]
+    [InlineData("<Company>{0}</Company>", "src", "LlmFitWindows.App", "LlmFitWindows.App.csproj")]
+    public void Exe_details_name_the_publisher_as_the_company(string line, params string[] path) =>
+        Assert.Contains(string.Format(line, ProductInfo.PublisherLine.Replace("Published by ", "")),
+            File.ReadAllText(Path.Combine([TestPaths.AppRoot, .. path])).ReplaceLineEndings("\n"));
+
     /// <summary>The committed engine.json is the release tools\fetch-official-engine.ps1 pins, and the app accepts it.</summary>
     [Fact]
     public void Committed_engine_json_is_the_pinned_official_release()
