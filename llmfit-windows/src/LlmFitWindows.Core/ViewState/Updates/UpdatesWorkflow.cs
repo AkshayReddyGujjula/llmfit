@@ -40,10 +40,23 @@ public sealed record CatalogueStatus(string Text, bool Failed)
         return hasCacheFile && zeroModels;
     }
 
-    internal static CatalogueStatus FromResult(LlmFitResult<string> result) =>
-        !string.IsNullOrWhiteSpace(result.Stderr) ? new(result.Stderr, true)
-        : result.IsOk ? new(result.Value ?? "", false)
-        : new(result.Message, true);
+    internal static CatalogueStatus FromResult(LlmFitResult<string> result)
+    {
+        // llmfit prints warnings on stderr on every start (for example for a bad OLLAMA_CONTEXT_LENGTH), beside
+        // its answer on stdout. The answer counts as success and carries the warning as a note; stderr alone,
+        // with no answer, is the failure text.
+        if (result.IsOk && !string.IsNullOrWhiteSpace(result.Value))
+        {
+            var text = string.IsNullOrWhiteSpace(result.Stderr)
+                ? result.Value
+                : result.Value.TrimEnd() + "\n\n" + result.Stderr.Trim();
+            return new(text, false);
+        }
+        return !string.IsNullOrWhiteSpace(result.Stderr) && string.IsNullOrWhiteSpace(result.Value)
+            ? new(result.Stderr, true)
+            : result.IsOk ? new(result.Value ?? "", false)
+            : new(result.Message, true);
+    }
 }
 
 public sealed record CatalogueResult(LongCommandState State, string Detail, string Progress)
@@ -52,13 +65,20 @@ public sealed record CatalogueResult(LongCommandState State, string Detail, stri
     {
         var stdout = string.Join('\n', outcome.StdoutLines);
         var stderr = string.Join('\n', outcome.StderrLines);
-        if (outcome.State != LongCommandState.Done || (clearing && !string.IsNullOrWhiteSpace(stderr)))
-        {
-            var state = outcome.State == LongCommandState.Done ? LongCommandState.Failed : outcome.State;
-            return new(state, string.IsNullOrWhiteSpace(stderr) ? outcome.Message : stderr, stdout);
-        }
+        if (outcome.State != LongCommandState.Done)
+            return new(outcome.State, string.IsNullOrWhiteSpace(stderr) ? outcome.Message : stderr, stdout);
 
-        if (clearing) return new(LongCommandState.Done, stdout, "");
+        if (clearing)
+        {
+            // llmfit --clear prints "Error: ..." on stderr and nothing on stdout when it fails. A warning on
+            // stderr beside its stdout answer is a note, not a failure; no answer at all still counts as one.
+            var failed = string.IsNullOrWhiteSpace(stdout)
+                || outcome.StderrLines.Any(l => l.TrimStart().StartsWith("Error:", StringComparison.Ordinal));
+            if (failed)
+                return new(LongCommandState.Failed, string.IsNullOrWhiteSpace(stderr) ? outcome.Message : stderr, stdout);
+            var detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stdout + "\n\n" + stderr.Trim();
+            return new(LongCommandState.Done, detail, "");
+        }
 
         // llmfit prints a blank line after the save phase, followed by its summary and next-step text.
         var lines = outcome.StdoutLines;
