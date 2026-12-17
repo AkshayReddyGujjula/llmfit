@@ -96,7 +96,7 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        invocation = EngineDefaults.Read(_defaults).ApplyTo(invocation);
+        invocation = (await EngineDefaults.ReadSettledAsync(_defaults, ct).ConfigureAwait(false)).ApplyTo(invocation);
         var args = invocation.ToArgumentList();
         var refused = LlmFitInvocation.Check(args);
         if (refused is not null) return Done<T>(LlmFitStatus.StartFailed, args, sw, refused);
@@ -159,12 +159,19 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         OutputParser<T> parse, Stopwatch sw, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var proc = EngineProcess.TryStart(exe, args, invocation.Environment, out var failure);
-        if (proc is null) return Done<T>(LlmFitStatus.StartFailed, args, sw, failure ?? "llmfit did not start.");
+        // On a worker: a scanner can hold up Windows here, and the caller can be the window's thread.
+        string? failure = null;
+        var proc = await Task.Run(() => EngineProcess.TryCreate(exe, args, invocation.Environment, out failure)).ConfigureAwait(false);
+        if (proc is null)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Done<T>(LlmFitStatus.StartFailed, args, sw, failure ?? "llmfit did not start.");
+        }
         _running[proc] = 0;
         try
         {
-            if (_disposed.IsCancellationRequested) proc.KillTree();
+            ct.ThrowIfCancellationRequested(); // cancelled or closing meanwhile: llmfit never ran and is ended below
+            if (!proc.TryResume(out failure)) return Done<T>(LlmFitStatus.StartFailed, args, sw, failure ?? "llmfit did not start.");
 
             var head = new HeadCapturingStream(proc.Stdout.BaseStream, HeadBytes, MaxOutputBytes, proc.KillTree);
             var parseTask = Task.Run(() => ParseAndDrainAsync(head, parse, ct));

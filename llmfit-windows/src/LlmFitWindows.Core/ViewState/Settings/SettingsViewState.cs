@@ -29,6 +29,10 @@ public sealed record SettingsViewState
     /// on this PC or Windows user account.</summary>
     public string? LmStudioApiKeyNote { get; init; }
 
+    /// <summary>Shown under the llama.cpp folder box when the saved folder is not there now. The live page asks
+    /// <see cref="Engine.EngineHost.LlamaCppFolderProblemAsync"/> afterwards, so this comes from UI walk files only.</summary>
+    public string? LlamaCppFolderNote { get; init; }
+
     /// <summary>Confirmation or status message shown at the top of the page.</summary>
     public string? NoticeMessage { get; init; }
 
@@ -200,6 +204,7 @@ public static class SettingsViewStateBuilder
             StorageFallbackNote = fallbackNote,
             StorageProblem = GetString(root, "storageProblem"),
             LmStudioApiKeyNote = keyNote,
+            LlamaCppFolderNote = GetString(root, "llamaCppFolderNote"),
             NoticeMessage = GetString(root, "noticeMessage"),
             FieldErrors = errors,
             InheritedEnvironment = inherited,

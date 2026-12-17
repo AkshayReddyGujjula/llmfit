@@ -18,9 +18,17 @@ public static partial class ModelFiles
     /// folder of their own.</summary>
     public const string FullFolder = @"Type the full path of the models folder, for example D:\models.";
 
+    /// <summary>The same for Save to folder.</summary>
+    public const string FullSaveFolder = @"Type the full path of the folder to save to, for example D:\models.";
+
     /// <summary>A typed path as the app uses it from then on: without the quotes that "Copy as path" in File Explorer
     /// puts around it, and with %VARIABLES% filled in. Empty for a blank text.</summary>
     public static string CleanPath(string? typed) => Environment.ExpandEnvironmentVariables((typed ?? "").Trim().Trim('"').Trim());
+
+    /// <summary>One spelling for a folder, so that paths in it can be compared: "C:/m" and "C:\m\sub\.." are "C:\m".
+    /// Does not look at the disk.</summary>
+    internal static string OneSpelling(string folder) =>
+        Path.IsPathFullyQualified(folder) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) : folder;
 
     /// <summary>The models folder llmfit uses: the page's, else <c>LLMFIT_MODELS_DIR</c>, else its own default.</summary>
     public static string Folder(string? modelsDir)
@@ -33,8 +41,12 @@ public static partial class ModelFiles
     /// <summary>The models in the folder and two levels below it, where llmfit looks too, by name. Without the later
     /// parts of a model in several files and without "mmproj" files, which cannot run on their own. A folder that is
     /// missing, cannot be read or is no full path gives an empty list.</summary>
-    public static IReadOnlyList<ModelFile> List(string? modelsDir)
+    public static IReadOnlyList<ModelFile> List(string? modelsDir) => List(modelsDir, out _);
+
+    /// <param name="answered">False when nothing is known about the folder: its drive or network place is not there.</param>
+    public static IReadOnlyList<ModelFile> List(string? modelsDir, out bool answered)
     {
+        answered = true;
         var folder = Folder(modelsDir);
         if (!Path.IsPathFullyQualified(folder)) return [];
         var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true, AttributesToSkip = 0 };
@@ -51,6 +63,8 @@ public static partial class ModelFiles
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            // A folder that is only missing is an answer: llmfit makes it with the first download.
+            answered = ex is not IOException || (ex is DirectoryNotFoundException && Directory.Exists(Path.GetPathRoot(folder)));
             return [];
         }
     }
@@ -82,6 +96,9 @@ public static partial class ModelFiles
 
     /// <summary>The typed text when it is a full path already, else null. Does not look at the disk.</summary>
     public static string? FullPath(string text) => CleanPath(text) is var path && Path.IsPathFullyQualified(path) ? path : null;
+
+    /// <summary>A "mmproj" file: the part of a model that reads pictures. It cannot run on its own.</summary>
+    internal static bool IsHelper(string? name) => name?.Contains("mmproj", StringComparison.OrdinalIgnoreCase) == true;
 
     private static string Stem(ModelFile file) => OneSign(Path.GetFileNameWithoutExtension(file.Name));
 

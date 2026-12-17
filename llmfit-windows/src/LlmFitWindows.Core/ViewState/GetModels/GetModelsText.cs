@@ -46,9 +46,37 @@ public static partial class GgufFileList
 /// <summary>What llmfit printed at the end of a download: a single file or a sharded directory.</summary>
 public sealed record DownloadSaveInfo(string SavedLine, string SavedTo, bool IsSharded, string? RunTarget);
 
+/// <summary>What llmfit says before it downloads (main.rs:2852-2919). <see cref="Files"/> are the names the files get in
+/// <see cref="Folder"/>: every part of a model in several files. <see cref="Size"/> is the size of all of them.</summary>
+public sealed record DownloadPlan(IReadOnlyList<string> Files, string Size, string Folder)
+{
+    /// <summary>The memory budget in GB from llmfit's warning that no file fits it, else null.</summary>
+    public string? OverBudget { get; init; }
+}
+
 /// <summary>Reads llmfit's download text for the lines a page shows apart from the log.</summary>
 public static partial class DownloadText
 {
+    /// <summary>The ending of the file llmfit writes until a download is complete (providers.rs:1672).</summary>
+    public const string Unfinished = ".part";
+
+    /// <summary>The plan, complete with llmfit's line "Downloading FILE (SIZE) to FOLDER". Null before that line.</summary>
+    public static DownloadPlan? Plan(IReadOnlyList<string> lines)
+    {
+        var parts = new List<string>();
+        string? overBudget = null;
+        foreach (var line in lines)
+        {
+            if (BudgetPattern().Match(line) is { Success: true } budget) overBudget = budget.Groups[1].Value;
+            else if (PartPattern().Match(line) is { Success: true } part) parts.Add(LocalName(part.Groups[1].Value));
+            else if (StartPattern().Match(line) is { Success: true } start)
+                return new(parts.Count > 0 ? parts : [LocalName(start.Groups[1].Value)], start.Groups[2].Value, start.Groups[3].Value) { OverBudget = overBudget };
+        }
+        return null;
+    }
+
+    /// <summary>llmfit saves "Q4_K_M/model.gguf" as "model.gguf".</summary>
+    internal static string LocalName(string repoPath) => repoPath[(repoPath.LastIndexOf('/') + 1)..];
     /// <summary>The repo llmfit chose when it searched for the name (main.rs:2789-2795: "Using first result: &lt;repo&gt;").</summary>
     public static string? ChosenRepo(IEnumerable<string> lines) =>
         lines.Select(l => l.Trim())
@@ -110,6 +138,15 @@ public static partial class DownloadText
         }
         return null;
     }
+
+    [GeneratedRegex(@"^Warning: No quantization fits within (\d+) GB\. ")]
+    private static partial Regex BudgetPattern();
+
+    [GeneratedRegex(@"^  \[\d+/\d+\] (.+\.gguf) \(\d+\.\d GB\)$")]
+    private static partial Regex PartPattern();
+
+    [GeneratedRegex(@"^Downloading (.+?\.gguf) \((\d+\.\d GB)\) to (.+)$")]
+    private static partial Regex StartPattern();
 
     [GeneratedRegex(@"^\s*Saved to:\s*(.+)$")]
     private static partial Regex SingleSavedPattern();

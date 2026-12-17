@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace LlmFitWindows.Core.Settings;
 
 /// <summary>Why the data folder is where it is.</summary>
@@ -58,10 +60,38 @@ public sealed record DataFolder(string Path, DataFolderKind Kind)
         }
 
         var exe = System.IO.Path.GetFullPath(exeFolder);
-        if (!OpenedInsideZip(exe, System.IO.Path.GetTempPath()) && canWrite(exe)) return new DataFolder(exe, DataFolderKind.Portable);
+        if (!OpenedInsideZip(exe, System.IO.Path.GetTempPath()) && canWrite(exe) && !HasForeignSettingsFile(exe))
+            return new DataFolder(exe, DataFolderKind.Portable);
         if (string.IsNullOrWhiteSpace(localAppData) || !System.IO.Path.IsPathFullyQualified(localAppData))
             throw new InvalidOperationException("The app's folder is read-only and Windows gave no local app data folder. Start the app with --data-dir.");
         return new DataFolder(System.IO.Path.Combine(localAppData, PerUserFolderName), DataFolderKind.PerUser);
+    }
+
+    /// <summary>True when <paramref name="folder"/> holds a settings.json that can be read as JSON but does not
+    /// have both <c>version</c> and <c>theme</c>, which every file of ours has had since 1.0.0: clearly another
+    /// program's file, so the folder is not ours to write in. A missing, damaged, empty, locked or unreadable file
+    /// is not clearly foreign.</summary>
+    private static bool HasForeignSettingsFile(string folder)
+    {
+        var path = System.IO.Path.Combine(folder, "settings.json");
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var json = File.ReadAllText(path);
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions
+            {
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true,
+            });
+            return !(doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("version", out _)
+                && doc.RootElement.TryGetProperty("theme", out _));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+                                       or NotSupportedException or System.Security.SecurityException)
+        {
+            return false;
+        }
     }
 
     /// <summary>True for the folder Windows makes under the temp folder when someone double-clicks the exe inside a zip

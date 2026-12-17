@@ -69,6 +69,8 @@ public sealed record DownloadState
     public double? Percent { get; init; }
     /// <summary>llmfit's status text after the percent ("Downloading 0.1/0.4 GB").</summary>
     public string? Status { get; init; }
+    /// <summary>A question that waits for its answer. The download was stopped for it (<see cref="TaskPhase.Idle"/>).</summary>
+    public DownloadQuestion? Question { get; init; }
     /// <summary>The repo llmfit chose when it searched for the name ("Using first result: ...").</summary>
     public string? ChosenRepo { get; init; }
     /// <summary>Every stdout line except the progress redraws, as llmfit printed them.</summary>
@@ -139,6 +141,10 @@ public sealed record GetModelsViewState
     /// <summary>llmfit found both local llama.cpp executables. Null means no provider result was available.</summary>
     public bool? LlamaCppRunToolsAvailable { get; init; }
 
+    /// <summary>Why the llama.cpp folder saved in Settings is not used now, or null. Shown where the page explains that
+    /// llama.cpp is missing.</summary>
+    public string? LlamaCppFolderProblem { get; init; }
+
     /// <summary>The <c>LLMFIT_MODELS_DIR</c> folder passed to download and run, or null for llmfit's own default.</summary>
     public string? ModelsDir { get; init; }
 
@@ -181,6 +187,9 @@ public sealed record GetModelsViewState
     public string? ChatText => SetupStandsAbove && Chat.WithoutLlamaCli
         ? NeedsLlamaCpp + ". " + Chat.Message
         : LlamaCppFirst(Chat.Message);
+
+    /// <summary>The line under the buttons: <see cref="ChatText"/>, except when the message bar gives the same reason.</summary>
+    public string? ChatLine => Chat.Message == ServerNotice ? null : ChatText;
 
     /// <summary>llmfit looks for the model file before it looks for llama-server, so it names only the file when both
     /// are missing.</summary>

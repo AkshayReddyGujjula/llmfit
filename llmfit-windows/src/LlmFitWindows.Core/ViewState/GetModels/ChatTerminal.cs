@@ -38,6 +38,9 @@ public interface ITerminalSession : IDisposable
 
     /// <summary>Terminates the terminal and every child process it started. Safe to call more than once.</summary>
     void Stop();
+
+    /// <summary>True when the window closed by itself right after it opened, before llmfit or llama.cpp ended in it.</summary>
+    bool ClosedAtOnce => false;
 }
 
 /// <summary>Opens a new contained console window and returns a handle to watch and stop it.</summary>
@@ -169,7 +172,11 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
         private readonly CancellationTokenSource _consoleCts = new();
         private ProcessJob? _job;
         private readonly TaskCompletionSource _exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(2);
+        private readonly long _opened = Stopwatch.GetTimestamp();
         private volatile bool _consoleExited;
+        private volatile bool _closedAtOnce;
+        private volatile bool _stopped;
         private bool _disposed;
 
         public ConsoleTerminalSession(Process process, ProcessJob job, string? signalPath)
@@ -184,6 +191,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 
         public int ProcessId => _processId;
         public bool HasConsoleExited => _consoleExited;
+        public bool ClosedAtOnce => _closedAtOnce;
         public Task Exited => _exited.Task;
 
         public void Stop()
@@ -191,6 +199,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             lock (_gate)
             {
                 if (_disposed) return;
+                _stopped = true;
                 _job?.Terminate(1);
                 try
                 {
@@ -258,6 +267,7 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
             finally
             {
+                _closedAtOnce = !_stopped && !_exited.Task.IsCompleted && Stopwatch.GetElapsedTime(_opened) < AtOnce;
                 _consoleExited = true;
                 try { _consoleCts.Cancel(); } catch (ObjectDisposedException) { }
                 var ownCleanup = false;
@@ -336,8 +346,9 @@ public sealed class ConsoleTerminalLauncher : ITerminalLauncher
 /// <summary>
 /// "Chat in a terminal": a new console window running llama-cli, llama.cpp's own chat, on the model file. The app starts
 /// it itself, with what <c>llmfit run &lt;model&gt;</c> would pass except "-cnv": llmfit 1.1.24 always adds that, and
-/// llama-cli (seen in build 13171) no longer takes it and stops at once. Chat is on by itself there. When llama-cli or
-/// the model file is not found, the window runs <c>llmfit run</c> as on the command line, and llmfit says what is
+/// llama-cli (seen in build 13171) no longer takes it and stops at once. Chat is on by itself there. A llama.cpp that is
+/// one single llama.exe has the same program as <c>llama cli</c>. When llama.cpp's chat or the model file is not found,
+/// the window runs <c>llmfit run</c> as on the command line, and llmfit says what is
 /// missing. The window is <c>cmd.exe /k</c>, so it stays open afterwards and every message stays readable. The user's
 /// settings are applied by <see cref="EngineDefaults.ApplyTo"/> and <see cref="ChildPath"/>, the same as for every other
 /// llmfit call.
@@ -354,7 +365,11 @@ public static class ChatTerminal
 
     /// <summary>The process to start, or null with a reason (engine missing, an argument cmd.exe cannot carry).</summary>
     public static ProcessStartInfo? Build(string exePath, EngineDefaults defaults, RunRequest r, string? modelsDir,
-        out string? reason)
+        out string? reason) => Build(exePath, defaults, r, modelsDir, singleProgram: true, out reason);
+
+    /// <param name="singleProgram">As for <see cref="ChatProgram"/>.</param>
+    internal static ProcessStartInfo? Build(string exePath, EngineDefaults defaults, RunRequest r, string? modelsDir,
+        bool singleProgram, out string? reason)
     {
         if (string.IsNullOrWhiteSpace(r.Model))
         {
@@ -386,8 +401,8 @@ public static class ChatTerminal
         ChildPath.Set(start.Environment);
 
         var model = r.Model.Trim();
-        IEnumerable<string> command = Path.IsPathFullyQualified(model) && File.Exists(model) && LlamaCli(start.Environment["PATH"]) is { } llamaCli
-            ? [llamaCli, "-m", model, "-ngl", Number(r.Ngl ?? -1), "-c", Number((long?)r.CtxSizeU32 ?? r.CtxSize ?? 4096)]
+        IEnumerable<string> command = Path.IsPathFullyQualified(model) && File.Exists(model) && ChatProgram(start.Environment["PATH"], singleProgram) is { } chat
+            ? [.. chat, "-m", model, "-ngl", Number(r.Ngl ?? -1), "-c", Number((long?)r.CtxSizeU32 ?? r.CtxSize ?? 4096)]
             : args.Prepend(exePath);
         foreach (var a in command)
         {
@@ -402,9 +417,21 @@ public static class ChatTerminal
         return start;
     }
 
+    /// <summary>What starts llama.cpp's chat with this PATH: the first llama-cli.exe, else "llama.exe cli", else null.
+    /// The same choice as llmfit: llama.exe counts only when there is no llama-server.exe either.</summary>
+    /// <param name="singleProgram">True only when llmfit itself found llama.cpp: without that, a llama.exe can be another
+    /// program with the same name.</param>
+    internal static IReadOnlyList<string>? ChatProgram(string? path, bool singleProgram) =>
+        LlamaCli(path) is { } cli ? [cli]
+        : singleProgram && First(path, "llama-server.exe") is null && First(path, "llama.exe") is { } llama ? [llama, "cli"]
+        : null;
+
     /// <summary>The first llama-cli.exe on this PATH, or null.</summary>
-    internal static string? LlamaCli(string? path) => (path ?? "").Split(';')
-        .Select(folder => Path.Combine(folder.Trim().Trim('"'), "llama-cli.exe"))
+    internal static string? LlamaCli(string? path) => First(path, "llama-cli.exe");
+
+    /// <summary>The first file with this name on this PATH, or null.</summary>
+    private static string? First(string? path, string program) => (path ?? "").Split(';')
+        .Select(folder => Path.Combine(folder.Trim().Trim('"'), program))
         .FirstOrDefault(file => Path.IsPathFullyQualified(file) && File.Exists(file));
 
     private static string Number(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);

@@ -194,6 +194,16 @@ public static class ModelDetailViewStateBuilder
         ErrorBody = "Choose a model on the Models page to see its fit, memory, speed and scores from llmfit.",
     };
 
+    /// <summary>The app failed while running or reading the call (the exception is in the log, not shown). The page has
+    /// Try again for it.</summary>
+    public static ModelDetailViewState Unexpected(string modelName) => new()
+    {
+        Kind = ModelDetailStateKind.Error,
+        RequestedModel = modelName,
+        ErrorTitle = "Something went wrong in the app.",
+        ErrorBody = "This model could not be loaded. The details are in the app's log. Try again.",
+    };
+
     public static ModelDetailViewState FromResult(string? requestedModel, LlmFitResult<FitDocument> result,
         string? infoText = null)
     {
