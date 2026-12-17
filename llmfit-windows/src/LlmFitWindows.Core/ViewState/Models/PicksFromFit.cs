@@ -37,6 +37,7 @@ public static class PicksFromFit
             Rows = table.Rows.Where(r => Passes(r, picks)).Take(picks.Limit ?? PicksQuery.DefaultLimit).ToList(),
             System = table.System,
             Command = table.Command,
+            InstalledAt = table.InstalledAt,
         },
     };
 
