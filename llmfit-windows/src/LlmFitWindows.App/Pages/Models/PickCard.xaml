@@ -35,6 +35,10 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" /> <!-- the pill, only with very large Windows text -->
+                    </Grid.RowDefinitions>
                     <StackPanel VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <TextBlock x:Name="SpeedText" FontSize="20" LineHeight="28" FontWeight="SemiBold" VerticalAlignment="Center"

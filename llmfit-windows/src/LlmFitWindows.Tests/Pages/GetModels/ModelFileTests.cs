@@ -80,9 +80,7 @@ public sealed class ModelFileTests : IDisposable
     [Fact]
     public void AFileTypedAsTheModelsFolder_IsNotAFolderWithoutAnAnswer()
     {
-        var file = Path.Combine(_models, "notes.txt");
-        File.WriteAllText(file, "");
-        Assert.Empty(ModelFiles.List(file, out var answered));
+        Assert.Empty(ModelFiles.List(Add("notes.txt"), out var answered));
         Assert.True(answered);
     }
 
