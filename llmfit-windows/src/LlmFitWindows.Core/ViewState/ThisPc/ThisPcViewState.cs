@@ -424,11 +424,15 @@ public static class ThisPcViewStateBuilder
         foreach (var (name, p) in providers.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (p is null) continue;
+            // No llama.cpp program found, but something answers on its port: llmfit calls that available and
+            // running, which would claim a llama.cpp server. Say only what is known, in exactly this case.
+            var answersOnly = p.ServerRunning == true
+                && string.IsNullOrWhiteSpace(p.LlamaCliPath) && string.IsNullOrWhiteSpace(p.LlamaServerPath);
             list.Add(new ProviderStatusView
             {
                 Name = name,
                 Available = p.Available,
-                AvailableText = p.Available switch
+                AvailableText = answersOnly ? "Something answers on its port" : p.Available switch
                 {
                     true => "Available",
                     false => "Not detected",
@@ -439,7 +443,7 @@ public static class ThisPcViewStateBuilder
                 LlamaCliPath = TextOrMissing(p.LlamaCliPath),
                 LlamaServerPath = TextOrMissing(p.LlamaServerPath),
                 ServerRunning = p.ServerRunning,
-                ServerRunningText = p.ServerRunning switch
+                ServerRunningText = answersOnly ? "Something answers on its port" : p.ServerRunning switch
                 {
                     true => "Running",
                     false when !string.IsNullOrWhiteSpace(p.LlamaCliPath) || !string.IsNullOrWhiteSpace(p.LlamaServerPath)
