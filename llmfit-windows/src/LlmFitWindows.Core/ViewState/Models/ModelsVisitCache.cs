@@ -42,6 +42,19 @@ public sealed class ModelsVisitCache
         if (visit.Id == _current) _current++;
     }
 
+    /// <summary>The graphics the kept tables and picks are for (<c>SystemReading.Graphics</c>).</summary>
+    public int Graphics { get; private set; }
+
+    /// <summary>Takes the graphics llmfit read last. Other graphics than before forget every table and the picks: their fit,
+    /// speeds and order are for the old ones. Returns true then.</summary>
+    public bool TakeGraphics(int graphics)
+    {
+        if (graphics == Graphics) return false;
+        Graphics = graphics;
+        ForgetTablesAndPicks();
+        return true;
+    }
+
     public bool IsActive(Visit visit) => visit.Id == _current && string.Equals(visit.Stamp, _stamp, StringComparison.Ordinal);
 
     /// <summary>Wait for fit's own hardware reading. If it ends without one, try system once for this visit, but not
