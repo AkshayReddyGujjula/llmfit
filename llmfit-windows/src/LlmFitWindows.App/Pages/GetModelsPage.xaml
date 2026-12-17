@@ -48,7 +48,7 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="Search Hugging Face" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search lists GGUF repositories that match your words." />
+                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search looks for GGUF repositories that match your words. Hugging Face can return others too." />
                     </StackPanel>
                     <Grid x:Name="SearchRow" ColumnSpacing="8" RowSpacing="8">
                         <Grid.ColumnDefinitions>

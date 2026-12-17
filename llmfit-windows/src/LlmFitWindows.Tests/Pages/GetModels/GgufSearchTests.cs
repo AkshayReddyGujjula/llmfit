@@ -1,4 +1,5 @@
 using LlmFitWindows.Core.ViewState.GetModels;
+using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Tests.Pages.GetModels;
 
@@ -23,4 +24,12 @@ public sealed class GgufSearchTests
     [InlineData("owner/", "owner GGUF")]
     public void Words_AreTheModelNameWithoutOtherFormats(string model, string words) =>
         Assert.Equal(words, GgufSearch.Words(model));
+
+    [Theory]
+    [InlineData("Qwen/Qwen2.5-7B-Instruct", "text-generation", "text-generation  |  May hold no GGUF file. List files shows it.")]
+    [InlineData("gguf-org/Qwen2.5-VL-7B", "", "-  |  May hold no GGUF file. List files shows it.")] // only the owner says it
+    [InlineData("bartowski/Qwen2.5-7B-Instruct-GGUF", "text-generation", "text-generation")]
+    [InlineData("owner/qwen-gguf-q4", "", "-")]
+    public void SearchResultWithoutGgufInItsName_SaysSo(string repository, string type, string line) =>
+        Assert.Equal(line, GgufSearch.RowLine(new HfSearchRow(repository, type)));
 }

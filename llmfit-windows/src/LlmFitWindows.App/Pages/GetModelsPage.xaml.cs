@@ -336,7 +336,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private Border ResultRow(Core.Wire.HfSearchRow row)
     {
         var name = Text(row.Repository, "AppBodyTextStyle", semiBold: true, select: true);
-        var type = Text(row.Type.Length > 0 ? row.Type : "-", "AppCaptionTextStyle");
+        var type = Text(GgufSearch.RowLine(row), "AppCaptionTextStyle");
         var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(name);
         info.Children.Add(type);
