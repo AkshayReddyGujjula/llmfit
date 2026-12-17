@@ -542,6 +542,7 @@ public sealed class GetModelsSession
     private void OnDownloadEvent(object op, LongCommandEvent e)
     {
         var updated = false;
+        DownloadState? stopped = null;
         // Before the page hears of the end, so that whoever looks again then asks llmfit again.
         if (e is EndedEvent { Outcome.State: LongCommandState.Done }) InstalledRevision.Advance();
         lock (_gate)
@@ -563,10 +564,30 @@ public sealed class GetModelsSession
                 case EndedEvent { Outcome: var o }:
                     _state = _state with { Download = Finish(_state.Download, o) };
                     updated = true;
+                    if (o.State == LongCommandState.Cancelled) stopped = _state.Download;
                     break;
             }
         }
         if (updated) RaiseChanged();
+        if (stopped is not null) _ = NameUnfinishedFileAsync(stopped);
+    }
+
+    /// <summary>After Cancel: says that the file llmfit had begun stays, when it is really there.</summary>
+    private async Task NameUnfinishedFileAsync(DownloadState stopped)
+    {
+        if (DownloadText.Plan(stopped.Log) is not { } plan) return;
+        try
+        {
+            var name = await _listFolders.RunAsync(
+                () => plan.Files.Select(file => file + DownloadText.Unfinished).FirstOrDefault(file => File.Exists(Path.Combine(plan.Folder, file))),
+                ModelsNoAnswer).ConfigureAwait(false);
+            if (name is null) return;
+            Update(s => !ReferenceEquals(s.Download, stopped) ? s : s with
+            {
+                Download = stopped with { Message = $"{stopped.Message} The unfinished file {name} stays in {plan.Folder}." },
+            });
+        }
+        catch (FolderNoAnswerException) { }
     }
 
     private static DownloadState Finish(DownloadState d, LongCommandOutcome o)
