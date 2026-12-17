@@ -17,8 +17,9 @@ public interface ISettingsStore
     event EventHandler<AppSettings>? Changed;
 
     /// <summary>Applies <paramref name="change"/> to the current settings and saves them. A failed save keeps the new
-    /// settings in memory and sets <see cref="Problem"/>; it never throws.</summary>
-    void Update(Func<AppSettings, AppSettings> change);
+    /// settings in memory and sets <see cref="Problem"/>; it never throws. <paramref name="clears"/> is true only for
+    /// the Clear and Reset buttons, whose change can look like no change on a page that showed the defaults.</summary>
+    void Update(Func<AppSettings, AppSettings> change, bool clears = false);
 }
 
 /// <summary>How a settings file read ended.</summary>
@@ -58,9 +59,9 @@ public sealed class JsonSettingsStore : ISettingsStore
     private bool _unsaved;
     /// <summary>True when the file could not be read at start: each Update reads it again before saving.</summary>
     private bool _pendingReload;
-    /// <summary>Fields the user changed while the file could not be read, kept to apply on top of the file once it
+    /// <summary>Changes made while the file could not be read, in order, kept to apply on top of the file once it
     /// can be read again. Fields the page only showed with their defaults stay as they are in the file.</summary>
-    private readonly HashSet<string> _pendingFields = new(StringComparer.Ordinal);
+    private readonly List<PendingEdit> _pendingEdits = new();
     /// <summary>True when load found broken content: copy it to settings.broken.json before the first save replaces it.</summary>
     private bool _brokenBackupPending;
 
@@ -89,7 +90,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public event EventHandler<AppSettings>? Changed;
 
-    public void Update(Func<AppSettings, AppSettings> change)
+    public void Update(Func<AppSettings, AppSettings> change, bool clears = false)
     {
         ArgumentNullException.ThrowIfNull(change);
         AppSettings? changed = null;
@@ -104,8 +105,8 @@ public sealed class JsonSettingsStore : ISettingsStore
                     var previous = _current;
                     var proposedNow = change(_current) ?? _current;
                     var inMemory = PrepareSecretForSave(_current, proposedNow, _protector, out var protectProblem);
-                    if (inMemory != previous)
-                        foreach (var field in ChangedFields(previous, inMemory)) _pendingFields.Add(field);
+                    if (clears) _pendingEdits.Add(PendingEdit.FromClear(change));
+                    else if (inMemory != previous) _pendingEdits.Add(PendingEdit.FromFields(previous, inMemory));
                     _current = inMemory;
                     _problem = protectProblem is null
                         ? UnreadableChangeProblem(reload.ReadError)
@@ -124,11 +125,22 @@ public sealed class JsonSettingsStore : ISettingsStore
 
                     // The page built its change from what it showed (the defaults after a failed read). Only the
                     // fields that change in that view are applied on top of the file, never its unseen values.
-                    var proposedFromVisible = change(visibleBefore) ?? visibleBefore;
-                    foreach (var field in ChangedFields(visibleBefore, proposedFromVisible)) _pendingFields.Add(field);
-                    var next = PrepareSecretForSave(baseSettings,
-                        CopyFields(baseSettings, proposedFromVisible, _pendingFields), _protector, out var protectProblem);
-                    _pendingFields.Clear();
+                    // Clear and Reset say so, and their change is applied to the file's own values.
+                    var working = baseSettings;
+                    foreach (var edit in _pendingEdits) working = edit.Apply(working);
+                    _pendingEdits.Clear();
+                    AppSettings proposed;
+                    if (clears)
+                    {
+                        proposed = change(working) ?? working;
+                    }
+                    else
+                    {
+                        var proposedFromVisible = change(visibleBefore) ?? visibleBefore;
+                        var changedFields = ChangedFields(visibleBefore, proposedFromVisible).ToHashSet(StringComparer.Ordinal);
+                        proposed = CopyFields(working, proposedFromVisible, changedFields);
+                    }
+                    var next = PrepareSecretForSave(baseSettings, proposed, _protector, out var protectProblem);
                     _problem = Persist(next, protectProblem);
                     changed = next;
                 }
@@ -373,6 +385,19 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             // The copy is only a courtesy: a failed copy must not stop the save.
         }
+    }
+
+    /// <summary>One change made while the file was unreadable: either its changed fields, or a Clear/Reset delegate
+    /// that is applied to the file's own values.</summary>
+    private sealed record PendingEdit(HashSet<string>? Fields, AppSettings? Source, Func<AppSettings, AppSettings>? Clear)
+    {
+        public static PendingEdit FromFields(AppSettings before, AppSettings after) =>
+            new(ChangedFields(before, after).ToHashSet(StringComparer.Ordinal), after, null);
+
+        public static PendingEdit FromClear(Func<AppSettings, AppSettings> change) => new(null, null, change);
+
+        public AppSettings Apply(AppSettings settings) =>
+            Clear is not null ? Clear(settings) ?? settings : CopyFields(settings, Source!, Fields!);
     }
 
     private static IEnumerable<string> ChangedFields(AppSettings before, AppSettings after)

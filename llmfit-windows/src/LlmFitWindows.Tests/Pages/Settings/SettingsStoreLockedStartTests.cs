@@ -62,6 +62,90 @@ public sealed class SettingsStoreLockedStartTests : IDisposable
         return doc.RootElement.GetProperty("lmStudioApiKeyProtected").GetRawText();
     }
 
+    private static AppSettings ClearProviders(AppSettings s) => s with
+    {
+        OllamaHost = null,
+        LmStudioHost = null,
+        LmStudioApiKey = null,
+        LmStudioApiKeyProtected = null,
+        LmStudioApiKeyUnreadable = false,
+        DockerModelRunnerHost = null,
+        VllmHost = null,
+        VllmPort = null,
+        MlxLmHost = null,
+        RamaLamaHost = null,
+        FerrumHost = null,
+    };
+
+    private static AppSettings WithoutProviders(AppSettings s) => ClearProviders(s) with
+    {
+        LlamaCppPath = s.LlamaCppPath,
+        LlamaServerHost = s.LlamaServerHost,
+        LlamaServerPort = s.LlamaServerPort,
+        CustomModelsPath = s.CustomModelsPath,
+        Theme = s.Theme,
+    };
+
+    [Fact]
+    public void Clear_providers_after_lock_release_removes_unseen_endpoints_and_key_and_keeps_other_settings()
+    {
+        var initial = SampleSettings();
+        Assert.Null(JsonSettingsStore.Save(SettingsPath, initial));
+
+        JsonSettingsStore store;
+        using (new FileStream(SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            store = new JsonSettingsStore(SettingsPath);
+            Assert.NotNull(store.Problem);
+            Assert.Equal(AppSettings.Default, store.Current);
+        }
+
+        store.Update(ClearProviders, clears: true);
+
+        Assert.Null(store.Problem);
+        var expected = WithoutProviders(initial);
+        Assert.Equal(expected, store.Current);
+        var reloaded = new JsonSettingsStore(SettingsPath);
+        Assert.Null(reloaded.Problem);
+        Assert.Equal(expected, reloaded.Current);
+        using var doc = JsonDocument.Parse(File.ReadAllText(SettingsPath));
+        var root = doc.RootElement;
+        Assert.False(root.TryGetProperty("lmStudioApiKeyProtected", out _));
+        Assert.False(root.TryGetProperty("lmStudioApiKey", out _));
+        Assert.False(root.TryGetProperty("lmStudioHost", out _));
+        Assert.False(root.TryGetProperty("ollamaHost", out _));
+        Assert.False(root.TryGetProperty("vllmHost", out _));
+        Assert.Equal(initial.LlamaCppPath, root.GetProperty("llamaCppPath").GetString());
+        Assert.Equal(initial.LlamaServerHost, root.GetProperty("llamaServerHost").GetString());
+        Assert.Equal(initial.LlamaServerPort, root.GetProperty("llamaServerPort").GetString());
+        Assert.Equal(initial.CustomModelsPath, root.GetProperty("customModelsPath").GetString());
+    }
+
+    [Fact]
+    public void Clear_providers_while_the_file_stays_locked_is_applied_after_the_lock_is_released()
+    {
+        var initial = SampleSettings();
+        Assert.Null(JsonSettingsStore.Save(SettingsPath, initial));
+
+        JsonSettingsStore store;
+        using (var hold = new FileStream(SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            store = new JsonSettingsStore(SettingsPath);
+            Assert.NotNull(store.Problem);
+            store.Update(ClearProviders, clears: true);
+            Assert.NotNull(store.Problem);
+        }
+
+        store.Update(s => s with { Theme = ThemeChoice.Dark });
+
+        Assert.Null(store.Problem);
+        var expected = WithoutProviders(initial) with { Theme = ThemeChoice.Dark };
+        Assert.Equal(expected, store.Current);
+        var reloaded = new JsonSettingsStore(SettingsPath);
+        Assert.Null(reloaded.Problem);
+        Assert.Equal(expected, reloaded.Current);
+    }
+
     [Fact]
     public void Provider_save_after_lock_release_keeps_unseen_endpoints_and_key()
     {
