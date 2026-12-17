@@ -8,9 +8,10 @@ using Microsoft.Win32.SafeHandles;
 namespace LlmFitWindows.Core.Engine;
 
 /// <summary>
-/// One running llmfit process. It is created suspended, put in a kill-on-close <see cref="ProcessJob"/>, and only
-/// then allowed to run, so nothing llmfit starts (llama-server, for example) can be outside the job. If the job
-/// cannot be set up, the process is ended before it ran and the start fails. No window; stdin is an empty pipe;
+/// One running llmfit process. It is created suspended inside a kill-on-close <see cref="ProcessJob"/> and only then
+/// allowed to run, so nothing llmfit starts (llama-server, for example) can be outside the job, and an app that ends
+/// in the middle leaves no suspended llmfit behind. If Windows refuses to create it in the job, it is put there
+/// before it runs; if that fails too, the process is ended and the start fails. No window; stdin is an empty pipe;
 /// stdout and stderr are pipes that this object owns and closes. Only those three pipe handles are inherited.
 /// Used by <see cref="LlmFitRunner"/>, <see cref="LongCommandRunner"/> and <see cref="EngineProbe"/>; pages never
 /// touch it.
@@ -32,6 +33,12 @@ internal sealed class EngineProcess : IDisposable
 
     /// <summary>Tests only: makes the next job assignment fail, to check that a start without a job is refused.</summary>
     internal static volatile bool FailJobAssignmentForTests;
+
+    /// <summary>Tests only: as if Windows refused to create a process inside a job, so it is put there afterwards.</summary>
+    internal static volatile bool RefuseJobAtCreationForTests;
+
+    /// <summary>Tests only: runs as soon as the process exists, before anything else is done with it.</summary>
+    internal static Action<IntPtr, ProcessJob>? AfterCreateProcessForTests;
 
     /// <summary>Tests only: stands in for a scanner that holds up process creation (runs on the creating thread).</summary>
     internal static Action? BeforeCreateProcessForTests;
@@ -60,7 +67,7 @@ internal sealed class EngineProcess : IDisposable
         }
 
         SafeFileHandle? stdinRead = null, stdinWrite = null, stdoutRead = null, stdoutWrite = null, stderrRead = null, stderrWrite = null;
-        IntPtr attrList = IntPtr.Zero, handleArray = IntPtr.Zero, envBlock = IntPtr.Zero;
+        var envBlock = IntPtr.Zero;
         var pi = default(PROCESS_INFORMATION);
         var created = false;
         ProcessJob? job = null;
@@ -71,34 +78,25 @@ internal sealed class EngineProcess : IDisposable
             CreatePipeOrThrow(out stdoutRead, out stdoutWrite, childEnd: ChildEnd.Write);
             CreatePipeOrThrow(out stderrRead, out stderrWrite, childEnd: ChildEnd.Write);
 
-            // Only these three handles reach the child, whatever else in the app is inheritable.
             var handles = new[] { stdinRead.DangerousGetHandle(), stdoutWrite.DangerousGetHandle(), stderrWrite.DangerousGetHandle() };
-            handleArray = Marshal.AllocHGlobal(IntPtr.Size * handles.Length);
-            Marshal.Copy(handles, 0, handleArray, handles.Length);
-            var size = IntPtr.Zero;
-            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
-            attrList = Marshal.AllocHGlobal(size);
-            if (!InitializeProcThreadAttributeList(attrList, 1, 0, ref size)) throw new Win32Exception();
-            if (!UpdateProcThreadAttribute(attrList, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handleArray,
-                    (IntPtr)(IntPtr.Size * handles.Length), IntPtr.Zero, IntPtr.Zero))
-                throw new Win32Exception();
-
-            var si = new STARTUPINFOEX();
-            si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
-            si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-            si.StartupInfo.hStdInput = handles[0];
-            si.StartupInfo.hStdOutput = handles[1];
-            si.StartupInfo.hStdError = handles[2];
-            si.lpAttributeList = attrList;
-
             envBlock = Marshal.StringToHGlobalUni(EnvironmentBlock(environment));
-            var commandLine = new StringBuilder(CommandLine(exePath, args));
+            job = ProcessJob.Create();
+            if (job is null)
+            {
+                failure = NoJobMessage;
+                return null;
+            }
             BeforeCreateProcessForTests?.Invoke();
-            if (!CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, true,
-                    CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
-                    envBlock, Path.GetTempPath(), ref si, out pi))
-                throw new Win32Exception();
+            var inJob = !FailJobAssignmentForTests && !RefuseJobAtCreationForTests
+                        && CreateSuspended(exePath, args, envBlock, handles, job, out pi) == 0;
+            if (!inJob)
+            {
+                // The way without the job in the start attributes; its error is the one to show.
+                var error = CreateSuspended(exePath, args, envBlock, handles, null, out pi);
+                if (error != 0) throw new Win32Exception(error);
+            }
             created = true;
+            AfterCreateProcessForTests?.Invoke(pi.hProcess, job);
 
             // The child holds its own copies now; the app keeps only the read ends of stdout and stderr.
             stdinRead.Dispose();
@@ -106,12 +104,10 @@ internal sealed class EngineProcess : IDisposable
             stdoutWrite.Dispose();
             stderrWrite.Dispose();
 
-            job = FailJobAssignmentForTests ? null : ProcessJob.Create();
-            if (job is null || !job.TryAssign(pi.hProcess))
+            if (!inJob && (FailJobAssignmentForTests || !job.TryAssign(pi.hProcess)))
             {
                 TerminateProcess(pi.hProcess, 1);
-                failure = "llmfit was not started: Windows did not let the app put it in a process group it can stop, "
-                          + "so anything it started could be left running.";
+                failure = NoJobMessage;
                 return null;
             }
 
@@ -148,15 +144,71 @@ internal sealed class EngineProcess : IDisposable
             stderrWrite?.Dispose();
             if (pi.hThread != IntPtr.Zero) CloseHandle(pi.hThread);
             if (pi.hProcess != IntPtr.Zero) CloseHandle(pi.hProcess);
-            if (attrList != IntPtr.Zero)
-            {
-                DeleteProcThreadAttributeList(attrList);
-                Marshal.FreeHGlobal(attrList);
-            }
-            if (handleArray != IntPtr.Zero) Marshal.FreeHGlobal(handleArray);
             if (envBlock != IntPtr.Zero) Marshal.FreeHGlobal(envBlock);
         }
     }
+
+    private const string NoJobMessage =
+        "llmfit was not started: Windows did not let the app put it in a process group it can stop, "
+        + "so anything it started could be left running.";
+
+    /// <summary>Creates llmfit suspended, with <paramref name="handles"/> (stdin, stdout, stderr) as the only handles it
+    /// gets, and inside <paramref name="job"/> unless that is null. Returns 0, or the Windows error.</summary>
+    private static int CreateSuspended(string exePath, IReadOnlyList<string> args, IntPtr envBlock, IntPtr[] handles,
+        ProcessJob? job, out PROCESS_INFORMATION pi)
+    {
+        pi = default;
+        IntPtr attrList = IntPtr.Zero, handleArray = IntPtr.Zero, jobArray = IntPtr.Zero;
+        var listReady = false;
+        try
+        {
+            var size = IntPtr.Zero;
+            var count = job is null ? 1 : 2;
+            InitializeProcThreadAttributeList(IntPtr.Zero, count, 0, ref size);
+            attrList = Marshal.AllocHGlobal(size);
+            if (!InitializeProcThreadAttributeList(attrList, count, 0, ref size)) return LastError();
+            listReady = true;
+
+            // Only these three handles reach the child, whatever else in the app is inheritable.
+            handleArray = Marshal.AllocHGlobal(IntPtr.Size * handles.Length);
+            Marshal.Copy(handles, 0, handleArray, handles.Length);
+            if (!UpdateProcThreadAttribute(attrList, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handleArray,
+                    (IntPtr)(IntPtr.Size * handles.Length), IntPtr.Zero, IntPtr.Zero))
+                return LastError();
+            if (job is not null)
+            {
+                jobArray = Marshal.AllocHGlobal(IntPtr.Size);
+                Marshal.WriteIntPtr(jobArray, job.Handle);
+                if (!UpdateProcThreadAttribute(attrList, 0, (IntPtr)PROC_THREAD_ATTRIBUTE_JOB_LIST, jobArray,
+                        (IntPtr)IntPtr.Size, IntPtr.Zero, IntPtr.Zero))
+                    return LastError();
+            }
+
+            var si = new STARTUPINFOEX();
+            si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+            si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            si.StartupInfo.hStdInput = handles[0];
+            si.StartupInfo.hStdOutput = handles[1];
+            si.StartupInfo.hStdError = handles[2];
+            si.lpAttributeList = attrList;
+            var commandLine = new StringBuilder(CommandLine(exePath, args)); // Windows may write in it
+            return CreateProcessW(exePath, commandLine, IntPtr.Zero, IntPtr.Zero, true,
+                CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                envBlock, Path.GetTempPath(), ref si, out pi)
+                ? 0
+                : LastError();
+        }
+        finally
+        {
+            if (listReady) DeleteProcThreadAttributeList(attrList);
+            if (attrList != IntPtr.Zero) Marshal.FreeHGlobal(attrList);
+            if (handleArray != IntPtr.Zero) Marshal.FreeHGlobal(handleArray);
+            if (jobArray != IntPtr.Zero) Marshal.FreeHGlobal(jobArray);
+        }
+    }
+
+    /// <summary>The error of the Windows call that just failed, never 0.</summary>
+    private static int LastError() => Marshal.GetLastWin32Error() is var error and not 0 ? error : ERROR_GEN_FAILURE;
 
     /// <summary>The failure sentence when Windows refuses to start the engine. A file that is not a Windows
     /// program (ERROR_BAD_EXE_FORMAT 193 or ERROR_EXE_MACHINE_TYPE_MISMATCH 216) gets a plain sentence, because
@@ -325,6 +377,8 @@ internal sealed class EngineProcess : IDisposable
     private const uint CREATE_NO_WINDOW = 0x08000000;
     private const int STARTF_USESTDHANDLES = 0x00000100;
     private const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
+    private const int PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D; // Windows 10 and later
+    private const int ERROR_GEN_FAILURE = 31;
     private const uint HANDLE_FLAG_INHERIT = 0x00000001;
 
     [StructLayout(LayoutKind.Sequential)]
