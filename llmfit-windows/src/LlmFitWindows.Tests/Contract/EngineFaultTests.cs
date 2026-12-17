@@ -127,7 +127,7 @@ public sealed class EngineFaultTests
     private static AboutViewState AboutState(EngineStatus status)
     {
         var manifest = new EngineManifestReader.ReadResult(null, null, null);
-        var result = AboutViewStateBuilder.Build("1.0.2", status, manifest,
+        var result = AboutViewStateBuilder.Build("1.0.3", status, manifest,
             new AboutDocumentInfo { Title = "llmfit licence (MIT)", MissingMessage = "missing" },
             new AboutDocumentInfo { Title = "Third-party notices", MissingMessage = "missing" },
             []);
