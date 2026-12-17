@@ -23,7 +23,7 @@ public enum ServerPhase
     Failed,
 }
 
-/// <summary>hf-search: llmfit's GGUF search on HuggingFace.</summary>
+/// <summary>hf-search: llmfit's GGUF search on Hugging Face.</summary>
 public sealed record SearchState
 {
     internal const string NoResultsMessage =

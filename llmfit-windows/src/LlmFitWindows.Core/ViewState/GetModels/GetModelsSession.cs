@@ -7,7 +7,7 @@ namespace LlmFitWindows.Core.ViewState.GetModels;
 /// <summary>What the user asked <c>download</c> for. Null values leave llmfit's own choice.</summary>
 public sealed record DownloadRequest
 {
-    /// <summary>A HuggingFace repo id, a known model name, or a search term (llmfit decides which).</summary>
+    /// <summary>A Hugging Face repo id, a known model name, or a search term (llmfit decides which).</summary>
     public required string Model { get; init; }
     public string? Quant { get; init; }
     /// <summary><c>--budget</c> in GB, as the user typed it.</summary>
@@ -1122,7 +1122,7 @@ public sealed class GetModelsSession
         return next;
     }
 
-    private const string NoNetwork = "Windows reports no network connection, and llmfit needs one to reach HuggingFace.";
+    private const string NoNetwork = "Windows reports no network connection, and llmfit needs one to reach Hugging Face.";
 
     internal static string Word(LlmFitCommandKind k) => k switch
     {
@@ -1130,7 +1130,7 @@ public sealed class GetModelsSession
         LlmFitCommandKind.Run => "running model",
         LlmFitCommandKind.Bench => "benchmark",
         LlmFitCommandKind.Update => "catalogue update",
-        LlmFitCommandKind.HfSearch => "HuggingFace search",
+        LlmFitCommandKind.HfSearch => "Hugging Face search",
         _ => k.ToString().ToLowerInvariant(),
     };
 

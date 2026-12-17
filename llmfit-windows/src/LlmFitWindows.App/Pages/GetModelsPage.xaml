@@ -37,7 +37,7 @@
                 <TextBlock x:Name="PageTitle" Text="Get models" Style="{StaticResource PageTitleStyle}" Margin="0"
                            AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="GetModels_Title" />
                 <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
-                           Text="Find GGUF models on HuggingFace, download one with llmfit, and run it with your llama.cpp." />
+                           Text="Find GGUF models on Hugging Face, download one with llmfit, and run it with your llama.cpp." />
             </StackPanel>
 
             <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="GetModels_Busy" />
@@ -46,7 +46,7 @@
             <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Search HuggingFace" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                        <TextBlock Text="Search Hugging Face" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search lists GGUF repositories that match your words." />
                     </StackPanel>
@@ -70,11 +70,11 @@
                                 MinWidth="96" Click="SearchButton_Click" AutomationProperties.AutomationId="GetModels_SearchButton" />
                         <Button x:Name="CancelSearchButton" Grid.Column="3" Content="Cancel" MinWidth="96"
                                 Click="CancelSearchButton_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Cancel HuggingFace search"
+                                AutomationProperties.Name="Cancel Hugging Face search"
                                 AutomationProperties.AutomationId="GetModels_CancelSearch" />
                     </Grid>
                     <gm:Notice x:Name="NetworkBar" AutomationProperties.AutomationId="GetModels_NoNetwork" />
-                    <controls:LoadingBlock x:Name="SearchLoading" Text="Searching HuggingFace with llmfit..." Visibility="Collapsed"
+                    <controls:LoadingBlock x:Name="SearchLoading" Text="Searching Hugging Face with llmfit..." Visibility="Collapsed"
                                            AutomationProperties.AutomationId="GetModels_SearchLoading" />
                     <controls:EmptyState x:Name="SearchEmpty" Visibility="Collapsed" Glyph="&#xE721;"
                                          AutomationProperties.AutomationId="GetModels_SearchEmpty" />

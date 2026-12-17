@@ -1087,7 +1087,7 @@ public sealed class GetModelsSessionTests
             await Wait.UntilAsync(() => host.Long.BusyKind == LlmFitCommandKind.HfSearch);
             Assert.NotNull(session.State.Busy);
             Assert.NotNull(bench.State.Busy);
-            Assert.Contains("HuggingFace search", session.State.Busy);
+            Assert.Contains("Hugging Face search", session.State.Busy);
             await search;
             Assert.Null(session.State.Busy);
             Assert.Null(bench.State.Busy);

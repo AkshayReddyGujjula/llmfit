@@ -237,7 +237,7 @@ public sealed partial class GetModelsPage : AppPageBase
         StopChatButton.Visibility = Vis(s.ChatRunning);
 
         if (!s.NetworkAvailable) NetworkBar.Show(NoticeKind.Warning, "No network",
-            "Windows reports no network connection. Search and download need HuggingFace.");
+            "Windows reports no network connection. Search and download need Hugging Face.");
         else NetworkBar.Hide();
 
         RenderSearch(s.Search, blocked, s.Busy);
