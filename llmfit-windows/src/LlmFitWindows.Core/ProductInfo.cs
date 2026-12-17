@@ -7,7 +7,7 @@ namespace LlmFitWindows.Core;
 public static class ProductInfo
 {
     /// <summary>The name shown in the window title, About, README and publish folder.</summary>
-    public const string ProductName = "LLMFit for Windows";
+    public const string ProductName = "LLMfit For Windows";
 
     /// <summary>Who makes the app, as llmfit's author asked: shown in the title bar, About and the loading window
     /// (text.community in src\Launcher\launcher.ini).</summary>

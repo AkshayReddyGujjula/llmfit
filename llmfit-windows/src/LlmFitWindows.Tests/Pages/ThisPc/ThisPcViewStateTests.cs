@@ -136,7 +136,7 @@ public sealed class ThisPcViewStateTests
         const string report = "# llmfit doctor report\n\nPaste this whole report into a GitHub issue\r\n  raw\ttext \n";
         var info = new DoctorReportInfo("Windows 11, version 25H2, build 26200",
             "Processor: x64 PC, x64 app, plain app folder");
-        Assert.Equal("LLMFit for Windows 1.0.3\nWindows 11, version 25H2, build 26200\n"
+        Assert.Equal("LLMfit For Windows 1.0.3\nWindows 11, version 25H2, build 26200\n"
             + "Processor: x64 PC, x64 app, plain app folder\nEmail this report to " + ProductInfo.SupportEmail
             + "\nPlease do not post it on the llmfit project.\nRead it before you send it.\n\n" + report,
             DoctorView.EmailText(report, "1.0.3", info));

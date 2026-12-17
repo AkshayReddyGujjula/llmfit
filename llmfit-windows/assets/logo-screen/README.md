@@ -1,6 +1,6 @@
 # Logo screen
 
-`logo-screen.png` is the logo screen for LLMFit for Windows: a 1920 x 1080 picture with the app's icon and name, the
+`logo-screen.png` is the logo screen for LLMfit For Windows: a 1920 x 1080 picture with the app's icon and name, the
 community notice, "Developed at UCL Computer Science, in collaboration with UCL IXN partnerships.", the publisher and
 the copyright line. It is a picture to show with the screenshots, not a screen inside the app.
 

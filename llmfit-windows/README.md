@@ -1,4 +1,4 @@
-# LLMFit for Windows
+# LLMfit For Windows
 
 A native app (WinUI 3) for Windows 10 and 11 that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
 llmfit detects a computer's hardware and scores which local AI models will run on it. This app runs `llmfit.exe` as a
@@ -47,7 +47,7 @@ llmfit-windows\src\LlmFitWindows.App\bin\Debug\net10.0-windows10.0.26100.0\win-x
 powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-exe.ps1
 ```
 
-`publish-exe.ps1` makes `llmfit-windows\publish\LLMFit for Windows.exe` (git-ignored) and its `.sha256`. It is the only
+`publish-exe.ps1` makes `llmfit-windows\publish\LLMfit For Windows.exe` (git-ignored) and its `.sha256`. It is the only
 file a user needs: no install, no .NET and no other download. It runs from any folder, a USB stick included.
 
 - **First start:** a loading screen shows while the exe unpacks the app to
