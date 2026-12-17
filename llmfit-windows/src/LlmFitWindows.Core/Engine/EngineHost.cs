@@ -37,6 +37,7 @@ public sealed class EngineHost : IDisposable
     private Task<EngineStatus>? _check;
     private Func<EngineDefaults>? _defaults;
     private readonly LlamaCppFolder _llamaCppFolder;
+    private readonly WindowsProxy _proxy;
 
     static EngineHost()
     {
@@ -56,13 +57,17 @@ public sealed class EngineHost : IDisposable
     /// <param name="quickTimeout">The quick-command timeout; null means <see cref="LlmFitRunner.DefaultTimeout"/>.</param>
     /// <param name="llamaCppFolder">Knows whether the saved llama.cpp folder is there; null means ask Windows.</param>
     public EngineHost(Func<string>? exePath = null, Func<EngineDefaults>? defaults = null, TimeSpan? quickTimeout = null,
-        LlamaCppFolder? llamaCppFolder = null)
+        LlamaCppFolder? llamaCppFolder = null) : this(exePath, defaults, quickTimeout, llamaCppFolder, new WindowsProxy()) { }
+
+    internal EngineHost(Func<string>? exePath, Func<EngineDefaults>? defaults, TimeSpan? quickTimeout, LlamaCppFolder? llamaCppFolder,
+        WindowsProxy proxy)
     {
+        _proxy = proxy;
         _llamaCppFolder = llamaCppFolder ?? new LlamaCppFolder();
         _exePath = exePath ?? (() => EngineLocator.Resolve());
         _defaults = defaults;
-        Runner = new LlmFitRunner(_exePath, quickTimeout, ReadDefaults) { EngineCheck = GateAsync };
-        Long = new LongCommandRunner(_exePath, ReadDefaults) { EngineCheck = GateAsync };
+        Runner = new LlmFitRunner(_exePath, quickTimeout, ForCalls) { EngineCheck = GateAsync };
+        Long = new LongCommandRunner(_exePath, ForCalls) { EngineCheck = GateAsync };
         Client = new LlmFitClient(Runner, Long);
     }
 
@@ -182,6 +187,9 @@ public sealed class EngineHost : IDisposable
         var (there, look) = _llamaCppFolder.Now(folder);
         return there ? defaults : defaults.WithoutLlamaCppFolder() with { FirstLook = look };
     }
+
+    /// <summary>What the runners read. The pages read <see cref="Defaults"/>, without the proxy: it changes no result.</summary>
+    private EngineDefaults ForCalls() => ReadDefaults() with { Proxy = _proxy };
 
     /// <summary>Cancels every call, the long task and any version check, and kills every llmfit this host started.
     /// Call once when the app closes (ask first while <see cref="LongCommandRunner.IsRunning"/>). Later calls are

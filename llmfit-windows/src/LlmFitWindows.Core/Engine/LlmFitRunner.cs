@@ -96,7 +96,8 @@ public sealed class LlmFitRunner : ILlmFitRunner, IDisposable
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        invocation = (await EngineDefaults.ReadSettledAsync(_defaults, ct).ConfigureAwait(false)).ApplyTo(invocation);
+        invocation = await EngineDefaults.SettleAsync(_defaults, invocation, ct).ConfigureAwait(false);
+        invocation = EngineDefaults.Read(_defaults).ApplyTo(invocation);
         var args = invocation.ToArgumentList();
         var refused = LlmFitInvocation.Check(args);
         if (refused is not null) return Done<T>(LlmFitStatus.StartFailed, args, sw, refused);

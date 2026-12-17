@@ -3,7 +3,7 @@
  "page": "Models",
  "description": "llmfit could not read the user's own models file and went on with its built-in list: one sentence over the table says so, with llmfit's reason.",
  "data": {
-  "stderr": "Warning: skipping custom models: invalid JSON in C:\\Users\\someone\\Documents\\my models\\custom_models.json: invalid type: map, expected a sequence at line 1 column 0\n",
+  "stderr": "Warning: skipping custom models: invalid JSON in D:\\my models\\custom_models.json: invalid type: map, expected a sequence at line 1 column 0\n",
   "fit": {
    "system": {
     "available_ram_gb": 12.08,
