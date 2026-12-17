@@ -999,6 +999,7 @@ public sealed partial class ModelsPage : AppPageBase
         MeasuredNote.Visibility = view.AnyMeasured ? Visibility.Visible : Visibility.Collapsed;
 
         var notes = new List<string>();
+        if (_table.CustomModelsSkipped is { } skipped) notes.Add(CustomModelsWarning.Sentence(skipped));
         // Rows for other options stay on screen, dimmed and labelled, until a matching result arrives: while the new
         // call runs, and after it was stopped (Stop or Esc).
         var tableStale = ModelsCallRules.TableStale(_query, _tableFor);

@@ -61,6 +61,9 @@ public sealed record ModelsLoad
     /// <summary>The arguments that were run, for the error details.</summary>
     public string Command { get; init; } = "";
 
+    /// <summary>llmfit's reason when it answered without the user's own models file (<see cref="CustomModelsWarning"/>).</summary>
+    public string? CustomModelsSkipped { get; init; }
+
     /// <summary>The <see cref="InstalledRevision"/> a <c>fit</c> or <c>recommend</c> call started under; null for calls that
     /// say nothing about installed models.</summary>
     public int? InstalledAt { get; init; }
@@ -115,7 +118,8 @@ public sealed record ModelsLoad
     {
         var command = r.Arguments.Count == 0 ? "" : "llmfit " + string.Join(' ', r.Arguments);
         if (r.IsOk && r.Value is { } v)
-            return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows(v), System = system?.Invoke(v), Command = command };
+            return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows(v), System = system?.Invoke(v), Command = command,
+                CustomModelsSkipped = CustomModelsWarning.Reason(r.Stderr) };
         var outcome = r.Status switch
         {
             LlmFitStatus.EngineMissing => ModelsOutcome.NoEngine,
