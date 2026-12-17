@@ -238,6 +238,11 @@ public sealed partial class BenchmarkPage : AppPageBase
         var provider = all ? null : ProviderBox.SelectedItem as string;
         var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
             && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        if (explicitProvider)
+        {
+            try { _ = BenchmarkAddress.Clean(UrlBox.Text); }
+            catch (FormatException ex) { error = ex.Message; return false; }
+        }
         ulong? runs = null;
         if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Number of runs"))
             return false;
