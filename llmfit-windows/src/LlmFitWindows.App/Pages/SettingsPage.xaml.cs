@@ -106,6 +106,21 @@ public sealed partial class SettingsPage : AppPageBase
             fieldErrors,
             notice);
         ApplyViewState(state, preserveDirtyInputs);
+        _ = ShowLlamaCppFolderAsync();
+    }
+
+    private int _folderLook;
+
+    /// <summary>Says under the box when the saved folder is not there now. It can be on a drive that answers slowly.</summary>
+    private async Task ShowLlamaCppFolderAsync()
+    {
+        try
+        {
+            var mine = ++_folderLook;
+            var note = await EngineHost.Shared.LlamaCppFolderProblemAsync();
+            if (mine == _folderLook && IsLoaded) SetNote(LlamaCppFolderNoteText, note);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: llama.cpp folder"); }
     }
 
     private EngineOptions ReadCurrentBoxValues() => new()
@@ -169,6 +184,7 @@ public sealed partial class SettingsPage : AppPageBase
             SetNote(FerrumHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvFerrumHost, saved.FerrumHost));
 
             SetNote(LmStudioApiKeyNoteText, state.LmStudioApiKeyNote);
+            if (IsToolRun) SetNote(LlamaCppFolderNoteText, state.LlamaCppFolderNote);
 
             if (!preserveDirtyInputs || state.FieldErrors.Count > 0)
             {
