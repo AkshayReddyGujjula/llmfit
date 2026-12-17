@@ -497,8 +497,9 @@ public static class WhatIfViewBuilder
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
         };
-        // More than one card (in gpus[], so every card is named): one line per group, with its own memory and
-        // count, instead of only the first card and its per-card memory. With one card, the lines below are unchanged.
+        // More than one card (in gpus[], so every card is named): one line per group instead of only the first
+        // card, saying whether its memory is for one card ("NAME, 8.0 GB") or for each of several ("NAME, 2 cards
+        // with 24.0 GB each"; with no memory llmfit gave, only the name and count). With one card, unchanged below.
         var groups = s.Gpus ?? [];
         if (s.HasGpu != false && (groups.Count > 1 || groups.Any(g => g.Count?.AsLong > 1)))
         {
@@ -506,8 +507,12 @@ public static class WhatIfViewBuilder
             {
                 var g = groups[i];
                 var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
-                var memory = g.Count?.AsLong > 1 ? $"{LlmNumber.Show(g.Count)} cards with {Gb(g.VramGb)} each" : Gb(g.VramGb);
-                system.Add(new PlanLine(label, $"{PlanViewBuilder.Show(g.Name)}, {memory}"));
+                var value = PlanViewBuilder.Show(g.Name);
+                if (g.Count?.AsLong > 1)
+                    value += $", {LlmNumber.Show(g.Count)} cards" + (g.VramGb is null ? "" : $" with {Gb(g.VramGb)} each");
+                else if (g.VramGb is not null)
+                    value += $", {Gb(g.VramGb)}";
+                system.Add(new PlanLine(label, value));
             }
         }
         else

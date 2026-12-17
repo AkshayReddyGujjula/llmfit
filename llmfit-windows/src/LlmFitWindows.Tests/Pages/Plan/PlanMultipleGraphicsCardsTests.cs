@@ -38,6 +38,18 @@ public sealed class PlanMultipleGraphicsCardsTests
     }
 
     [Fact]
+    public void A_card_without_memory_is_named_without_one()
+    {
+        var view = View("""
+            {"has_gpu":true,"gpu_name":"RTX 3060","gpu_vram_gb":12.0,"gpu_count":3,"backend":"CUDA",
+             "gpus":[{"name":"RTX 3060","vram_gb":12.0,"count":1},{"name":"RX 6600","count":2}]}
+            """);
+
+        Assert.Equal("RTX 3060, 12.0 GB", view.System.Single(l => l.Label == "GPU").Value);
+        Assert.Equal("RX 6600, 2 cards", view.System.Single(l => l.Label == "GPU 2").Value);
+    }
+
+    [Fact]
     public void One_card_is_unchanged()
     {
         var view = View("""
