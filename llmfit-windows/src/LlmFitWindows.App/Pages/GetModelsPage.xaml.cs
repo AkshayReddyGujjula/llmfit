@@ -464,6 +464,7 @@ public sealed partial class GetModelsPage : AppPageBase
             {
                 case TaskPhase.Done:
                     FilesTitle.Text = $"GGUF files in {f.Repo}";
+                    if (f.Rows.Count > 0) FilesList.Children.Add(Text(GgufSearch.OneOfTheseHelp, "AppBodySmallSecondaryTextStyle"));
                     FilesList.Children.Add(Row(["Filename", "Size"], header: true, firstWeight: 4));
                     foreach (var r in f.Rows)
                     {

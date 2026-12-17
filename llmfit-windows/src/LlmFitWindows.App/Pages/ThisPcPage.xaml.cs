@@ -556,7 +556,7 @@ public sealed partial class ThisPcPage : AppPageBase
         var gpuSummary = sys.HasGpu == false
             ? $"GPU: none that llmfit can use ({sys.Backend})"
             : $"GPU: {sys.GpuBarSummary}";
-        SystemBarText.Text = $"{cpuSummary}   |\u2060\u00A0\u00A0\u00A0{ramSummary}   |\u2060\u00A0\u00A0\u00A0{gpuSummary}";
+        SystemBarText.Text = $"{cpuSummary}\u2060\u00A0\u00A0\u00A0|   {ramSummary}\u2060\u00A0\u00A0\u00A0|   {gpuSummary}";
 
         // 4 Hardware tiles
         TilesGrid.Children.Clear();
@@ -582,8 +582,8 @@ public sealed partial class ThisPcPage : AppPageBase
         var gpuDetail = sys.HasGpu == false
             ? ""
             : sys.GpuVramGbText == LlmNumber.Missing
-                ? $"Count: {sys.GpuCountText}  |\u2060\u00A0\u00A0VRAM: -"
-                : $"{sys.GpuVramGbText}\u2060\u00A0GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |\u2060\u00A0\u00A0Count: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
+                ? $"Count: {sys.GpuCountText}\nVRAM: -"
+                : $"{sys.GpuVramGbText}\u2060\u00A0GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}\nCount: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
         TilesGrid.Children.Add(BuildPartTile(
             "\uE7F4", "NeutralIconStyle", "Graphics",
             sys.HasGpu == false ? "No graphics chip that llmfit can use" : sys.GpuName,
@@ -593,7 +593,7 @@ public sealed partial class ThisPcPage : AppPageBase
         TilesGrid.Children.Add(BuildPartTile(
             "\uE9D9", "NeutralIconStyle", "Backend",
             sys.Backend,
-            $"Unified memory: {sys.UnifiedMemoryText}  |\u2060\u00A0\u00A0GPU\u2060\u00A0available:\u2060\u00A0{WithUnit(sys.GpuAvailableGbText, "\u2060\u00A0GB")}",
+            $"Unified memory: {sys.UnifiedMemoryText}\nGPU\u2060\u00A0available:\u2060\u00A0{WithUnit(sys.GpuAvailableGbText, "\u2060\u00A0GB")}",
             "ThisPc_Tile_Backend"));
 
         // GPUs + Providers cards
@@ -759,10 +759,10 @@ public sealed partial class ThisPcPage : AppPageBase
                 ToolTipService.SetToolTip(origin, p.Origin);
                 content.Children.Add(origin);
 
-                var specsText = $"RAM: {WithUnit(p.TotalRamGbText, " GB")}  |\u2060\u00A0\u00A0Unified: {p.UnifiedMemoryText}  |\u2060\u00A0\u00A0" +
-                                $"GPU BW: {WithUnit(p.GpuBandwidthGbpsText, " GB/s")}  |\u2060\u00A0\u00A0" +
-                                $"DDR BW: {WithUnit(p.DdrBandwidthGbpsText, " GB/s")}  |\u2060\u00A0\u00A0" +
-                                $"FP16: {WithUnit(p.GpuComputeTflopsFp16Text, " TFLOP/s")}  |\u2060\u00A0\u00A0" +
+                var specsText = $"RAM: {WithUnit(p.TotalRamGbText, " GB")}\u2060\u00A0\u00A0|  Unified: {p.UnifiedMemoryText}\u2060\u00A0\u00A0|  " +
+                                $"GPU BW: {WithUnit(p.GpuBandwidthGbpsText, " GB/s")}\u2060\u00A0\u00A0|  " +
+                                $"DDR BW: {WithUnit(p.DdrBandwidthGbpsText, " GB/s")}\u2060\u00A0\u00A0|  " +
+                                $"FP16: {WithUnit(p.GpuComputeTflopsFp16Text, " TFLOP/s")}\u2060\u00A0\u00A0|  " +
                                 $"Calibration entries: {p.CalibrationEntriesText}";
                 content.Children.Add(Caption(specsText));
                 btn.Content = content;

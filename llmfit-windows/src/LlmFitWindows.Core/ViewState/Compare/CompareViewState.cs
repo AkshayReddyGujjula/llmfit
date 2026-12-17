@@ -153,6 +153,11 @@ public sealed record CompareViewState
     /// <summary>What llmfit wrote to stderr on a run that succeeded (a warning, such as a fallback it used).</summary>
     public string Stderr { get; init; } = "";
 
+    /// <summary>What the empty page says before the first comparison, for the choice made at the top.</summary>
+    public static (string Title, string Body) IdleText(bool topModels) => topModels
+        ? ("llmfit's top models", "llmfit picks them from all models, also from less known makers, so they can differ from the top picks on Models. Choose Compare to start.")
+        : ("Choose two models", "Search llmfit's catalogue for two models, or switch to llmfit's top models, then choose Compare.");
+
     public static CompareViewState Idle(CompareRequest? r = null) => new() { Kind = CompareStateKind.Idle, Request = r ?? new() };
     public static CompareViewState Loading(CompareRequest r) => new() { Kind = CompareStateKind.Loading, Request = r };
 }

@@ -207,7 +207,7 @@ public sealed record DoctorView
     /// <summary>The line above the report. llmfit's report asks for a post on llmfit's own GitHub, but a problem with this
     /// app belongs to the people who make the app.</summary>
     public const string EmailHint = "Something looks wrong? Choose Copy report and email the report to " + ProductInfo.SupportEmail
-        + ". Please do not post it on the llmfit project.";
+        + ". llmfit's report asks for a post on GitHub. That is meant for users of the llmfit program itself, so please do not post it there.";
 
     /// <summary>What Copy report copies: the app's version, Windows and processor lines, where to send it, then
     /// llmfit's report unchanged.</summary>

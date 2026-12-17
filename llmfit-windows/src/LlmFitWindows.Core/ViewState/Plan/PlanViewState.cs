@@ -51,6 +51,13 @@ public sealed record PlanRequest
     public string? KvQuant { get; init; }
     public double? TargetTps { get; init; }
 
+    /// <summary>The sentence for a target speed llmfit would refuse under the name of its option.</summary>
+    public const string TargetSpeedRefusal = "Target speed (tok/s): enter a number above 0.";
+
+    /// <summary>The target speed for llmfit. An empty box stays null; 0 and below throw <see cref="FormatException"/>
+    /// with <see cref="TargetSpeedRefusal"/>.</summary>
+    public static double? CheckTargetSpeed(double? tps) => tps is <= 0 ? throw new FormatException(TargetSpeedRefusal) : tps;
+
     public LlmFitInvocation? ToInvocation(GlobalOptions globals)
     {
         if (string.IsNullOrWhiteSpace(Model) || Context is not { } context) return null;

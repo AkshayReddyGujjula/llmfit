@@ -347,4 +347,14 @@ public class CompareLoaderTests
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "zzzz-no-such-model-zzzz")).Items);
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "  ")).Items);
     }
+
+    [Fact]
+    public void EmptyPage_SpeaksOfTheChoiceAtTheTop()
+    {
+        Assert.Equal("Choose two models", CompareViewState.IdleText(topModels: false).Title);
+        var (title, body) = CompareViewState.IdleText(topModels: true);
+        Assert.Equal("llmfit's top models", title);
+        Assert.Contains("differ from the top picks on Models", body);
+        Assert.DoesNotContain("two models", body);
+    }
 }

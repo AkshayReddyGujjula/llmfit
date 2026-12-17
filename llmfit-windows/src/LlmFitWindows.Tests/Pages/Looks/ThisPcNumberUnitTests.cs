@@ -2,10 +2,10 @@ using LlmFitWindows.Tests.TestSupport;
 
 namespace LlmFitWindows.Tests.Pages.Looks;
 
-/// <summary>On This PC a number could be left at the end of a line without its unit, and a "|" could stand alone
-/// at a line end in the Graphics and Backend tiles. Shown numbers keep their unit, and a "|" keeps the word
-/// after it: word joiner plus no-break space (a no-break space alone still breaks in a WinUI TextBlock). Only
-/// the page's shown strings change: texts that are copied or compared (the Core view texts, the doctor
+/// <summary>On This PC a number could be left at the end of a line without its unit, and a line could start with "|"
+/// or hold nothing else. Shown numbers keep their unit, a "|" in the summary keeps the word before it: word joiner plus
+/// no-break space (a no-break space alone still breaks in a WinUI TextBlock). The small tiles have a line for each part
+/// instead. Only the page's shown strings change: texts that are copied or compared (the Core view texts, the doctor
 /// report) keep their plain spaces.</summary>
 public sealed class ThisPcNumberUnitTests
 {
@@ -20,12 +20,12 @@ public sealed class ThisPcNumberUnitTests
     }
 
     [Fact]
-    public void Summary_and_tiles_keep_a_bar_with_the_word_after_it()
+    public void No_line_starts_with_a_bar()
     {
-        Assert.Contains("|\\u2060\\u00A0\\u00A0\\u00A0{ramSummary}", PageSource);
-        Assert.Contains("|\\u2060\\u00A0\\u00A0\\u00A0{gpuSummary}", PageSource);
-        Assert.Contains("|\\u2060\\u00A0\\u00A0Count:", PageSource);
-        Assert.Contains("|\\u2060\\u00A0\\u00A0GPU", PageSource);
+        Assert.Contains("{cpuSummary}\\u2060\\u00A0\\u00A0\\u00A0|   {ramSummary}\\u2060\\u00A0\\u00A0\\u00A0|   {gpuSummary}", PageSource);
+        Assert.Contains("\\nCount: ", PageSource);
+        Assert.Contains("{sys.UnifiedMemoryText}\\nGPU", PageSource);
+        Assert.DoesNotMatch(@"[^|\s] {2,}\|[^|]", PageSource);
     }
 
     [Fact]

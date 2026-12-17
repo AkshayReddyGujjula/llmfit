@@ -163,7 +163,11 @@ public sealed partial class ComparePage : AppPageBase
         var auto = ModeChoice.SelectedIndex == 1;
         NamedPanel.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
         AutoPanel.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        if (StatusView is not null && _state.Kind == CompareStateKind.Idle) ShowIdleText();
     }
+
+    private void ShowIdleText() =>
+        (StatusView.Title, StatusView.Body) = CompareViewState.IdleText(ModeChoice.SelectedIndex == 1);
 
     /// <summary>Shows the llmfit command the Compare button runs.</summary>
     private void UpdateCommandText()
@@ -343,8 +347,7 @@ public sealed partial class ComparePage : AppPageBase
         {
             case CompareStateKind.Idle:
                 StatusView.Glyph = "";
-                StatusView.Title = "Choose two models";
-                StatusView.Body = "Search llmfit's catalogue for two models, or switch to llmfit's top models, then choose Compare.";
+                ShowIdleText();
                 StatusView.ActionText = "";
                 break;
             case CompareStateKind.Problem:
