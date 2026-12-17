@@ -86,5 +86,5 @@ public static class ModelsCallRules
     /// there.</summary>
     public static string CatalogueNote(bool knownMakers) =>
         "llmfit list shows the catalogue, including your custom entries, with no scores for this PC. Fit, memory and speed show as -."
-        + (knownMakers ? " It lists every maker: Well-known makers works on the top picks and on Fit for this PC." : "");
+        + (knownMakers ? " It always lists every maker. Well-known makers changes only the top picks and Fit for this PC." : "");
 }

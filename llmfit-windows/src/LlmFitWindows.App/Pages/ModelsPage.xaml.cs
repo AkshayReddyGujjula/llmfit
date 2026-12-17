@@ -36,7 +36,7 @@ public sealed partial class ModelsPage : AppPageBase
     /// <summary>What the page keeps between visits.</summary>
     private static class Session
     {
-        public static ModelsQuery Query = ModelsQuery.Default;
+        public static ModelsQuery Query = ModelsQuery.Start;
         public static PicksQuery Picks = PicksQuery.Start;
         /// <summary>The finished results, written only by the current visit (<see cref="ModelsVisitCache"/>).</summary>
         public static readonly ModelsVisitCache Cache = new();
@@ -383,6 +383,7 @@ public sealed partial class ModelsPage : AppPageBase
         Swap(ref Session.TableCts, out var ct);
         var gen = ++_tableGen;
         var query = _query;
+        var call = KnownMakers.CallFor(query);
         try
         {
             _tableRequested = query;
@@ -390,7 +391,7 @@ public sealed partial class ModelsPage : AppPageBase
             Render();
             var load = query.Source == ModelsSource.Catalogue
                 ? await ModelsLoader.CatalogueAsync(Client, query, Globals, ct)
-                : await ModelsLoader.FitAsync(Client, query, Globals, ct);
+                : await ModelsLoader.FitAsync(Client, call, Globals, ct);
             if (gen != _tableGen) return;
             _tableRunning = false;
             // A stopped call leaves the last finished rows on screen; anything else replaces them.
@@ -400,28 +401,23 @@ public sealed partial class ModelsPage : AppPageBase
                 Render();
                 return;
             }
+            if (load.IsReady && !ReferenceEquals(call, query))
+            {
+                // The rows are every maker's: they are kept for the switch, and the counts and choices come from them.
+                if (_visit is { } v) Session.Cache.StoreTable(v, call, load);
+                TakeFacts(call, load.Facts);
+                load = KnownMakers.From(load);
+            }
             _table = load;
             _tableFor = query;
             if (_visit is { } visit) Session.Cache.StoreTable(visit, query, load);
             TakePicksFromTable();
             // The counts of an earlier fit do not stay beside an error.
-            if (!load.IsReady && load.Outcome != ModelsOutcome.Cancelled && query.IsUnrestrictedFit) Session.FullSummary = null;
+            if (!load.IsReady && load.Outcome != ModelsOutcome.Cancelled && call.IsUnrestrictedFit) Session.FullSummary = null;
             if (load.IsReady)
             {
                 TakeSystem(load.System, Session.EngineStamp ?? "");
-                if (query.Source == ModelsSource.Fit && load.Facts is { } facts)
-                {
-                    // The provider picker and the quantisation boxes list what an unrestricted fit returned, as the
-                    // terminal UI's lists come from all of fit's rows (tui_app.rs:1437-1450): --perfect, --tool-use,
-                    // --providers or --limit never remove a choice. A narrowed call fills them only until then.
-                    // FillQuantBoxes also keeps every selected value.
-                    if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
-                    if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
-                    if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
-                    if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; }
-                    Session.InstalledNames = query.IsUnrestrictedFit ? facts.Installed : facts.InstalledAfter(Session.InstalledNames);
-                    FillQuantBoxes();
-                }
+                if (query.Source == ModelsSource.Fit) TakeFacts(query, load.Facts);
                 else if (query.Source == ModelsSource.Catalogue && _raw is null)
                 {
                     // The catalogue rows carry llmfit's raw parameter counts: keep only that map.
@@ -442,6 +438,22 @@ public sealed partial class ModelsPage : AppPageBase
             EndPicksWait(_table);
             Render();
         }
+    }
+
+    /// <summary>What the page keeps from a finished <c>fit</c> call beside its rows.</summary>
+    private void TakeFacts(ModelsQuery query, TableFacts? facts)
+    {
+        if (facts is null) return;
+        // The provider picker and the quantisation boxes list what an unrestricted fit returned, as the
+        // terminal UI's lists come from all of fit's rows (tui_app.rs:1437-1450): --perfect, --tool-use,
+        // --providers or --limit never remove a choice. A narrowed call fills them only until then.
+        // FillQuantBoxes also keeps every selected value.
+        if (query.IsUnrestrictedFit || Session.ProviderOptions.Count == 0) Session.ProviderOptions = facts.ProviderOptions;
+        if (query.IsUnrestrictedFit || Session.QuantOptions.Count == 0) Session.QuantOptions = facts.QuantOptions;
+        if (query.IsUnrestrictedFit) Session.OptionsComplete = true;
+        if (query.IsUnrestrictedFit) { Session.FullSummary = facts.Summary; Session.ScoredNames = facts.Names; }
+        Session.InstalledNames = query.IsUnrestrictedFit ? facts.Installed : facts.InstalledAfter(Session.InstalledNames);
+        FillQuantBoxes();
     }
 
     /// <summary>Reads <c>list</c> once for llmfit's raw parameter counts when the view needs them.</summary>
@@ -763,7 +775,7 @@ public sealed partial class ModelsPage : AppPageBase
         string? message = null;
         if (!loading && !load.IsReady) message = load.Message.Length > 0 ? load.Message : ModelsLoad.Title(load.Outcome);
         else if (stale) message = _picksRunning ? null : ModelsCallRules.PicksStoppedNote;
-        else if (load.IsReady && load.Rows.Count == 0) message = "llmfit found no model for this choice that fits this PC.";
+        else if (load.IsReady && load.Rows.Count == 0) message = _picksQuery.NoPicks();
         PicksMessage.Text = message ?? "";
         PicksMessage.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
         PicksPanel.Opacity = stale ? 0.5 : 1.0;
@@ -812,9 +824,11 @@ public sealed partial class ModelsPage : AppPageBase
         RowsCard.Opacity = 1.0;
         CatalogueNote.Text = ModelsCallRules.CatalogueNote(_picksQuery.Providers is not null);
         CatalogueNote.Visibility = catalogue ? Visibility.Visible : Visibility.Collapsed;
+        MakersLine.Visibility = Visibility.Collapsed;
         // llmfit prints its tok/s note under a fit table only.
         FooterNotes.Visibility = Visibility.Collapsed;
-        FiltersToggleText.Text = _query.Filters.IsActive || _query.ToolUse || _query.ShowIncompatible || _query.Providers is not null || _query.Limit is not null
+        FiltersToggleText.Text = _query.Filters.IsActive || _query.ToolUse || _query.ShowIncompatible || _query.Limit is not null
+            || (_query.Providers is not null && !KnownMakers.IsChoice(_query.Providers)) // the switch has a line of its own
             ? "More filters (on)" : "More filters";
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FiltersToggle, FiltersToggleText.Text);
         ProvidersButton.Content = _query.Providers switch
@@ -886,6 +900,13 @@ public sealed partial class ModelsPage : AppPageBase
             count += " The search did not run: " + (failed.Message.Length > 0 ? failed.Message : ModelsLoad.Title(failed.Outcome));
         CountText.Text = count;
         CountText.Visibility = Visibility.Visible;
+        // Says why the table is short, with the way to all models. The empty table below has its own words and button.
+        if (view.Empty != ModelsEmpty.SearchNotByMakers && !ModelsCallRules.TableStale(_query, _tableFor)
+            && KnownMakers.TableLine(_query, _table.Rows.Count, Session.FullSummary?.Total) is { } line)
+        {
+            MakersLineText.Text = line;
+            MakersLine.Visibility = Visibility.Visible;
+        }
         MeasuredNote.Visibility = view.AnyMeasured ? Visibility.Visible : Visibility.Collapsed;
 
         var notes = new List<string>();
@@ -914,6 +935,7 @@ public sealed partial class ModelsPage : AppPageBase
             var (action, id) = view.Empty switch
             {
                 ModelsEmpty.NoSearchMatch or ModelsEmpty.SearchNotInFit => ("Clear search", "Models_EmptyClearSearch"),
+                ModelsEmpty.SearchNotByMakers => ("Show all models", "Models_EmptyShowAll"),
                 ModelsEmpty.NoFilterMatch => ("Clear filters", "Models_EmptyClearFilters"),
                 _ => (IsToolRun ? "" : "Refresh", "Models_EmptyRefresh"),
             };
@@ -1068,6 +1090,14 @@ public sealed partial class ModelsPage : AppPageBase
     {
         if (_syncing) return;
         SetQuery(_query with { Providers = MakersSwitch.IsOn ? KnownMakers.Providers : null });
+    }
+
+    /// <summary>Turns the switch off from the table. The button goes away with it, so the keyboard goes to the search box
+    /// beside it.</summary>
+    private void ShowAllMakers_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Focus(FocusState.Programmatic);
+        SetQuery(_query with { Providers = null });
     }
 
     private void SyncMakers()
@@ -1456,6 +1486,9 @@ public sealed partial class ModelsPage : AppPageBase
                 break;
             case "Models_EmptyClearFilters":
                 ClearFilters();
+                break;
+            case "Models_EmptyShowAll":
+                ShowAllMakers_Click(this, new RoutedEventArgs());
                 break;
             default:
                 RefreshAll();

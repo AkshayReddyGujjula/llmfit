@@ -28,9 +28,6 @@ public sealed class ModelsVisitCache
     private ModelsLoad? _everyModel;
     private ModelsLoad? _knownMakers;
 
-    private static bool IsPlain(ModelsQuery q) => q is { Source: ModelsSource.Fit, ToolUse: false, ShowIncompatible: false, Limit: null }
-        && string.Equals(q.Sort, SortKey.Default.Value, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>Starts a visit. A different engine stamp (another engine or llama.cpp folder) forgets every result.</summary>
     public Visit Begin(string engineStamp)
     {
@@ -65,7 +62,7 @@ public sealed class ModelsVisitCache
     /// <summary>The kept table for <paramref name="query"/>'s llmfit call, or null.</summary>
     public ModelsLoad? TableMatching(ModelsQuery query) =>
         Table is { IsReady: true } t && TableFor is { } f && f.SameCall(query) ? t
-        : !IsPlain(query) ? null
+        : !query.IsPlainFit ? null
         : query.Providers is null ? _everyModel
         : !KnownMakers.IsChoice(query.Providers) ? null
         : _knownMakers ??= _everyModel is { } every ? KnownMakers.From(every) : null;
@@ -97,8 +94,8 @@ public sealed class ModelsVisitCache
         if (!IsActive(visit) || !load.IsReady) return false;
         Table = load;
         TableFor = query;
-        if (IsPlain(query) && query.Providers is null) _everyModel = load;
-        else if (IsPlain(query) && KnownMakers.IsChoice(query.Providers)) _knownMakers = load;
+        if (query.IsPlainFit && query.Providers is null) _everyModel = load;
+        else if (query.IsPlainFit && KnownMakers.IsChoice(query.Providers)) _knownMakers = load;
         else ForgetKeptTables();
         return true;
     }

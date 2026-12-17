@@ -13,12 +13,33 @@ public static class KnownMakers
 
     /// <summary>The list for the (i), in the makers' usual spelling.</summary>
     public static PlainWord Help { get; } = new("Well-known makers",
-        "Shows only models from DeepSeek, Microsoft, Google, Meta, Alibaba (Qwen), Mistral AI, NVIDIA, IBM Granite and OpenAI, "
-        + "in the top picks and in the table. This is llmfit's own provider filter. Off shows everyone's models, community versions included.");
+        "On: the top picks and the table show only models from DeepSeek, Microsoft, Google, Meta, Alibaba (Qwen), Mistral AI, NVIDIA, "
+        + "IBM Granite and OpenAI. Off: they show the models of everyone, also the many versions made by the community. "
+        + "It is llmfit's own filter by maker.");
 
     /// <summary>True when <paramref name="providers"/> is exactly this choice, in any order.</summary>
     public static bool IsChoice(IReadOnlyList<string>? providers) => providers is not null && providers.Count == Providers.Count
         && providers.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Providers);
+
+    /// <summary>The llmfit call that answers <paramref name="query"/>. With only the switch on it is the plain <c>fit</c> over
+    /// every model: its rows hold the makers' rows (<see cref="From"/>), the counts are of all models, and turning the switch
+    /// off needs no new call. Any other query is its own call.</summary>
+    public static ModelsQuery CallFor(ModelsQuery query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return query.IsPlainFit && IsChoice(query.Providers) ? query with { Providers = null } : query;
+    }
+
+    /// <summary>The line over the table while the switch is on, or null. <paramref name="every"/> is how many models llmfit
+    /// scored in all, when that is known. No numbers while a search or a filter hides some of the rows.</summary>
+    public static string? TableLine(ModelsQuery query, int returned, int? every)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.Source != ModelsSource.Fit || !IsChoice(query.Providers)) return null;
+        return every is { } all && all >= returned && query.IsPlainFit && !query.HasSearch && !query.Filters.IsActive
+            ? $"Well-known makers is on. The table has {FitSummary.Show(returned)} of {FitSummary.Show(all)} models."
+            : "Well-known makers is on. The table has only their models.";
+    }
 
     /// <summary>The rows <c>fit --providers</c> would print for this choice, read from a finished <c>fit</c> over every
     /// model: llmfit scores every model first, then drops the others, then ranks what is left in an order that never
