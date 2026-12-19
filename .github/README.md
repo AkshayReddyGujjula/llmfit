@@ -4,7 +4,7 @@
 
 <p align="center">See which AI models your PC can run, before you download one.</p>
 
-<p align="center"><b>A signed version is coming soon</b></p>
+<p align="center"><b><a href="https://github.com/AkshayReddyGujjula/llmfit/releases/latest">Download the community edition</a></b></p>
 
 ![The Models page: this PC's hardware, how many models fit it, and the top picks](images/models.png)
 
@@ -12,11 +12,13 @@ LLMfit For Windows looks at your processor, memory and graphics, checks more tha
 
 > **Community app. Not part of the llmfit project.** It is built on [llmfit](https://github.com/AlexsJones/llmfit) by Alex Jones, and every score and number comes from llmfit. If you want the command line tool, go to [his repository](https://github.com/AlexsJones/llmfit).
 
-**There is no download here right now.** The next version is being tested and signed, and it will be on this page soon. Pull requests are closed for now. Found a problem in a version you already have? [Tell us by email](#something-wrong).
-
 ## Get it
 
-The older versions were not signed, so their files were taken down. The signed one will be on the [release page](https://github.com/AkshayReddyGujjula/llmfit/releases). If you do not want to wait, you can [build the app yourself](../llmfit-windows/README.md).
+1. Download `LLMfit.For.Windows.exe` from the [release page](https://github.com/AkshayReddyGujjula/llmfit/releases/latest).
+2. Open it. There is nothing to install.
+3. The first start takes a little longer, because the app unpacks and checks its files.
+
+**This community edition is not signed,** so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**. The release page has a SHA-256 checksum, so you can check your download first. You can also [build the app yourself](../llmfit-windows/README.md).
 
 It needs 64-bit Windows 10 or 11. It has been tested on laptops and a desktop PC with Windows 11, and on virtual PCs with Windows 11 and Windows 10 (version 22H2). Laptops with a Snapdragon processor have not been tested yet.
 
@@ -40,9 +42,11 @@ It needs 64-bit Windows 10 or 11. It has been tested on laptops and a desktop PC
 
 It can also search Hugging Face, download a model, run it with llama.cpp, measure its real speed and refresh the model list. Speeds are llmfit's estimates until you run a benchmark.
 
-## Something wrong?
+## Something wrong, or an idea?
 
-Open **This PC** in the app, go down to **Diagnostic report (doctor)** and choose **Copy report**. Paste it into an email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com) and say which laptop you have, what you did and what happened. Please read the report before you send it: it has hardware names, driver versions and memory sizes.
+[Open an issue](https://github.com/AkshayReddyGujjula/llmfit/issues/new/choose) here. There is one form for problems and one for ideas. Pull requests are closed for now, so please describe the change you would like in an issue.
+
+For a problem, open **This PC** in the app, go down to **Diagnostic report (doctor)** and choose **Copy report**. Please read the report before you post it, because issues are public: it has hardware names, driver versions and memory sizes. If you do not want to post it, send it by email to [akshayreddyg07@gmail.com](mailto:akshayreddyg07@gmail.com).
 
 Please do not post problems with this app on the llmfit project.
 
