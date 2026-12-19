@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Discussions
-    url: https://github.com/AlexsJones/llmfit/discussions
-    about: Ask questions, share ideas, or discuss llmfit usage
+  - name: A question about llmfit, the command line tool
+    url: https://github.com/AlexsJones/llmfit
+    about: LLMfit For Windows is a community app and not part of the llmfit project. Problems with this app belong here, not there.

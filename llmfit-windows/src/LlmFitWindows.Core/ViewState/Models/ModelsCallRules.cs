@@ -38,6 +38,11 @@ public static class ModelsCallRules
         return rowsFor is null || !next.SameCall(rowsFor);
     }
 
+    /// <summary>What a visit must ask llmfit for, given what it kept for the same options: what is missing, and what was
+    /// read before a download finished. The old rows may stay on screen meanwhile, only their Installed marks are old.</summary>
+    public static (bool Table, bool Picks) ToRead(ModelsLoad? table, PicksLoad? picks) =>
+        (table is null or { IsBeforeDownload: true }, picks is null or { Load.IsBeforeDownload: true });
+
     /// <summary>True for a query that runs no llmfit call: no provider selected in the fit table.</summary>
     public static bool SkipsCall(ModelsQuery q) => q.Source == ModelsSource.Fit && q.NoProviders;
 
@@ -86,5 +91,5 @@ public static class ModelsCallRules
     /// there.</summary>
     public static string CatalogueNote(bool knownMakers) =>
         "llmfit list shows the catalogue, including your custom entries, with no scores for this PC. Fit, memory and speed show as -."
-        + (knownMakers ? " It lists every maker: Well-known makers works on the top picks and on Fit for this PC." : "");
+        + (knownMakers ? " It always lists every maker. Well-known makers changes only the top picks and Fit for this PC." : "");
 }

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.System;
 
@@ -26,6 +27,14 @@ public sealed partial class AboutPage : AppPageBase
         InitializeComponent();
         _state = AboutViewStateBuilder.Loading(ReadAppVersion());
         AutomationProperties.SetName(Logo, $"{ProductInfo.ProductName} logo");
+        foreach (var line in ProductInfo.CreditLines)
+            CreditsPanel.Children.Add(new TextBlock { Text = line, Style = (Style)Application.Current.Resources["AppBodySmallSecondaryTextStyle"], IsTextSelectionEnabled = true });
+        WebsiteLinkText.Text = ShortAddress(ProductInfo.WebsiteUrl);
+        AutomationProperties.SetName(WebsiteLink, $"Open this app's website, {WebsiteLinkText.Text}, in your browser");
+        SourceLinkText.Text = ShortAddress(ProductInfo.SourceUrl);
+        AutomationProperties.SetName(SourceLink, $"Open this app's source code, {SourceLinkText.Text}, in your browser");
+        SupportLinkText.Text = ProductInfo.SupportEmail;
+        AutomationProperties.SetName(SupportLink, $"Write an email to {ProductInfo.SupportEmail}");
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
         ActualThemeChanged += (_, _) => ShowLogo();
@@ -59,17 +68,43 @@ public sealed partial class AboutPage : AppPageBase
         if (!IsToolRun) _ = LoadAsync();
     }
 
-    private async void RepoLinkButton_Click(object sender, RoutedEventArgs e)
+    private void RepoLinkButton_Click(object sender, RoutedEventArgs e) => _ = OpenAsync(_state.RepoUrl);
+
+    private void WebsiteLink_Click(Hyperlink sender, HyperlinkClickEventArgs args) => _ = OpenAsync(ProductInfo.WebsiteUrl);
+
+    private void SourceLink_Click(Hyperlink sender, HyperlinkClickEventArgs args) => _ = OpenAsync(ProductInfo.SourceUrl);
+
+    /// <summary>Opens a web page in the user's browser. Never in a tool run.</summary>
+    private async Task OpenAsync(string url)
     {
         if (IsToolRun) return;
         try
         {
-            await Launcher.LaunchUriAsync(new Uri(_state.RepoUrl, UriKind.Absolute));
+            await Launcher.LaunchUriAsync(new Uri(url, UriKind.Absolute));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Program.Log.LogWarning(ex, "Could not open repository link {Url}.", _state.RepoUrl);
+            Program.Log.LogWarning(ex, "Could not open the link {Url}.", url);
         }
+    }
+
+    private static string ShortAddress(string url) => url["https://".Length..];
+
+    private async void SupportLink_Click(Hyperlink sender, HyperlinkClickEventArgs args)
+    {
+        if (IsToolRun) return;
+        var opened = false;
+        try
+        {
+            opened = await Launcher.LaunchUriAsync(new Uri("mailto:" + ProductInfo.SupportEmail));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Program.Log.LogWarning(ex, "Could not open a mail program.");
+        }
+        if (!_loaded) return; // the page or the window was closed while Windows asked for a mail program
+        SupportStatusText.Text = opened ? "" : "No mail program opened. Select the address above and copy it.";
+        SupportStatusText.Visibility = opened ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void CancelLoad()
@@ -262,7 +297,8 @@ public sealed partial class AboutPage : AppPageBase
         Logo.Visibility = Visibility.Visible;
     }
 
-    private static string ReadAppVersion()
+    /// <summary>The app's version ("1.0.3"), also for the report on This PC.</summary>
+    internal static string ReadAppVersion()
     {
         var asm = typeof(AboutPage).Assembly;
         var info = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
@@ -271,6 +307,6 @@ public sealed partial class AboutPage : AppPageBase
             var plus = info.IndexOf('+');
             return plus > 0 ? info[..plus] : info;
         }
-        return asm.GetName().Version?.ToString(3) ?? "1.0.1";
+        return asm.GetName().Version?.ToString(3) ?? "1.0.3";
     }
 }

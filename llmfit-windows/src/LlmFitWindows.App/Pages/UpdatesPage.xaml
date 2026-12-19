@@ -96,6 +96,8 @@
                                            Visibility="Collapsed" />
                     <InfoBar x:Name="CacheError" Title="Cache status unavailable" Severity="Error"
                              IsClosable="False" Visibility="Collapsed" />
+                    <TextBlock x:Name="CacheMeaning" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap" Visibility="Collapsed"
+                               AutomationProperties.AutomationId="Updates_CacheMeaning" />
                     <TextBlock x:Name="CacheText" Style="{StaticResource UpdateOutputStyle}"
                                AutomationProperties.AutomationId="Updates_CacheStatus" />
                     <StackPanel Orientation="Horizontal" Spacing="8">

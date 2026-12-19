@@ -1,5 +1,6 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Compare;
@@ -152,6 +153,11 @@ public sealed record CompareViewState
     /// <summary>What llmfit wrote to stderr on a run that succeeded (a warning, such as a fallback it used).</summary>
     public string Stderr { get; init; } = "";
 
+    /// <summary>What the empty page says before the first comparison, for the choice made at the top.</summary>
+    public static (string Title, string Body) IdleText(bool topModels) => topModels
+        ? ("llmfit's top models", "llmfit picks them from all models, also from less known makers, so they can differ from the top picks on Models. Choose Compare to start.")
+        : ("Choose two models", "Search llmfit's catalogue for two models, or switch to llmfit's top models, then choose Compare.");
+
     public static CompareViewState Idle(CompareRequest? r = null) => new() { Kind = CompareStateKind.Idle, Request = r ?? new() };
     public static CompareViewState Loading(CompareRequest r) => new() { Kind = CompareStateKind.Loading, Request = r };
 }
@@ -224,7 +230,7 @@ public static class CompareViewStateBuilder
         [
             // display.rs:386-393: {:.1} and a delta from M1.
             new CompareRow("Score", models.Select((m, i) => Delta(Fixed1(m.Score), i, V(m.Score) - V(b.Score), higherIsBetter: true, m.Score is null || b.Score is null)).ToList(),
-                "llmfit's overall score for this model on this machine."),
+                "llmfit's overall score for this model on this PC."),
             // display.rs:394-399, 473-482: "-" with no speed; no delta when M1 has no speed.
             new CompareRow("Baseline tok/s", models.Select((m, i) => TpsCell(m, b, i)).ToList(),
                 "llmfit's estimated decode speed, in tokens per second."),
@@ -253,7 +259,12 @@ public static class CompareViewStateBuilder
         CompareRow Row(string label, Func<DiffModel, string> text, string? help = null) =>
             new(label, models.Select(m => new CompareCell { Text = text(m) }).ToList(), help);
         static string R(LlmNumber? n, int d) => LlmFitCliFormat.Rounded(n, d);
-        static string Gb(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Rounded(n, 2) + " GB";
+        static string Gb(LlmNumber? n)
+        {
+            if (n is null) return LlmNumber.Missing;
+            var text = LlmFitCliFormat.Rounded(n, 2);
+            return text == LlmNumber.Missing ? LlmNumber.Missing : text + " GB";
+        }
         static string YesNo(bool? b) => b switch { true => "Yes", false => "No", null => LlmNumber.Missing };
         static string Join(IReadOnlyList<string>? l) => l is { Count: > 0 } ? string.Join(", ", l) : LlmNumber.Missing;
 
@@ -287,7 +298,7 @@ public static class CompareViewStateBuilder
             Row("MoE", m => YesNo(m.Model?.IsMoe)),
             Row("Architecture", m => Show(m.Model?.Architecture)),
             Row("Capabilities", m => Join(m.Model?.Capabilities)),
-            Row("License", m => Show(m.Model?.License)),
+            Row("Licence", m => Show(m.Model?.License)),
             Row("Released", m => Show(m.Model?.ReleaseDate)),
         ];
     }
@@ -297,15 +308,37 @@ public static class CompareViewStateBuilder
     public static IReadOnlyList<(string Label, string Value)> SystemRows(DiffSystem? s)
     {
         if (s is null) return [];
+        static string Gb(LlmNumber? n) => n is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(n, 2) + " GB";
         var rows = new List<(string, string)>
         {
-            ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.TotalCpuCores)} cores)"),
-            ("Total RAM", s.TotalRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.TotalRamGb, 2) + " GB"),
-            ("Available RAM", s.AvailableRamGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.AvailableRamGb, 2) + " GB"),
+            ("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LogicalCores.Text(s.TotalCpuCores)})"),
+            ("Total RAM", Gb(s.TotalRamGb)),
+            ("Available RAM", Gb(s.AvailableRamGb)),
             ("Backend", LlmFitCliFormat.Backend(s.Backend)),
-            ("GPU", s.HasGpu == false ? "Not detected" : Show(s.GpuName)),
-            ("GPU memory", s.GpuVramGb is null ? LlmNumber.Missing : LlmFitCliFormat.Fixed(s.GpuVramGb, 2) + " GB"),
         };
+        // More than one card (in gpus[], so every card is named): one line per group, with its own memory and,
+        // for a group of more than one, how many cards share that memory each. With one card, the lines below
+        // are unchanged.
+        var groups = s.Gpus?.Where(g => g is not null).ToList() ?? [];
+        if (s.HasGpu != false && (groups.Count > 1 || groups.Any(g => g.Count?.AsLong > 1)))
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                var value = Show(g.Name);
+                if (g.Count?.AsLong > 1)
+                    value += $", {LlmNumber.Show(g.Count)} cards" + (g.VramGb is null ? "" : $" with {Gb(g.VramGb)} each");
+                else if (g.VramGb is not null)
+                    value += $", {Gb(g.VramGb)}";
+                rows.Add((label, value));
+            }
+        }
+        else
+        {
+            rows.Add(("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : Show(s.GpuName)));
+            rows.Add((s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)));
+        }
         if (s.UnifiedMemory is bool u) rows.Add(("Unified memory", u ? "Yes" : "No"));
         return rows;
     }

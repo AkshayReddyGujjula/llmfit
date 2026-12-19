@@ -1,0 +1,20 @@
+{
+  "name": "updates-no-cache",
+  "page": "Updates",
+  "parameter": null,
+  "description": "No catalogue update was downloaded yet.",
+  "data": {
+    "state": "idle",
+    "probedVersion": "1.1.24",
+    "manifest": {
+      "version": "1.1.24",
+      "tag": "v1.1.24",
+      "commit": "bfb9fc49940a4a86ae4a548e89a707dfaf1514fd",
+      "source": "official release",
+      "assetUrl": "https://github.com/AlexsJones/llmfit/releases/download/v1.1.24/llmfit-v1.1.24-x86_64-pc-windows-msvc.zip",
+      "sha256": "789c546b52ebfe6c745a7727d029da8fb437f9e01f5b3faf0da47aef2220d41a",
+      "signer": "SignPath Foundation"
+    },
+    "cache": "No cache found at C:\\Users\\user\\AppData\\Roaming\\llmfit\\hf_models_cache.json\nRun 'llmfit update' to fetch the latest models."
+  }
+}

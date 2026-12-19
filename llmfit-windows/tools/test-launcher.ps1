@@ -11,10 +11,10 @@
              Tests every stop, damage and error message. Takes about a minute.
     real     needs -Exe (made by tools\pack-launcher.ps1) and -AppFolder (the folder it was packed from).
   Pictures of the loading window go to <Work>\shots, drawn by the window itself.
-  Run it through the shared build lock from outside (it does not take the lock itself).
+  Run it from a short folder path, and not two at the same time.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-launcher.ps1 -Work C:\tmp\launcher-test -Part standin
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-launcher.ps1 -Work <folder> -Part standin
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Work,       # a scratch folder; its "run" folder is emptied

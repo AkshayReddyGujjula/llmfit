@@ -1,6 +1,7 @@
 using System.Globalization;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.Compare;
+using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.Plan;
@@ -49,6 +50,13 @@ public sealed record PlanRequest
     public string? Quant { get; init; }
     public string? KvQuant { get; init; }
     public double? TargetTps { get; init; }
+
+    /// <summary>The sentence for a target speed llmfit would refuse under the name of its option.</summary>
+    public const string TargetSpeedRefusal = "Target speed (tok/s): enter a number above 0.";
+
+    /// <summary>The target speed for llmfit. An empty box stays null; 0 and below throw <see cref="FormatException"/>
+    /// with <see cref="TargetSpeedRefusal"/>.</summary>
+    public static double? CheckTargetSpeed(double? tps) => tps is <= 0 ? throw new FormatException(TargetSpeedRefusal) : tps;
 
     public LlmFitInvocation? ToInvocation(GlobalOptions globals)
     {
@@ -206,7 +214,7 @@ public static class PlanViewBuilder
     public static KvAlternativeView Kv(KvAlternative a)
     {
         var label = Show(a.KvQuant);
-        var savings = a.SavingsFraction is { } s && s.Value > 0.0
+        var savings = a.SavingsFraction is { } s && s.Value > 0.0 && double.IsFinite(s.Value * 100.0)
             ? "-" + LlmFitCliFormat.Fixed(s.Value * 100.0, 0) + "%"
             : "-";
         return new KvAlternativeView
@@ -488,15 +496,38 @@ public static class WhatIfViewBuilder
         if (d.System is null) return SectionState<WhatIfView>.Failed(LlmFitProblem.Unreadable("there is no \"system\" object"));
         var s = d.System;
         static string Gb(LlmNumber? n) => n is { } v ? v.Text + " GB" : LlmNumber.Missing;
+        // A count the user typed under "CPU cores" stays "cores"; llmfit's own count is logical cores.
+        var cores = input.CpuCores is null ? LogicalCores.Text(s.CpuCores) : LlmNumber.Show(s.CpuCores) + " cores";
         var system = new List<PlanLine>
         {
-            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({LlmNumber.Show(s.CpuCores)} cores)"),
+            new("CPU", s.CpuName is null ? LlmNumber.Missing : $"{s.CpuName} ({cores})"),
             new("Total RAM", Gb(s.TotalRamGb)),
             new("Available RAM", Gb(s.AvailableRamGb)),
-            new("GPU", s.HasGpu == false ? "Not detected" : PlanViewBuilder.Show(s.GpuName)),
-            new("GPU memory", Gb(s.GpuVramGb)),
-            new("Backend", PlanViewBuilder.Show(s.Backend)),
         };
+        // More than one card (in gpus[], so every card is named): one line per group instead of only the first
+        // card, saying whether its memory is for one card ("NAME, 8.0 GB") or for each of several ("NAME, 2 cards
+        // with 24.0 GB each"; with no memory llmfit gave, only the name and count). With one card, unchanged below.
+        var groups = s.Gpus ?? [];
+        if (s.HasGpu != false && (groups.Count > 1 || groups.Any(g => g.Count?.AsLong > 1)))
+        {
+            for (var i = 0; i < groups.Count; i++)
+            {
+                var g = groups[i];
+                var label = i == 0 ? "GPU" : "GPU " + (i + 1).ToString(CultureInfo.InvariantCulture);
+                var value = PlanViewBuilder.Show(g.Name);
+                if (g.Count?.AsLong > 1)
+                    value += $", {LlmNumber.Show(g.Count)} cards" + (g.VramGb is null ? "" : $" with {Gb(g.VramGb)} each");
+                else if (g.VramGb is not null)
+                    value += $", {Gb(g.VramGb)}";
+                system.Add(new PlanLine(label, value));
+            }
+        }
+        else
+        {
+            system.Add(new("GPU", s.HasGpu == false ? ThisPcLine.NoGraphics : PlanViewBuilder.Show(s.GpuName)));
+            system.Add(new(s.UnifiedMemory != true && s.GpuCount?.AsLong > 1 ? "GPU memory (one card)" : "GPU memory", Gb(s.GpuVramGb)));
+        }
+        system.Add(new("Backend", PlanViewBuilder.Show(s.Backend)));
         if (s.UnifiedMemory is bool u) system.Add(new("Unified memory", u ? "Yes" : "No"));
 
         return SectionState<WhatIfView>.Ready(new WhatIfView

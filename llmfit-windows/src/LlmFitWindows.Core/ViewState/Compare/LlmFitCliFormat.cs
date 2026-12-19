@@ -83,8 +83,11 @@ public static class LlmFitCliFormat
     /// print but <c>fit</c> rounds this way (<c>serve_shared.rs:60-77, 118-123</c>).</summary>
     public static string Rounded(double v, int decimals)
     {
+        if (!double.IsFinite(v)) return LlmNumber.Missing;
         var scale = decimals == 1 ? 10.0 : decimals == 2 ? 100.0 : Math.Pow(10, decimals);
-        var r = Math.Round(v * scale, MidpointRounding.AwayFromZero) / scale;
+        var scaled = v * scale;
+        if (!double.IsFinite(scaled)) return LlmNumber.Missing;
+        var r = Math.Round(scaled, MidpointRounding.AwayFromZero) / scale;
         var s = r.ToString("R", CultureInfo.InvariantCulture);
         if (s.Contains('E', StringComparison.Ordinal) || s.Contains('.', StringComparison.Ordinal)) return s;
         return s + ".0";

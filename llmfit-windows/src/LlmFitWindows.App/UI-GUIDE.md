@@ -4,7 +4,7 @@ Plain built-in WinUI 3 controls and the colour tokens for every colour. Every pa
 960x540 to 4K, in light and dark, with full keyboard use, screen-reader names and no clipped text. The UI walk checks
 the layout part of that on every state file.
 
-The one rule from the spec: presentation is free, features are not. A page shows llmfit's own numbers, words and
+The one rule: presentation is free, features are not. A page shows llmfit's own numbers, words and
 verdicts. It never works out a number, score, verdict, estimate or piece of advice llmfit did not produce. Keep
 llmfit's terms exactly (Perfect, Good, Marginal, Too tight; run modes; score names; units and rounding). A missing value
 shows as `-`.
@@ -28,8 +28,8 @@ shows as `-`.
 
 ## Fill in a page
 
-You change only your own page file (`Pages/<AppPage>Page.xaml` and `.xaml.cs`, plus new files of your own). Never the
-shell, the routes or the tokens; ask the shell owner instead.
+You change only your own page file (`Pages/<AppPage>Page.xaml` and `.xaml.cs`, plus new files of your own). Never
+change the shell, the routes or the tokens; ask the maintainer first.
 
 1. Keep the root `<pages:AppPageBase ...>`, the title `TextBlock` with `Style="{StaticResource PageTitleStyle}"` and
    `AutomationProperties.HeadingLevel="Level1"`, and the `<ScrollViewer Style="{StaticResource PageScrollViewerStyle}">`
@@ -105,6 +105,10 @@ page scrolls), `PageMotion`.
 Light and dark: `Appearance.Current`, `Appearance.Set(ThemeChoice.Light | Dark | System)`, `Appearance.Choices`
 (labels). The window follows at once and the choice is saved in settings.json.
 
+Colour-blind friendly colours (blue and orange instead of green and red): `Appearance.ColourBlindFriendly` and
+`Appearance.SetColourBlindFriendly(bool)`. They are the `ColourBlind...Color` tokens, for `Positive`, `Caution`,
+`Critical` and the fit bar only. A page does nothing for it: it uses the brushes above, or `Tint` in code.
+
 ## UI walk states
 
 One JSON file per state in `llmfit-windows/tests/ui-states/`. Adding a file adds the state; nothing else changes.
@@ -135,8 +139,9 @@ Start-Process $exe -Wait -ArgumentList '--snapshot','models','"<folder>\models.p
 Start-Process $exe -Wait -ArgumentList '--walk','"<folder>"'
 ```
 
-The exe is a Windows app, so PowerShell does not wait for it unless you use `Start-Process -Wait`. Run both through
-the shared build lock. Options: `LLMFITWINDOWS_WALK_FILTER=models-nothing-fits,about-filled` (only those
+The exe is a Windows app, so PowerShell does not wait for it unless you use `Start-Process -Wait`.
+Run it from a short folder path, and not two at the same time.
+Options: `LLMFITWINDOWS_WALK_FILTER=models-nothing-fits,about-filled` (only those
 states), `LLMFITWINDOWS_WALK_SIZES=960x540` (only those sizes), `LLMFITWINDOWS_WALK_PARALLEL=2` (1 to 4; the 4K
 pictures always run one at a time). Without `--size` a snapshot uses the start size. `--pane compact` closes the menu
 to icons on a wide window.

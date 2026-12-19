@@ -30,6 +30,9 @@ public sealed partial class ComparePage : AppPageBase
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
     private AutoSuggestBox? _searchTarget;
     private Action<double>? _arrangeCharts;
+    /// <summary>The user asked for a comparison, until its answer is there: what it shows is brought into view.</summary>
+    private bool _pressed;
+    private AnswerView? _answer;
 
     /// <summary>What the page held when it was left, and whether a comparison was on screen: a visit without models of
     /// its own (the menu, Back) goes on from there.</summary>
@@ -160,7 +163,11 @@ public sealed partial class ComparePage : AppPageBase
         var auto = ModeChoice.SelectedIndex == 1;
         NamedPanel.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
         AutoPanel.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        if (StatusView is not null && _state.Kind == CompareStateKind.Idle) ShowIdleText();
     }
+
+    private void ShowIdleText() =>
+        (StatusView.Title, StatusView.Body) = CompareViewState.IdleText(ModeChoice.SelectedIndex == 1);
 
     /// <summary>Shows the llmfit command the Compare button runs.</summary>
     private void UpdateCommandText()
@@ -233,9 +240,13 @@ public sealed partial class ComparePage : AppPageBase
                 CancelRun();
                 Apply(CompareViewState.Idle(r));
             }
+            (_answer ??= new(PageScroller)).Press();
+            _answer.Show(InputHint);
             return;
         }
         InputHint.Visibility = Visibility.Collapsed;
+        _pressed = true;
+        (_answer ??= new(PageScroller)).Press();
         _ = RunAsync(r);
     }
 
@@ -336,8 +347,7 @@ public sealed partial class ComparePage : AppPageBase
         {
             case CompareStateKind.Idle:
                 StatusView.Glyph = "";
-                StatusView.Title = "Choose two models";
-                StatusView.Body = "Search llmfit's catalogue for two models, or switch to llmfit's top models, then choose Compare.";
+                ShowIdleText();
                 StatusView.ActionText = "";
                 break;
             case CompareStateKind.Problem:
@@ -347,6 +357,11 @@ public sealed partial class ComparePage : AppPageBase
                 DrawResult(state);
                 break;
         }
+
+        if (!_pressed) return;
+        if (state.Kind != CompareStateKind.Loading) _pressed = false;
+        if (state.Kind != CompareStateKind.Idle)
+            _answer?.Show(state.Kind switch { CompareStateKind.Loading => LoadingView, CompareStateKind.Problem => StatusView, _ => ResultPanel });
     }
 
     private void DrawResult(CompareViewState s)

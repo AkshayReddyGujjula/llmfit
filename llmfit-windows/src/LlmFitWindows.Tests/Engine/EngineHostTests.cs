@@ -121,6 +121,18 @@ public sealed class EngineDefaultsTests
 public sealed class EngineHostTests
 {
     [Fact]
+    public void Host_LeavesRoomForWorkersWhileEnginePipesAreBlocked()
+    {
+        ThreadPool.GetMinThreads(out var workersBefore, out var ioBefore);
+
+        using var host = new EngineHost(() => "unused.exe");
+
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        Assert.True(workers >= Math.Max(Environment.ProcessorCount + 8, workersBefore), $"The worker minimum was {workers}.");
+        Assert.Equal(ioBefore, io);
+    }
+
+    [Fact]
     public void Shared_IsOneHost_WithOneRunnerAndOneLongRunner()
     {
         var a = EngineHost.Shared;
@@ -134,7 +146,7 @@ public sealed class EngineHostTests
     [Fact]
     public void UseDefaults_IsReadOnEveryCall()
     {
-        using var host = new EngineHost(() => "unused.exe");
+        using var host = new EngineHost(() => "unused.exe", llamaCppFolder: new LlamaCppFolder(_ => true, TimeSpan.FromSeconds(5)));
         Assert.Same(EngineDefaults.None, host.Defaults);
         var path = @"C:\one";
         host.UseDefaults(() => new EngineDefaults { LlamaCppPath = path });

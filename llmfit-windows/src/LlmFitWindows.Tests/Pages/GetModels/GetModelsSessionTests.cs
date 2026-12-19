@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
@@ -96,12 +97,12 @@ public sealed class GetModelsSessionTests
     }
 
     [Fact]
-    public void SearchView_OverTheRealNoResultsFixture_ShowsLlmfitsOwnLine()
+    public void SearchView_OverTheRealNoResultsFixture_ExplainsBothPossibilities()
     {
         var text = File.ReadAllText(Path.Combine(TestPaths.RealFixtures, "hf-search-none.txt"));
         var s = GetModelsStateData.FromSearchText(new SearchState(), text);
         Assert.Equal(SearchPhase.NoResults, s.Phase);
-        Assert.Equal(HfSearchResult.NoResultsLine, s.Message);
+        Assert.Contains("Hugging Face cannot be reached or reports an error", s.Message);
         Assert.Empty(s.Rows);
     }
 
@@ -120,16 +121,22 @@ public sealed class GetModelsSessionTests
         }
     }
 
-    [Fact]
-    public async Task Search_NoResults_ShowsLlmfitsLine()
+    [Theory]
+    [InlineData("hf-search/no-results")]
+    [InlineData("hf-search/no-network")]
+    [InlineData("hf-search/http-error")]
+    public async Task Search_NoResults_WithNetworkAvailable_ExplainsBothPossibilities(string caseId)
     {
-        using var fake = new FakeEngine().Fixtures().Case("hf-search/no-results");
+        using var fake = new FakeEngine().Fixtures().Case(caseId);
         var (session, host, _, _) = Make(fake);
         using (host)
         {
-            await session.SearchAsync("zzzz-no-such-model", null);
+            await session.SearchAsync("qwen2.5 gguf", null);
             Assert.Equal(SearchPhase.NoResults, session.State.Search.Phase);
-            Assert.Equal(HfSearchResult.NoResultsLine, session.State.Search.Message);
+            var message = session.State.Search.Message;
+            Assert.Contains("Hugging Face cannot be reached or reports an error", message);
+            Assert.Contains("no GGUF models", message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("firewall or proxy", message);
         }
     }
 
@@ -425,6 +432,25 @@ public sealed class GetModelsSessionTests
         }
     }
 
+    /// <summary>The end of a download is written down under the lock the window needs, so nothing there may look at the
+    /// disk: the folder can be on a network drive that went away. The path here is one that a look would turn down.</summary>
+    [Fact]
+    public async Task Download_End_TakesLlmfitsWord_WithoutALookAtTheDisk()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { steps = new object[] { new { @out = $"  Saved to: {fake.Dir}\n" } }, exit = 0 });
+        var (session, host, _, _) = Make(fake);
+        using (host)
+        {
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = Repo }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            var d = session.State.Download;
+            Assert.Equal(TaskPhase.Done, d.Phase);
+            Assert.Equal("Saved to: " + fake.Dir, d.SavedLine);
+            Assert.Equal(fake.Dir, d.RunTarget);
+        }
+    }
+
     [Fact]
     public async Task Download_WithNoNetwork_IsRefused()
     {
@@ -533,6 +559,11 @@ public sealed class GetModelsSessionTests
             await Wait.UntilAsync(() => session.State.Files.Phase != TaskPhase.Running);
             Assert.Equal(TaskPhase.Failed, session.State.Files.Phase);
             Assert.Contains("Make sure this is a valid GGUF repository on HuggingFace.", session.State.Files.ErrorLines);
+            Assert.Equal(Repo, session.State.Files.RepositoryWithoutGguf);
+
+            await Started(session.StartDownloadAsync(new DownloadRequest { Model = "qwen2.5" }));
+            await Wait.UntilAsync(() => session.State.Download.Phase != TaskPhase.Running);
+            Assert.Equal(Repo, session.State.Download.RepositoryWithoutGguf); // the one llmfit names, not the typed word
         }
     }
 
@@ -571,26 +602,29 @@ public sealed class GetModelsSessionTests
     [Fact]
     public async Task Server_ListeningLine_TransitionsFromStartingToRunning()
     {
+        const string startLine = @"Starting llama-server on port 8081 with C:\m\a.gguf...";
+        const string listeningLine = "main: server is listening on http://127.0.0.1:8081 - starting the main loop";
         using var fake = new FakeEngine().Scenario(new
         {
-            steps = new object[]
-            {
-                new { @out = "Starting llama-server on port 8081 with C:\\m\\a.gguf...\n" },
-                new { sleep_ms = 250 },
-                new { err = "main: server is listening on http://127.0.0.1:8081 - starting the main loop\n" },
-                new { hang = true },
-            },
+            // One pipe preserves the line order, even when both arrive before the test can observe them.
+            steps = new object[] { new { @out = startLine + "\n" + listeningLine + "\n" }, new { hang = true } },
             exit = 0,
         });
         var (session, host, _, _) = Make(fake);
         using (host)
         {
+            var snapshots = new ConcurrentQueue<ServerState>();
+            session.Changed += () => snapshots.Enqueue(session.State.Server);
+
             await Started(session.StartServerAsync(new RunRequest { Model = "a", Port = 8081 }));
-            await Wait.UntilAsync(() => session.State.Server.StartLine is not null);
-            Assert.Equal(ServerPhase.Starting, session.State.Server.Phase);
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Running);
-            Assert.Equal("main: server is listening on http://127.0.0.1:8081 - starting the main loop", session.State.Server.ListeningLine);
-            Assert.Equal("8081", session.State.Server.Port);
+            await Wait.UntilAsync(() => snapshots.Any(state => state.Phase == ServerPhase.Running));
+
+            var states = snapshots.ToArray();
+            var firstRunning = Array.FindIndex(states, state => state.Phase == ServerPhase.Running);
+            Assert.Contains(states.Take(firstRunning), state =>
+                state.Phase == ServerPhase.Starting && state.StartLine == startLine && state.ListeningLine is null);
+            Assert.Equal(listeningLine, states[firstRunning].ListeningLine);
+            Assert.Equal("8081", states[firstRunning].Port);
             session.StopServer();
             await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Stopped);
         }
@@ -1011,14 +1045,14 @@ public sealed class GetModelsSessionTests
         using (host)
         {
             var dlTask = session.StartDownloadAsync(new DownloadRequest { Model = Repo });
-            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running);
+            await Wait.UntilAsync(() => session.State.Download.Phase == TaskPhase.Running && host.Long.BusyKind is not null);
             Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
             session.CancelDownload();
             Assert.False((await dlTask).Started);
             Assert.Null(host.Long.BusyKind);
 
             var svTask = session.StartServerAsync(new RunRequest { Model = ModelFile });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
             Assert.Equal(LlmFitCommandKind.Run, host.Long.BusyKind);
             session.StopServer();
             Assert.False((await svTask).Started);
@@ -1058,7 +1092,7 @@ public sealed class GetModelsSessionTests
             await Wait.UntilAsync(() => host.Long.BusyKind == LlmFitCommandKind.HfSearch);
             Assert.NotNull(session.State.Busy);
             Assert.NotNull(bench.State.Busy);
-            Assert.Contains("HuggingFace search", session.State.Busy);
+            Assert.Contains("Hugging Face search", session.State.Busy);
             await search;
             Assert.Null(session.State.Busy);
             Assert.Null(bench.State.Busy);

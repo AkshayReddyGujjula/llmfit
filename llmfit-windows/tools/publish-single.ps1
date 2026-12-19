@@ -5,7 +5,7 @@
   The simple fallback of the exe with the loading screen. It unpacks itself into %TEMP%\.net before it can show a
   window. The script checks the files it really unpacks, then starts it quietly and reads its log: the engine must
   answer, the data folder must be beside the exe, and nothing may be left running.
-  Run it through the shared build lock from outside (it does not take the lock itself).
+  Run it from a short folder path, and not two at the same time.
 #>
 param([string]$Work = (Join-Path $env:TEMP 'llmfit-windows-single'))
 $ErrorActionPreference = 'Stop'

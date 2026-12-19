@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using LlmFitWindows.App.Themes;
 using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState;
 using LlmFitWindows.Core.ViewState.ThisPc;
 using LlmFitWindows.Core.Wire;
 using Microsoft.UI.Text;
@@ -33,6 +34,7 @@ public sealed partial class ThisPcPage : AppPageBase
     public ThisPcPage()
     {
         InitializeComponent();
+        DoctorHintText.Text = DoctorView.EmailHint;
         PageColumn.SizeChanged += (_, e) => Relayout(e.NewSize.Width);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -274,7 +276,7 @@ public sealed partial class ThisPcPage : AppPageBase
     {
         if (_state.Doctor.Markdown is { Length: > 0 } md)
         {
-            CopyToClipboard(md, "Copied doctor report to clipboard.", CopyStatusText);
+            CopyToClipboard(DoctorView.EmailText(md, AboutPage.ReadAppVersion()), "Copied doctor report to clipboard.", CopyStatusText);
         }
     }
 
@@ -549,49 +551,49 @@ public sealed partial class ThisPcPage : AppPageBase
         // System bar summary (llmfit's own system bar fields and wording)
         var cpuSummary = sys.CpuCoresText == LlmNumber.Missing
             ? $"CPU: {sys.CpuName}"
-            : $"CPU: {sys.CpuName} ({sys.CpuCoresText} cores)";
-        var ramSummary = $"RAM: {sys.AvailableRamGbText} GB avail / {sys.TotalRamGbText} GB total";
+            : $"CPU: {sys.CpuName} ({LogicalCores.Text(sys.CpuCoresText)})";
+        var ramSummary = $"RAM: {sys.AvailableRamGbText}\u2060\u00A0GB avail / {sys.TotalRamGbText}\u2060\u00A0GB total";
         var gpuSummary = sys.HasGpu == false
-            ? $"GPU: none ({sys.Backend})"
+            ? $"GPU: none that llmfit can use ({sys.Backend})"
             : $"GPU: {sys.GpuBarSummary}";
-        SystemBarText.Text = $"{cpuSummary}   |   {ramSummary}   |   {gpuSummary}";
+        SystemBarText.Text = $"{cpuSummary}\u2060\u00A0\u00A0\u00A0|   {ramSummary}\u2060\u00A0\u00A0\u00A0|   {gpuSummary}";
 
         // 4 Hardware tiles
         TilesGrid.Children.Clear();
         TilesGrid.Children.Add(BuildPartTile(
             "\uE950", "NeutralIconStyle", "Processor",
             sys.CpuName,
-            sys.CpuCoresText == LlmNumber.Missing ? "Cores: -" : $"{sys.CpuCoresText} logical cores",
+            sys.CpuCoresText == LlmNumber.Missing ? "Cores: -" : LogicalCores.Text(sys.CpuCoresText),
             "ThisPc_Tile_Cpu"));
 
         var ramBody = new StackPanel { Spacing = 6 };
         ramBody.Children.Add(new TextBlock
         {
-            Text = sys.TotalRamGbText == LlmNumber.Missing ? LlmNumber.Missing : $"{sys.TotalRamGbText} GB total",
+            Text = sys.TotalRamGbText == LlmNumber.Missing ? LlmNumber.Missing : $"{sys.TotalRamGbText}\u2060\u00A0GB total",
             Style = AppStyle("AppBodyTextStyle"),
             FontWeight = FontWeights.SemiBold,
         });
         ramBody.Children.Add(Caption(sys.AvailableRamGbText == LlmNumber.Missing
             ? "Available: -"
-            : $"{sys.AvailableRamGbText} GB available"));
+            : $"{sys.AvailableRamGbText}\u2060\u00A0GB available"));
         ramBody.Children.Add(BuildRamBar(sys.AvailableRamGbValue, sys.TotalRamGbValue, sys.AvailableRamGbText, sys.TotalRamGbText));
         TilesGrid.Children.Add(BuildPartTileCustom("\uE964", "MemoryIconStyle", "Memory", ramBody, "ThisPc_Tile_Ram"));
 
         var gpuDetail = sys.HasGpu == false
-            ? "No GPU detected"
+            ? ""
             : sys.GpuVramGbText == LlmNumber.Missing
-                ? $"Count: {sys.GpuCountText}  |  VRAM: -"
-                : $"{sys.GpuVramGbText} GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}  |  Count: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
+                ? $"Count: {sys.GpuCountText}\nVRAM: -"
+                : $"{sys.GpuVramGbText}\u2060\u00A0GB {(sys.UnifiedMemory == true ? "shared pool" : "VRAM per card")}\nCount: {(sys.Gpus.Count > 1 ? sys.Gpus[0].CountText : sys.GpuCountText)}"; // the main kind of card
         TilesGrid.Children.Add(BuildPartTile(
             "\uE7F4", "NeutralIconStyle", "Graphics",
-            sys.GpuName,
+            sys.HasGpu == false ? "No graphics chip that llmfit can use" : sys.GpuName,
             gpuDetail,
             "ThisPc_Tile_Gpu"));
 
         TilesGrid.Children.Add(BuildPartTile(
             "\uE9D9", "NeutralIconStyle", "Backend",
             sys.Backend,
-            $"Unified memory: {sys.UnifiedMemoryText}  |  GPU\u00A0available:\u00A0{WithUnit(sys.GpuAvailableGbText, "\u00A0GB")}",
+            $"Unified memory: {sys.UnifiedMemoryText}\nGPU\u2060\u00A0available:\u2060\u00A0{WithUnit(sys.GpuAvailableGbText, "\u2060\u00A0GB")}",
             "ThisPc_Tile_Backend"));
 
         // GPUs + Providers cards
@@ -619,8 +621,8 @@ public sealed partial class ThisPcPage : AppPageBase
                 {
                     ("Backend", gpu.Backend),
                     ("Count", gpu.CountText),
-                    ("VRAM (per card)", WithUnit(gpu.VramGbText, " GB")),
-                    ("Free VRAM", WithUnit(gpu.FreeVramGbText, " GB")),
+                    (gpu.VramLabel, WithUnit(gpu.VramGbText, " GB")),
+                    (gpu.FreeVramLabel, WithUnit(gpu.FreeVramGbText, " GB")),
                     ("Unified memory", gpu.UnifiedMemoryText),
                     ("Memory bandwidth", WithUnit(gpu.MemoryBandwidthGbpsText, " GB/s")),
                 };
@@ -653,7 +655,7 @@ public sealed partial class ThisPcPage : AppPageBase
                     FontWeight = FontWeights.SemiBold,
                     VerticalAlignment = VerticalAlignment.Center,
                 });
-                titleRow.Children.Add(BuildStatusPill(prov.Available == true, prov.AvailableText));
+                titleRow.Children.Add(BuildStatusPill(prov.AvailableText == "Available", prov.AvailableText));
                 provStack.Children.Add(titleRow);
 
                 provStack.Children.Add(BuildKvGrid(
@@ -757,10 +759,10 @@ public sealed partial class ThisPcPage : AppPageBase
                 ToolTipService.SetToolTip(origin, p.Origin);
                 content.Children.Add(origin);
 
-                var specsText = $"RAM: {WithUnit(p.TotalRamGbText, " GB")}  |  Unified: {p.UnifiedMemoryText}  |  " +
-                                $"GPU BW: {WithUnit(p.GpuBandwidthGbpsText, " GB/s")}  |  " +
-                                $"DDR BW: {WithUnit(p.DdrBandwidthGbpsText, " GB/s")}  |  " +
-                                $"FP16: {WithUnit(p.GpuComputeTflopsFp16Text, " TFLOP/s")}  |  " +
+                var specsText = $"RAM: {WithUnit(p.TotalRamGbText, " GB")}\u2060\u00A0\u00A0|  Unified: {p.UnifiedMemoryText}\u2060\u00A0\u00A0|  " +
+                                $"GPU BW: {WithUnit(p.GpuBandwidthGbpsText, " GB/s")}\u2060\u00A0\u00A0|  " +
+                                $"DDR BW: {WithUnit(p.DdrBandwidthGbpsText, " GB/s")}\u2060\u00A0\u00A0|  " +
+                                $"FP16: {WithUnit(p.GpuComputeTflopsFp16Text, " TFLOP/s")}\u2060\u00A0\u00A0|  " +
                                 $"Calibration entries: {p.CalibrationEntriesText}";
                 content.Children.Add(Caption(specsText));
                 btn.Content = content;
@@ -835,7 +837,7 @@ public sealed partial class ThisPcPage : AppPageBase
                 {
                     var source = c.Source == LlmNumber.Missing ? "" : $" ({c.Source})";
                     ProfileDetailContent.Children.Add(Caption(
-                        $"- {c.Model} {c.Quant} {c.RunMode} - {c.MeasuredTpsText} tok/s{source}"));
+                        $"- {c.Model} {c.Quant} {c.RunMode} - {c.MeasuredTpsText}\u2060\u00A0tok/s{source}"));
                 }
             }
 
@@ -995,7 +997,7 @@ public sealed partial class ThisPcPage : AppPageBase
             FontWeight = FontWeights.SemiBold,
             IsTextSelectionEnabled = true,
         });
-        body.Children.Add(Caption(detail));
+        if (detail.Length > 0) body.Children.Add(Caption(detail));
         return BuildPartTileCustom(glyph, iconStyleKey, label, body, automationId);
     }
 
@@ -1126,8 +1128,11 @@ public sealed partial class ThisPcPage : AppPageBase
         TextWrapping = TextWrapping.Wrap,
     };
 
+    // Shown only: word joiner plus no-break space keeps a number with its unit when the line wraps (a no-break
+    // space alone still breaks in a TextBlock). Copied and compared texts (Core view texts, the doctor report)
+    // keep their plain spaces.
     private static string WithUnit(string text, string unit) =>
-        text == LlmNumber.Missing ? LlmNumber.Missing : text + unit;
+        text == LlmNumber.Missing ? LlmNumber.Missing : text + unit.Replace(" ", "\u2060\u00A0");
 
     private static string SafeId(string s) =>
         new([.. s.Select(c => char.IsLetterOrDigit(c) ? c : '_')]);

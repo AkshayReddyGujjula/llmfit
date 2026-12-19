@@ -1,0 +1,358 @@
+{
+ "name": "models-custom-skipped",
+ "page": "Models",
+ "description": "llmfit could not read the user's own models file and went on with its built-in list: one sentence over the table says so, with llmfit's reason.",
+ "data": {
+  "stderr": "Warning: skipping custom models: invalid JSON in D:\\my models\\custom_models.json: invalid type: map, expected a sequence at line 1 column 0\n",
+  "fit": {
+   "system": {
+    "available_ram_gb": 12.08,
+    "backend": "CUDA",
+    "cpu_cores": 8,
+    "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+    "gpu_available_gb": 7.42,
+    "gpu_count": 1,
+    "gpu_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+    "gpu_vram_gb": 8.0,
+    "gpus": [
+     {
+      "backend": "CUDA",
+      "count": 1,
+      "free_vram_gb": 7.42,
+      "memory_bandwidth_gbps": null,
+      "name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "pcie_links": [
+       {
+        "generation": 4,
+        "index": 0,
+        "max_generation": 4,
+        "max_width": 8,
+        "width": 8
+       }
+      ],
+      "unified_memory": false,
+      "vram_gb": 8.0
+     }
+    ],
+    "has_gpu": true,
+    "total_ram_gb": 31.55,
+    "unified_memory": false
+   },
+   "models": [
+    {
+     "best_quant": "Q2_K",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Chat",
+     "context_length": 262144,
+     "disk_size_gb": 11.3,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": 98.76426695656039,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 46.5,
+     "fit_label": "Good",
+     "fit_level": "Good",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": true,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 8.0,
+     "memory_required_gb": 1.27,
+     "moe_offloaded_gb": 9.37,
+     "name": "Qwen/Qwen3-30B-A3B-Instruct-2507-FP8",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
+      "MoE: 8/128 experts active in VRAM (1.3 GB) at Q2_K",
+      "Inactive experts offloaded to system RAM (9.4 GB)",
+      "Best quantization for hardware: Q2_K (model default: Q4_K_M)",
+      "Baseline estimated speed: 46.5 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "30.5B",
+     "params_b": 30.53,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "Alibaba",
+     "quantization": "Q4_K_M",
+     "release_date": "2026-06-28",
+     "run_mode": "MoE",
+     "run_mode_label": "MoE",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 84.0,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 59.9,
+      "speed": 100.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.64,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 71765,
+     "use_case": "Instruction following, chat",
+     "utilization_pct": 15.8,
+     "verify_command": null
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Vision"
+     ],
+     "capability_ids": [
+      "vision"
+     ],
+     "category": "Multimodal",
+     "context_length": 4096,
+     "disk_size_gb": 3.18,
+     "effective_context_length": 4096,
+     "estimate_basis": {
+      "assumed_context": 4096,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 63.8,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "gemma",
+     "measured_tps": null,
+     "memory_available_gb": 8.0,
+     "memory_required_gb": 3.78,
+     "moe_offloaded_gb": null,
+     "name": "google/paligemma2-3b-ft-docci-448",
+     "notes": [
+      "GPU: model loaded into VRAM",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 63.8 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "3.0B",
+     "params_b": 3.03,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "Google",
+     "quantization": "Q4_K_M",
+     "release_date": "2024-11-21",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 85.0,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 70.0,
+      "speed": 100.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 3.78,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 4096,
+     "use_case": "Multimodal, vision and text",
+     "utilization_pct": 47.3,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    },
+    {
+     "best_quant": "Q2_K",
+     "capabilities": [
+      "Tool Use"
+     ],
+     "capability_ids": [
+      "tool_use"
+     ],
+     "category": "Coding",
+     "context_length": 262144,
+     "disk_size_gb": 11.3,
+     "effective_context_length": 8192,
+     "estimate_basis": {
+      "assumed_context": 8192,
+      "ddr_bandwidth_gbps": 98.76426695656039,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 46.5,
+     "fit_label": "Good",
+     "fit_level": "Good",
+     "format": "gguf",
+     "gguf_sources": [
+      {
+       "provider": "unsloth",
+       "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF"
+      },
+      {
+       "provider": "mradermacher",
+       "repo": "mradermacher/Qwen3-Coder-30B-A3B-Instruct-GGUF"
+      }
+     ],
+     "installed": false,
+     "is_moe": true,
+     "layout_refusal": null,
+     "license": "apache-2.0",
+     "measured_tps": null,
+     "memory_available_gb": 8.0,
+     "memory_required_gb": 1.27,
+     "moe_offloaded_gb": 9.37,
+     "name": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+     "notes": [
+      "Context capped at 8192 tokens for estimation (model supports up to 262144; use --max-context to override)",
+      "MoE: 8/128 experts active in VRAM (1.3 GB) at Q2_K",
+      "Inactive experts offloaded to system RAM (9.4 GB)",
+      "Best quantization for hardware: Q2_K (model default: Q4_K_M)",
+      "Baseline estimated speed: 46.5 tok/s"
+     ],
+     "ollama_name": "qwen3-coder",
+     "parameter_count": "30.5B",
+     "params_b": 30.53,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "Alibaba",
+     "quantization": "Q4_K_M",
+     "release_date": "2026-10-05",
+     "run_mode": "MoE",
+     "run_mode_label": "MoE",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 83.1,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 66.2,
+      "speed": 100.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 10.64,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 71765,
+     "use_case": "Code generation and completion",
+     "utilization_pct": 15.8,
+     "verify_command": null
+    },
+    {
+     "best_quant": "Q8_0",
+     "capabilities": [
+      "Vision"
+     ],
+     "capability_ids": [
+      "vision"
+     ],
+     "category": "Multimodal",
+     "context_length": 4096,
+     "disk_size_gb": 3.18,
+     "effective_context_length": 4096,
+     "estimate_basis": {
+      "assumed_context": 4096,
+      "ddr_bandwidth_gbps": null,
+      "efficiency": 0.55,
+      "gpu_bandwidth_gbps": null,
+      "local_calibration": null,
+      "method": "backend_constant"
+     },
+     "estimate_confidence": "estimated",
+     "estimate_confidence_label": "estimated",
+     "estimated_tps": 63.8,
+     "fit_label": "Perfect",
+     "fit_level": "Perfect",
+     "format": "gguf",
+     "gguf_sources": [],
+     "installed": false,
+     "is_moe": false,
+     "layout_refusal": null,
+     "license": "gemma",
+     "measured_tps": null,
+     "memory_available_gb": 8.0,
+     "memory_required_gb": 3.78,
+     "moe_offloaded_gb": null,
+     "name": "google/paligemma2-3b-mix-224",
+     "notes": [
+      "GPU: model loaded into VRAM",
+      "Best quantization for hardware: Q8_0 (model default: Q4_K_M)",
+      "Baseline estimated speed: 63.8 tok/s"
+     ],
+     "ollama_name": null,
+     "parameter_count": "3.0B",
+     "params_b": 3.03,
+     "pp_size": null,
+     "prefill_tps": null,
+     "provider": "Google",
+     "quantization": "Q4_K_M",
+     "release_date": "2024-11-21",
+     "run_mode": "GPU",
+     "run_mode_label": "GPU",
+     "runnable": true,
+     "runtime": "llama.cpp",
+     "runtime_label": "llama.cpp",
+     "score": 85.0,
+     "score_components": {
+      "context": 100.0,
+      "fit": 100.0,
+      "quality": 70.0,
+      "speed": 100.0
+     },
+     "supports_tp": [
+      1,
+      2,
+      4,
+      8
+     ],
+     "total_memory_gb": 3.78,
+     "tp_size": null,
+     "ttft_ms": null,
+     "usable_context": 4096,
+     "use_case": "Multimodal, vision and text",
+     "utilization_pct": 47.3,
+     "verify_command": "llama-bench -m <path-to-Q8_0-gguf> -ngl 99 -p 512 -n 128"
+    }
+   ]
+  }
+ }
+}

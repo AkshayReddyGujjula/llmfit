@@ -122,6 +122,70 @@ public sealed class GetModelsRunPrerequisiteTests
     }
 
     [Theory]
+    [InlineData(null, GetModelsSession.NoModelTyped, "Type a model file name or path first.")]
+    [InlineData(true, GetModelsSession.NoModelTyped, "Type a model file name or path first.")]
+    [InlineData(false, GetModelsSession.NoModelTyped, "This needs llama.cpp on this PC. Set it up as described above, then type a model file name or path.")]
+    [InlineData(false, GetModelsSession.SeveralFiles, "This needs llama.cpp on this PC. Set it up as described above. Several of your model files fit this name. Choose one in Model file.")]
+    [InlineData(false, "Port must be a whole number.", "Port must be a whole number.")]
+    [InlineData(false, null, null)]
+    public void ModelFileComplaint_NamesAMissingLlamaCppFirst(bool? available, string? notice, string? shown)
+    {
+        var state = new GetModelsViewState { LlamaCppRunToolsAvailable = available, ServerNotice = notice, Chat = new ChatState { Message = notice } };
+        Assert.Equal(shown, state.ServerNoticeText);
+        Assert.Equal(shown, state.ChatText);
+    }
+
+    [Theory]
+    [InlineData(false, true, "This needs llama.cpp on this PC. Set it up as described above. Terminal chat ended.")]
+    [InlineData(false, false, "Terminal chat ended.")] // llama-cli is there, only llama-server is missing
+    [InlineData(null, true, "Terminal chat ended.")]
+    [InlineData(true, true, "Terminal chat ended.")]
+    public void ChatWindowWithoutLlamaCli_NamesLlamaCppFirst(bool? available, bool without, string shown)
+    {
+        var chat = new ChatState { Opened = true, WithoutLlamaCli = without, Message = "Terminal chat ended." };
+        Assert.Equal(shown, new GetModelsViewState { LlamaCppRunToolsAvailable = available, Chat = chat }.ChatText);
+        // While the server runs the page does not show how to set llama.cpp up, so the text does not point there.
+        var serving = new ServerState { Phase = ServerPhase.Running };
+        Assert.Equal("Terminal chat ended.", new GetModelsViewState { LlamaCppRunToolsAvailable = available, Chat = chat, Server = serving }.ChatText);
+    }
+
+    [Theory]
+    [InlineData(false, "Model 'a' not found.", true)]
+    [InlineData(null, "Model 'a' not found.", false)]
+    [InlineData(true, "Model 'a' not found.", false)]
+    [InlineData(false, "llama-server not found in PATH.", false)] // llmfit names it itself
+    [InlineData(false, "error loading model", false)] // llama-server runs, only llama-cli is missing
+    public void ModelNotFound_NamesAMissingLlamaCppFirst(bool? available, string error, bool first)
+    {
+        var state = new GetModelsViewState
+        {
+            LlamaCppRunToolsAvailable = available,
+            Server = new ServerState { Phase = ServerPhase.Failed, ErrorLines = [error] },
+        };
+        Assert.Equal(first, state.ModelAndLlamaCppMissing);
+    }
+
+    [Fact]
+    public async Task StartAndChat_WithoutModelAndLlamaCpp_NameLlamaCppFirst()
+    {
+        using var fake = new FakeEngine().Scenario(new
+        {
+            steps = new[] { new { @out = """{"system":{},"providers":{"llama.cpp":{"available":false}}}""" } },
+            exit = 0,
+        });
+        using var host = fake.Host();
+        var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
+        await session.StartServerAsync(new RunRequest { Model = " " });
+        Assert.Equal("Type a model file name or path first.", session.State.ServerNoticeText); // not known yet
+
+        await session.RefreshRunToolsAsync(CancellationToken.None);
+        await session.StartServerAsync(new RunRequest { Model = " " });
+        Assert.StartsWith("This needs llama.cpp on this PC.", session.State.ServerNoticeText);
+        await session.OpenChatAsync(new RunRequest { Model = "" });
+        Assert.StartsWith("This needs llama.cpp on this PC.", session.State.ChatText);
+    }
+
+    [Theory]
     [InlineData("get-models-run-setup", false, false)]
     [InlineData("get-models-server-running", true, false)]
     [InlineData("get-models-llamacpp-missing", null, true)]

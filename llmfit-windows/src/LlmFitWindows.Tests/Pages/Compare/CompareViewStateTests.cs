@@ -180,7 +180,7 @@ public class CompareViewStateTests
         Assert.Equal("8192 tokens", Cell("Effective context", 0));
         Assert.Equal("Chat", Cell("Use", 0));
         Assert.Contains(s.System, l => l.Label == "Total RAM" && l.Value == "31.55 GB");
-        Assert.Contains(s.System, l => l.Label == "CPU" && l.Value == "Intel(R) Core(TM) Ultra 7 258V (8 cores)");
+        Assert.Contains(s.System, l => l.Label == "CPU" && l.Value == "Intel(R) Core(TM) Ultra 7 258V (8 logical cores)");
     }
 
     [Fact]
@@ -346,5 +346,15 @@ public class CompareLoaderTests
         Assert.Equal([one], only.Items.Select(i => i.Name));
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "zzzz-no-such-model-zzzz")).Items);
         Assert.Empty((await ModelPicker.SearchAsync(host.Client, "  ")).Items);
+    }
+
+    [Fact]
+    public void EmptyPage_SpeaksOfTheChoiceAtTheTop()
+    {
+        Assert.Equal("Choose two models", CompareViewState.IdleText(topModels: false).Title);
+        var (title, body) = CompareViewState.IdleText(topModels: true);
+        Assert.Equal("llmfit's top models", title);
+        Assert.Contains("differ from the top picks on Models", body);
+        Assert.DoesNotContain("two models", body);
     }
 }

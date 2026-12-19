@@ -30,6 +30,9 @@ public sealed partial class PlanPage : AppPageBase
     /// <summary>The requests the last Apply or Reset started (the fit and the visible section), so Escape stops both.</summary>
     private (PlanTab Tab, CancellationTokenSource Cts)[] _applyRuns = [];
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _searchTimer;
+    /// <summary>The section whose run button was pressed, until its answer is there: what it shows is brought into view.</summary>
+    private PlanTab? _pressed;
+    private AnswerView? _answer;
     /// <summary>What the page held when it was left, the boxes as they were typed, and whether a plan was on screen or
     /// running: a visit without a model of its own (the menu) goes on from there.</summary>
     private static (PlanPageState Inputs, TypedBoxes Typed, bool Planned)? _lastVisit;
@@ -248,7 +251,7 @@ public sealed partial class PlanPage : AppPageBase
     private static CliInteger? ReadInteger(string text, string label, ulong minimum, ulong maximum, bool strict = true)
     {
         if (CliInteger.TryRead(text, minimum, maximum, out var integer) || !strict) return integer;
-        throw new FormatException($"Enter a whole number from {minimum} to {maximum} for {label}.");
+        throw new FormatException(CliInteger.Refusal(text, label, minimum, maximum));
     }
 
     private static string? Blank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
@@ -274,9 +277,9 @@ public sealed partial class PlanPage : AppPageBase
             Ram = ram,
             RamPercent = ramPct,
             CpuCores = hasProfile ? null : ReadInteger(CoresBox.Text, "CPU cores", 1, CliInteger.Int32Max),
-            MaxContext = ReadInteger(MaxContextBox.Text, "context cap", 1, CliInteger.Int32Max),
+            MaxContext = ReadInteger(MaxContextBox.Text, "Longest context", 1, CliInteger.Int32Max),
             OllamaContextLength = Blank(OllamaContextBox.Text),
-            DdrBandwidth = Blank(DdrBox.Text),
+            DdrBandwidth = WhatIfInput.NormalizeDdrBandwidth(DdrBox.Text),
         };
     }
 
@@ -341,6 +344,7 @@ public sealed partial class PlanPage : AppPageBase
 
         OnWhatIfEdited();
         _applyRuns = [];
+        _pressed = null;
         _runs.ChangeHardware();
         foreach (var tab in Enum.GetValues<PlanTab>()) Cancel(tab);
         _state = _state with
@@ -428,7 +432,7 @@ public sealed partial class PlanPage : AppPageBase
     private void ModelBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         if (args.ChosenSuggestion is ModelSuggestion s) sender.Text = s.Name;
-        if (CurrentTab is PlanTab.Plan or PlanTab.Sessions) Run(CurrentTab);
+        if (CurrentTab is PlanTab.Plan or PlanTab.Sessions) RunPressed(CurrentTab);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -465,6 +469,7 @@ public sealed partial class PlanPage : AppPageBase
     {
         if (PlanSection is null) return;
         var tab = CurrentTab;
+        _pressed = null; // the user went to another section
         ShowSection(tab);
         if (IsToolRun || !_loaded) return;
         // Hardware plan starts from its Run button, with the user's explicit context.
@@ -472,15 +477,22 @@ public sealed partial class PlanPage : AppPageBase
             Run(tab);
     }
 
-    private void SectionRetry_Clicked(object? sender, EventArgs e) => Run(CurrentTab);
+    private void SectionRetry_Clicked(object? sender, EventArgs e) => RunPressed(CurrentTab);
 
-    private void PlanRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Plan);
+    private void PlanRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Plan);
 
-    private void SessionsRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Sessions);
+    private void SessionsRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Sessions);
 
-    private void StorageRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.Storage);
+    private void StorageRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.Storage);
 
-    private void WhatIfRunButton_Click(object sender, RoutedEventArgs e) => Run(PlanTab.WhatIf);
+    private void WhatIfRunButton_Click(object sender, RoutedEventArgs e) => RunPressed(PlanTab.WhatIf);
+
+    private void RunPressed(PlanTab tab)
+    {
+        _pressed = tab;
+        (_answer ??= new(PageScroller)).Press();
+        Run(tab);
+    }
 
     // ---------------------------------------------------------------------------------------------------------
     // Running llmfit
@@ -511,6 +523,7 @@ public sealed partial class PlanPage : AppPageBase
         if (!_loaded || _filling || IsToolRun || _runs.Matches(tab, InputsOf(tab))) return false;
         _runs.Invalidate(tab);
         Cancel(tab);
+        _pressed = null; // an edit, not a press, draws the section now
         return true;
     }
 
@@ -553,10 +566,10 @@ public sealed partial class PlanPage : AppPageBase
         return new PlanRequest
         {
             Model = inputs.Model,
-            Context = ReadInteger(inputs.Context, "hardware plan context", 1, CliInteger.Int32Max, strict),
+            Context = ReadInteger(inputs.Context, "Context in tokens", 1, CliInteger.Int32Max, strict),
             Quant = inputs.Quant,
             KvQuant = inputs.KvQuant,
-            TargetTps = inputs.TargetTps,
+            TargetTps = strict ? PlanRequest.CheckTargetSpeed(inputs.TargetTps) : inputs.TargetTps,
         };
     }
 
@@ -566,8 +579,8 @@ public sealed partial class PlanPage : AppPageBase
         return new ConcurrencyRequest
         {
             Model = inputs.Model,
-            Context = ReadInteger(inputs.Context, "sessions context", 1, CliInteger.Int32Max, strict),
-            Users = ReadInteger(inputs.Users, "users", 1, CliInteger.Int32Max, strict),
+            Context = ReadInteger(inputs.Context, "Context in tokens", 1, CliInteger.Int32Max, strict),
+            Users = ReadInteger(inputs.Users, "People at the same time", 1, CliInteger.Int32Max, strict),
             Quant = inputs.Quant,
             KvQuant = inputs.KvQuant,
         };
@@ -575,16 +588,16 @@ public sealed partial class PlanPage : AppPageBase
 
     private StorageRequest StorageFromInputs(bool strict = true) => new()
     {
-        Keep = ReadInteger(KeepBox.Text, "models to keep", 1, CliInteger.Int32Max, strict),
+        Keep = ReadInteger(KeepBox.Text, "Models to keep", 1, CliInteger.Int32Max, strict),
         Selection = SelectionBox.SelectedIndex > 0 ? SelectionBox.SelectedItem as string : null,
         OsReserve = Blank(OsReserveBox.Text),
         Scratch = Blank(ScratchBox.Text),
-        Headroom = ReadInteger(HeadroomBox.Text, "free percent", 0, 99, strict),
+        Headroom = ReadInteger(HeadroomBox.Text, "Keep free (%)", 0, 99, strict),
         Perfect = PerfectBox.IsChecked == true,
         Search = Blank(StorageSearchBox.Text),
     };
 
-    private CliInteger? LimitFromInputs(bool strict = true) => ReadInteger(LimitBox.Text, "models on this hardware", 1, 200, strict);
+    private CliInteger? LimitFromInputs(bool strict = true) => ReadInteger(LimitBox.Text, "How many", 1, 200, strict);
 
     private void Run(PlanTab tab)
     {
@@ -691,14 +704,14 @@ public sealed partial class PlanPage : AppPageBase
     {
         switch (tab)
         {
-            case PlanTab.Plan: Draw(_state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Hardware plan", DrawPlan); break;
-            case PlanTab.Sessions: Draw(_state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
-            case PlanTab.Storage: Draw(_state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
-            default: Draw(_state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
+            case PlanTab.Plan: Draw(tab, _state.Plan, PlanLoading, PlanStatus, PlanResult, "Plan_Retry", "", "Hardware plan", DrawPlan); break;
+            case PlanTab.Sessions: Draw(tab, _state.Sessions, SessionsLoading, SessionsStatus, SessionsResult, "Plan_SessionsRetry", "", "Choose a model", DrawSessions); break;
+            case PlanTab.Storage: Draw(tab, _state.Storage, StorageLoading, StorageStatus, StorageResult, "Plan_StorageRetry", "", "Size an SSD", DrawStorage); break;
+            default: Draw(tab, _state.WhatIfModels, WhatIfLoading, WhatIfStatus, WhatIfResult, "Plan_WhatIfRetry", "", "Models on this hardware", DrawWhatIf); break;
         }
     }
 
-    private static void Draw<T>(SectionState<T> s, LoadingBlock loading, EmptyState status, StackPanel result, string retryId,
+    private void Draw<T>(PlanTab tab, SectionState<T> s, LoadingBlock loading, EmptyState status, StackPanel result, string retryId,
         string idleGlyph, string idleTitle, Action<T, StackPanel> draw) where T : class
     {
         loading.Visibility = s.Kind == SectionKind.Loading ? Visibility.Visible : Visibility.Collapsed;
@@ -724,6 +737,12 @@ public sealed partial class PlanPage : AppPageBase
             }
             draw(s.View!, result);
         }
+
+        if (_pressed != tab) return;
+        // The answer ends the press. Idle is one too: it says which box is still empty.
+        if (s.Kind != SectionKind.Loading) _pressed = null;
+        if (tab == CurrentTab)
+            _answer?.Show(s.Kind switch { SectionKind.Loading => loading, SectionKind.Ready => result, _ => status });
     }
 
     private void DrawPlan(PlanView v, StackPanel p)

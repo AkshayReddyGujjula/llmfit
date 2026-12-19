@@ -14,8 +14,8 @@
       "ollamaHost": "ftp://invalid:11434"
     },
     "fieldErrors": {
-      "LlamaCppPath": "Folder not found: C:\\Tools\\missing-llama-bin. Enter an existing directory containing llama.cpp binaries, or leave blank to use PATH.",
-      "LlamaServerPort": "LLAMA_SERVER_PORT must be a port number between 1 and 65535.",
+      "LlamaCppPath": "Folder not found: C:\\Tools\\missing-llama-bin. Enter a folder that contains the llama.cpp programs, or leave blank to use PATH.",
+      "LlamaServerPort": "The port must be a whole number from 1 to 65535.",
       "CustomModelsPath": "File not found: C:\\Data\\missing_models.json. Pick an existing custom models JSON file, or leave blank for llmfit's default.",
       "OllamaHost": "Could not parse OLLAMA_HOST. Expected host:port or http(s)://host:port."
     }

@@ -1,8 +1,10 @@
 using LlmFitWindows.App.Themes;
+using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.Settings;
 using LlmFitWindows.Core.ViewState.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 
@@ -25,6 +27,10 @@ public sealed partial class SettingsPage : AppPageBase
 
     private EngineOptions? _lastAppliedSaved;
     private bool _filling;
+
+    private static readonly SlowFolder s_folders = new();
+    private readonly PathCheck _llamaCppCheck = new(s_folders, path => LlamaCppSetting.Validate(path), PathCheck.FolderNoAnswer);
+    private readonly PathCheck _customModelsCheck = new(s_folders, path => SettingsValidator.ValidateCustomModelsFile(path), PathCheck.FileNoAnswer);
 
     public SettingsPage()
     {
@@ -76,6 +82,13 @@ public sealed partial class SettingsPage : AppPageBase
         {
             App.Settings.Changed -= OnAppSettingsChanged;
         }
+        ForgetPathChecks();
+    }
+
+    private void ForgetPathChecks()
+    {
+        _llamaCppCheck.Forget();
+        _customModelsCheck.Forget();
     }
 
     private void OnAppSettingsChanged(object? sender, AppSettings s) =>
@@ -93,6 +106,21 @@ public sealed partial class SettingsPage : AppPageBase
             fieldErrors,
             notice);
         ApplyViewState(state, preserveDirtyInputs);
+        _ = ShowLlamaCppFolderAsync();
+    }
+
+    private int _folderLook;
+
+    /// <summary>Says under the box when the saved folder is not there now. It can be on a drive that answers slowly.</summary>
+    private async Task ShowLlamaCppFolderAsync()
+    {
+        try
+        {
+            var mine = ++_folderLook;
+            var note = await EngineHost.Shared.LlamaCppFolderProblemAsync();
+            if (mine == _folderLook && IsLoaded) SetNote(LlamaCppFolderNoteText, note);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: llama.cpp folder"); }
     }
 
     private EngineOptions ReadCurrentBoxValues() => new()
@@ -118,6 +146,7 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             AppearanceChoice.SelectedIndex = Array.IndexOf(ThemeOrder, state.Theme);
+            ColourBlindSwitch.IsOn = state.ColourBlindFriendly;
 
             var saved = state.Options;
             var display = preserveDirtyInputs && _lastAppliedSaved is { } prev
@@ -155,6 +184,7 @@ public sealed partial class SettingsPage : AppPageBase
             SetNote(FerrumHostInheritedText, state.InheritedNoteFor(EngineOptionMetadata.EnvFerrumHost, saved.FerrumHost));
 
             SetNote(LmStudioApiKeyNoteText, state.LmStudioApiKeyNote);
+            if (IsToolRun) SetNote(LlamaCppFolderNoteText, state.LlamaCppFolderNote);
 
             if (!preserveDirtyInputs || state.FieldErrors.Count > 0)
             {
@@ -175,9 +205,10 @@ public sealed partial class SettingsPage : AppPageBase
             // An earlier "Saved" goes when a later save failed.
             if (state.NoticeMessage is not null || !preserveDirtyInputs || state.StorageProblem is not null)
             {
-                SetBanner(NoticeBanner, NoticeBannerMessage, state.NoticeMessage);
+                SetNotice(state.NoticeMessage);
             }
             SetBanner(StorageFallbackBanner, StorageFallbackMessage, state.StorageFallbackNote);
+            StorageFallbackTitle.Text = state.StorageFallbackTitle ?? "";
             SetBanner(StorageProblemBanner, StorageProblemMessage, state.StorageProblem);
 
             StorageFooterText.Text = state.StorageKind == DataFolderKind.Portable
@@ -202,6 +233,13 @@ public sealed partial class SettingsPage : AppPageBase
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Theme updated." : null);
     }
 
+    private void ColourBlindSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_filling || IsToolRun || ColourBlindSwitch.IsOn == Appearance.ColourBlindFriendly) return;
+        Appearance.SetColourBlindFriendly(ColourBlindSwitch.IsOn);
+        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Colours updated." : null);
+    }
+
     // ---- llama.cpp folder ----
 
     private async void BrowseLlamaCppButton_Click(object sender, RoutedEventArgs e)
@@ -213,9 +251,9 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is null) return;
+            if (folder is null || !IsLoaded) return;
             LlamaCppPathBox.Text = folder.Path;
-            SaveLlamaCppFolder();
+            _ = SaveLlamaCppFolderAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -226,33 +264,37 @@ public sealed partial class SettingsPage : AppPageBase
 
     private void SaveLlamaCppButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsToolRun) SaveLlamaCppFolder();
+        if (!IsToolRun) _ = SaveLlamaCppFolderAsync();
     }
 
     private void ClearLlamaCppButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
         LlamaCppPathBox.Text = "";
-        SaveLlamaCppFolder();
+        _ = SaveLlamaCppFolderAsync();
     }
 
-    private void SaveLlamaCppFolder()
+    private async Task SaveLlamaCppFolderAsync()
     {
-        var check = LlamaCppSetting.Validate(LlamaCppPathBox.Text);
-        if (!check.IsValid)
+        try
         {
-            SetFieldError(LlamaCppErrorText, check.Error);
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
-            return;
-        }
+            if (await _llamaCppCheck.RunAsync(() => LlamaCppPathBox.Text) is not { } check) return;
+            if (!check.IsValid)
+            {
+                SetFieldError(LlamaCppErrorText, check.Error);
+                SetNotice(null);
+                return;
+            }
 
-        SetFieldError(LlamaCppErrorText, null);
-        App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue });
-        LlamaCppPathBox.Text = check.NormalizedValue ?? "";
-        var msg = check.NormalizedValue is null
-            ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
-            : "Saved llama.cpp folder. llmfit uses it from now on.";
-        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+            SetFieldError(LlamaCppErrorText, null);
+            App.Settings.Update(s => s with { LlamaCppPath = check.NormalizedValue }, clears: check.NormalizedValue is null);
+            LlamaCppPathBox.Text = check.NormalizedValue ?? "";
+            var msg = check.NormalizedValue is null
+                ? "Cleared llama.cpp folder. llmfit will use LLAMA_CPP_PATH or PATH."
+                : "Saved llama.cpp folder. llmfit uses it from now on.";
+            RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: llama.cpp folder"); }
     }
 
     // ---- llama-server host and port ----
@@ -261,13 +303,13 @@ public sealed partial class SettingsPage : AppPageBase
     {
         if (IsToolRun) return;
         var host = SettingsValidator.ValidateEndpoint(LlamaServerHostBox.Text, EngineOptionMetadata.EnvLlamaServerHost, requireScheme: true);
-        var port = SettingsValidator.ValidatePort(LlamaServerPortBox.Text, EngineOptionMetadata.EnvLlamaServerPort);
+        var port = SettingsValidator.ValidatePort(LlamaServerPortBox.Text);
 
         SetFieldError(LlamaServerHostErrorText, host.Error);
         SetFieldError(LlamaServerPortErrorText, port.Error);
         if (!host.IsValid || !port.IsValid)
         {
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
+            SetNotice(null);
             return;
         }
 
@@ -286,7 +328,7 @@ public sealed partial class SettingsPage : AppPageBase
         if (IsToolRun) return;
         SetFieldError(LlamaServerHostErrorText, null);
         SetFieldError(LlamaServerPortErrorText, null);
-        App.Settings.Update(s => s with { LlamaServerHost = null, LlamaServerPort = null });
+        App.Settings.Update(s => s with { LlamaServerHost = null, LlamaServerPort = null }, clears: true);
         LlamaServerHostBox.Text = "";
         LlamaServerPortBox.Text = "";
         RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? "Cleared llama-server overrides." : null);
@@ -303,9 +345,9 @@ public sealed partial class SettingsPage : AppPageBase
         try
         {
             var file = await picker.PickSingleFileAsync();
-            if (file is null) return;
+            if (file is null || !IsLoaded) return;
             CustomModelsPathBox.Text = file.Path;
-            SaveCustomModelsFile();
+            _ = SaveCustomModelsFileAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -316,33 +358,37 @@ public sealed partial class SettingsPage : AppPageBase
 
     private void SaveCustomModelsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsToolRun) SaveCustomModelsFile();
+        if (!IsToolRun) _ = SaveCustomModelsFileAsync();
     }
 
     private void ClearCustomModelsButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
         CustomModelsPathBox.Text = "";
-        SaveCustomModelsFile();
+        _ = SaveCustomModelsFileAsync();
     }
 
-    private void SaveCustomModelsFile()
+    private async Task SaveCustomModelsFileAsync()
     {
-        var check = SettingsValidator.ValidateCustomModelsFile(CustomModelsPathBox.Text);
-        if (!check.IsValid)
+        try
         {
-            SetFieldError(CustomModelsErrorText, check.Error);
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
-            return;
-        }
+            if (await _customModelsCheck.RunAsync(() => CustomModelsPathBox.Text) is not { } check) return;
+            if (!check.IsValid)
+            {
+                SetFieldError(CustomModelsErrorText, check.Error);
+                SetNotice(null);
+                return;
+            }
 
-        SetFieldError(CustomModelsErrorText, null);
-        App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue });
-        CustomModelsPathBox.Text = check.NormalizedValue ?? "";
-        var msg = check.NormalizedValue is null
-            ? "Cleared custom models file override."
-            : "Saved custom models file.";
-        RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+            SetFieldError(CustomModelsErrorText, null);
+            App.Settings.Update(s => s with { CustomModelsPath = check.NormalizedValue }, clears: check.NormalizedValue is null);
+            CustomModelsPathBox.Text = check.NormalizedValue ?? "";
+            var msg = check.NormalizedValue is null
+                ? "Cleared custom models file override."
+                : "Saved custom models file.";
+            RefreshFromStore(preserveDirtyInputs: true, notice: App.Settings.Problem is null ? msg : null);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "Settings: custom models file"); }
     }
 
     // ---- Provider endpoints ----
@@ -354,7 +400,7 @@ public sealed partial class SettingsPage : AppPageBase
         var lmHost = SettingsValidator.ValidateEndpoint(LmStudioHostBox.Text, EngineOptionMetadata.EnvLmStudioHost, requireScheme: false);
         var docker = SettingsValidator.ValidateEndpoint(DockerHostBox.Text, EngineOptionMetadata.EnvDockerModelRunnerHost, requireScheme: false);
         var vllmHost = SettingsValidator.ValidateEndpoint(VllmHostBox.Text, EngineOptionMetadata.EnvVllmHost, requireScheme: false);
-        var vllmPort = SettingsValidator.ValidatePort(VllmPortBox.Text, EngineOptionMetadata.EnvVllmPort);
+        var vllmPort = SettingsValidator.ValidatePort(VllmPortBox.Text);
         var mlx = SettingsValidator.ValidateEndpoint(MlxLmHostBox.Text, EngineOptionMetadata.EnvMlxLmHost, requireScheme: true);
         var ramalama = SettingsValidator.ValidateEndpoint(RamaLamaHostBox.Text, EngineOptionMetadata.EnvRamaLamaHost, requireScheme: false);
         var ferrum = SettingsValidator.ValidateEndpoint(FerrumHostBox.Text, EngineOptionMetadata.EnvFerrumHost, requireScheme: true);
@@ -371,7 +417,7 @@ public sealed partial class SettingsPage : AppPageBase
         if (!ollama.IsValid || !lmHost.IsValid || !docker.IsValid || !vllmHost.IsValid
             || !vllmPort.IsValid || !mlx.IsValid || !ramalama.IsValid || !ferrum.IsValid)
         {
-            SetBanner(NoticeBanner, NoticeBannerMessage, null);
+            SetNotice(null);
             return;
         }
 
@@ -428,7 +474,7 @@ public sealed partial class SettingsPage : AppPageBase
             MlxLmHost = null,
             RamaLamaHost = null,
             FerrumHost = null,
-        });
+        }, clears: true);
         OllamaHostBox.Text = "";
         LmStudioHostBox.Text = "";
         LmStudioApiKeyBox.Password = "";
@@ -444,13 +490,14 @@ public sealed partial class SettingsPage : AppPageBase
     private void ResetAllButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun) return;
-        App.Settings.Update(s => EngineOptions.Default.ApplyTo(s));
+        ForgetPathChecks();
+        App.Settings.Update(s => EngineOptions.Default.ApplyTo(s), clears: true);
         RefreshFromStore(preserveDirtyInputs: false, notice: App.Settings.Problem is null ? "Cleared all llmfit option overrides." : null);
     }
 
     private void DismissNoticeButton_Click(object sender, RoutedEventArgs e)
     {
-        NoticeBanner.Visibility = Visibility.Collapsed;
+        SetNotice(null);
     }
 
     // ---- helpers ----
@@ -481,6 +528,23 @@ public sealed partial class SettingsPage : AppPageBase
             target.Text = note;
             target.Visibility = Visibility.Visible;
         }
+    }
+
+    /// <summary>The "Saved" message stands above the page, where it is seen at any scroll position. The page is scrolled by
+    /// the height it takes or gives back, so nothing the user is about to press moves.</summary>
+    private void SetNotice(string? message)
+    {
+        var before = Scroller.ActualHeight;
+        var offset = Scroller.VerticalOffset;
+        NoticeBanner.Margin = new Thickness(PageMargin.Left, 16, PageMargin.Right, 0); // in line with the page's column
+        NoticeBanner.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
+        NoticeBannerMessage.Text = message ?? "";
+        if (IsToolRun || before <= 0) return;
+        NoticeHost.UpdateLayout();
+        var taken = before - Scroller.ActualHeight;
+        if (taken != 0) Scroller.ChangeView(null, Math.Max(0, offset + taken), null, disableAnimation: true);
+        if (NoticeBanner.Visibility == Visibility.Visible) // a live text is read only when the page says that it changed
+            FrameworkElementAutomationPeer.CreatePeerForElement(NoticeBannerMessage).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private static void SetBanner(Border banner, TextBlock messageBlock, string? message)

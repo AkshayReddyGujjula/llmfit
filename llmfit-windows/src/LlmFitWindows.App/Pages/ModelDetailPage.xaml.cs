@@ -3,7 +3,9 @@ using LlmFitWindows.App.Controls;
 using LlmFitWindows.Core;
 using LlmFitWindows.Core.Engine;
 using LlmFitWindows.Core.ViewState.ModelDetail;
+using LlmFitWindows.Core.ViewState.Models;
 using LlmFitWindows.Core.Wire;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -43,6 +45,8 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _loaded = true;
+        InstalledRevision.Changed -= OnDownloadDone;
+        if (!IsToolRun) InstalledRevision.Changed += OnDownloadDone;
         if (!IsToolRun) BackButton.Focus(FocusState.Programmatic); // the row that opened the page is gone
         _ = StartLoadAsync();
     }
@@ -50,6 +54,7 @@ public sealed partial class ModelDetailPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        InstalledRevision.Changed -= OnDownloadDone;
         CancelInFlight();
     }
 
@@ -122,6 +127,11 @@ public sealed partial class ModelDetailPage : AppPageBase
             if (!_loaded || gen != _loadGen || cts.IsCancellationRequested) return;
             if (loaded.Model is { } m) loaded = loaded with { Model = m with { Installed = ModelsPage.IsInstalled(m.Name) ?? (m.Installed == true ? true : null) } };
             ApplyState(loaded);
+            if (loaded.Model is { Installed: null, Provider: not LlmNumber.Missing } model)
+            {
+                IsReady = true;
+                await AskInstalledAsync(model, gen, cts.Token);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -136,13 +146,51 @@ public sealed partial class ModelDetailPage : AppPageBase
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            // Never leave the page on Loading: show the error state, with the details in the log only.
+            Program.Log.LogError(ex, "Model detail: the call failed unexpectedly.");
             if (!_loaded || gen != _loadGen) return;
-            ErrorReporter.Report(ex, "Model detail: load");
+            ApplyState(ModelDetailViewStateBuilder.Unexpected(modelName));
         }
         finally
         {
             if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
             if (_loaded && gen == _loadGen) IsReady = true;
+        }
+    }
+
+    private void OnDownloadDone() => DispatcherQueue.TryEnqueue(AskAgainAfterDownload);
+
+    /// <summary>A download finished while this page is open: it may be this model. A page that is still loading asks by itself
+    /// when it is there.</summary>
+    private async void AskAgainAfterDownload()
+    {
+        if (!_loaded || _state is not { HasModel: true, Model: { Installed: not true, Provider: not LlmNumber.Missing } model }) return;
+        CancelInFlight(); // a question from before this download
+        var cts = new CancellationTokenSource();
+        _loadCts = cts;
+        await AskInstalledAsync(model, _loadGen, cts.Token);
+        if (ReferenceEquals(_loadCts, cts)) _loadCts = null;
+    }
+
+    /// <summary>After a download the mark from the last table is no answer: the page is there already, and the mark follows
+    /// when llmfit has looked. Without a download this asks nothing.</summary>
+    private async Task AskInstalledAsync(ModelDetailData model, int gen, CancellationToken ct)
+    {
+        try
+        {
+            var installed = await ModelsPage.AskInstalledAsync(model.Name, model.Provider, ct);
+            if (installed is null || installed == model.Installed || !_loaded || gen != _loadGen || _state is not { HasModel: true }) return;
+            var told = model with { Installed = installed };
+            _state = _state with { Model = told };
+            BuildBadges(told);
+            BuildSpecsAndSources(told);
+            _twoColMode = -1;
+            Relayout(PageColumn.ActualWidth);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The page stays as it is, with "-" for Installed.
+            Program.Log.LogError(ex, "Model detail: could not ask whether the model is installed.");
         }
     }
 
@@ -193,6 +241,13 @@ public sealed partial class ModelDetailPage : AppPageBase
             model.PreferredDownloadRepo,
             model.PreferredDownloadQuant));
         NavigateToGetModels(model.Name);
+    }
+
+    private void FindGgufButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsToolRun || _state?.Model is not { NoGgufNote: not null } model) return;
+        ModelDetailHandoff.Set(new ModelHandoffRequest(model.Name, ModelHandoffAction.FindGguf));
+        App.MainWindow?.Navigate(AppPage.GetModels); // without the model: its name must not land in the other boxes
     }
 
     private static void NavigateToGetModels(string modelName)
@@ -249,6 +304,7 @@ public sealed partial class ModelDetailPage : AppPageBase
         SubtitleText.Visibility = Visibility.Collapsed;
         BadgesPanel.Visibility = Visibility.Collapsed;
         ActionsPanel.Visibility = Visibility.Collapsed;
+        FindGgufPanel.Visibility = Visibility.Collapsed;
         ScoreCard.Visibility = Visibility.Collapsed;
         BadgesPanel.Children.Clear();
 
@@ -301,22 +357,14 @@ public sealed partial class ModelDetailPage : AppPageBase
             SubtitleText.Visibility = Visibility.Visible;
         }
 
-        // Fit pill + run mode + runtime + capabilities/status badges
-        BadgesPanel.Children.Add(BuildFitPill(m.FitLevel, m.FitLabel));
-        BadgesPanel.Children.Add(new LabelChip { Text = $"Run mode: {m.RunModeLabel}" });
-        BadgesPanel.Children.Add(new LabelChip { Text = $"Runtime: {m.RuntimeLabel}" });
-        if (m.Installed == true) BadgesPanel.Children.Add(new LabelChip { Text = "Installed" });
-        if (m.IsMoe) BadgesPanel.Children.Add(new LabelChip { Text = "MoE" });
-        foreach (var cap in m.Capabilities)
-        {
-            BadgesPanel.Children.Add(new LabelChip { Text = cap });
-        }
-        BadgesPanel.Visibility = Visibility.Visible;
+        BuildBadges(m);
 
         // Actions
         DownloadButton.Visibility = m.CanDownload ? Visibility.Visible : Visibility.Collapsed;
         RunButton.Visibility = m.CanRun ? Visibility.Visible : Visibility.Collapsed;
         ActionsPanel.Visibility = Visibility.Visible;
+        NoGgufText.Text = m.NoGgufNote ?? "";
+        FindGgufPanel.Visibility = m.NoGgufNote is null ? Visibility.Collapsed : Visibility.Visible;
 
         // Score card
         OverallScoreRun.Text = m.ScoreText;
@@ -352,6 +400,22 @@ public sealed partial class ModelDetailPage : AppPageBase
         _metricsCols = -1;
         _twoColMode = -1;
         Relayout(PageColumn.ActualWidth);
+    }
+
+    private void BuildBadges(ModelDetailData m)
+    {
+        // Fit pill + run mode + runtime + capabilities/status badges
+        BadgesPanel.Children.Clear();
+        BadgesPanel.Children.Add(BuildFitPill(m.FitLevel, m.FitLabel));
+        BadgesPanel.Children.Add(new LabelChip { Text = $"Run mode: {m.RunModeLabel}" });
+        BadgesPanel.Children.Add(new LabelChip { Text = $"Runtime: {m.RuntimeLabel}" });
+        if (m.Installed == true) BadgesPanel.Children.Add(new LabelChip { Text = "Installed" });
+        if (m.IsMoe) BadgesPanel.Children.Add(new LabelChip { Text = "MoE" });
+        foreach (var cap in m.Capabilities)
+        {
+            BadgesPanel.Children.Add(new LabelChip { Text = cap });
+        }
+        BadgesPanel.Visibility = Visibility.Visible;
     }
 
     private Border BuildFitPill(FitLevel? level, string label)
@@ -518,7 +582,7 @@ public sealed partial class ModelDetailPage : AppPageBase
 
         if (m.VerifyCommand is { } verifyCmd)
         {
-            basisPanel.Children.Add(SubHeading("Verify on this machine"));
+            basisPanel.Children.Add(SubHeading("Verify on this PC"));
             var cmdGrid = new Grid { ColumnSpacing = 8 };
             cmdGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             cmdGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -547,6 +611,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             cmdGrid.Children.Add(codeBox);
             cmdGrid.Children.Add(copyCmdBtn);
             basisPanel.Children.Add(cmdGrid);
+            basisPanel.Children.Add(Caption("For a terminal with llama-bench from llama.cpp and a downloaded model file. In this app, use Benchmark with a running server."));
         }
 
         var basisCard = WrapCard(basisPanel, "ModelDetail_EstimateBasis");
@@ -606,7 +671,7 @@ public sealed partial class ModelDetailPage : AppPageBase
             ("Category", m.Category),
             ("Use case", m.UseCase),
             ("Capabilities", m.CapabilitiesText),
-            ("License", m.License),
+            ("Licence", m.License),
             ("Released", m.ReleaseDate),
             ("Runnable", m.RunnableText),
             ("Installed", m.InstalledText),
@@ -678,6 +743,8 @@ public sealed partial class ModelDetailPage : AppPageBase
                 }
                 sourcesPanel.Children.Add(item);
             }
+            if (m.GgufSources.Any(src => src.DownloadCommand is not null))
+                sourcesPanel.Children.Add(Caption("For a terminal where llmfit is installed on its own. In this app, use Get models."));
         }
         var sourcesCard = WrapCard(sourcesPanel, "ModelDetail_Sources");
 

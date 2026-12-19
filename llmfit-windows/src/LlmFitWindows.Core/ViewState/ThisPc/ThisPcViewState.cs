@@ -79,7 +79,13 @@ public sealed record GpuGroupView
     public required string Backend { get; init; }
     public required string CountText { get; init; }
     public required string VramGbText { get; init; }
+    /// <summary>Graphics built into the processor have no memory of their own: the number is a share of the PC's memory.</summary>
+    public string VramLabel => UnifiedMemory == true ? "Shared memory" : "VRAM (per card)";
     public required string FreeVramGbText { get; init; }
+    /// <summary>How many cards this group has, when llmfit gave a whole number.</summary>
+    public long? CountValue { get; init; }
+    /// <summary>llmfit sums free VRAM over every card in the group, so above one card the label says so.</summary>
+    public string FreeVramLabel => CountValue > 1 ? "Free VRAM (all cards)" : "Free VRAM";
     public required bool? UnifiedMemory { get; init; }
     public required string UnifiedMemoryText { get; init; }
     public required string MemoryBandwidthGbpsText { get; init; }
@@ -197,6 +203,21 @@ public sealed record DoctorView
         State = ThisPcSectionState.Cancelled,
         ErrorMessage = "Stopped before llmfit finished the doctor report.",
     };
+
+    /// <summary>The line above the report. llmfit's report asks for a post on llmfit's own GitHub, but a problem with this
+    /// app belongs to the people who make the app.</summary>
+    public const string EmailHint = "Something looks wrong? Choose Copy report and email the report to " + ProductInfo.SupportEmail
+        + ". llmfit's report asks for a post on GitHub. That is meant for users of the llmfit program itself, so please do not post it there.";
+
+    /// <summary>What Copy report copies: the app's version, Windows and processor lines, where to send it, then
+    /// llmfit's report unchanged.</summary>
+    public static string EmailText(string markdown, string appVersion, DoctorReportInfo? system = null)
+    {
+        var info = system ?? DoctorReportInfo.Capture();
+        return $"{ProductInfo.ProductName} {appVersion}\n{info.WindowsLine}\n{info.ProcessorLine}\n"
+            + $"Email this report to {ProductInfo.SupportEmail}\n"
+            + "Please do not post it on the llmfit project.\nRead it before you send it.\n\n" + markdown;
+    }
 
     public required ThisPcSectionState State { get; init; }
     public string? Markdown { get; init; }
@@ -350,7 +371,7 @@ public static class ThisPcViewStateBuilder
             HasGpu = s.HasGpu,
             UnifiedMemory = s.UnifiedMemory,
             UnifiedMemoryText = BoolYesNo(s.UnifiedMemory),
-            GpuName = s.HasGpu == false ? "Not detected" : TextOrMissing(s.GpuName),
+            GpuName = s.HasGpu == false ? ThisPcLine.NoGraphics : TextOrMissing(s.GpuName),
             GpuCountText = LlmNumber.Show(s.GpuCount),
             GpuVramGbText = LlmNumber.Show(s.GpuVramGb),
             GpuAvailableGbText = LlmNumber.Show(s.GpuAvailableGb),
@@ -373,10 +394,16 @@ public static class ThisPcViewStateBuilder
                     ? $"Gen {gen.Text} x{w.Text}"
                     : l.Generation is { } genOnly
                         ? $"Gen {genOnly.Text}"
-                        : Missing;
+                        : l.Width is { } wOnly
+                            ? $"x{wOnly.Text}"
+                            : Missing;
                 var max = l.MaxGeneration is { } mg && l.MaxWidth is { } mw
                     ? $" (max Gen {mg.Text} x{mw.Text})"
-                    : "";
+                    : l.MaxGeneration is { } mgOnly
+                        ? $" (max Gen {mgOnly.Text})"
+                        : l.MaxWidth is { } mwOnly
+                            ? $" (max x{mwOnly.Text})"
+                            : "";
                 links.Add($"{idx}{cur}{max}");
             }
         }
@@ -388,6 +415,7 @@ public static class ThisPcViewStateBuilder
             CountText = LlmNumber.Show(g.Count),
             VramGbText = LlmNumber.Show(g.VramGb),
             FreeVramGbText = LlmNumber.Show(g.FreeVramGb),
+            CountValue = g.Count?.AsLong,
             UnifiedMemory = g.UnifiedMemory,
             UnifiedMemoryText = BoolYesNo(g.UnifiedMemory),
             MemoryBandwidthGbpsText = LlmNumber.Show(g.MemoryBandwidthGbps),
@@ -401,11 +429,16 @@ public static class ThisPcViewStateBuilder
         var list = new List<ProviderStatusView>(providers.Count);
         foreach (var (name, p) in providers.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
         {
+            if (p is null) continue;
+            // No llama.cpp program found, but something answers on its port: llmfit calls that available and
+            // running, which would claim a llama.cpp server. Say only what is known, in exactly this case.
+            var answersOnly = p.ServerRunning == true
+                && string.IsNullOrWhiteSpace(p.LlamaCliPath) && string.IsNullOrWhiteSpace(p.LlamaServerPath);
             list.Add(new ProviderStatusView
             {
                 Name = name,
                 Available = p.Available,
-                AvailableText = p.Available switch
+                AvailableText = answersOnly ? "Program not found" : p.Available switch
                 {
                     true => "Available",
                     false => "Not detected",
@@ -416,9 +449,11 @@ public static class ThisPcViewStateBuilder
                 LlamaCliPath = TextOrMissing(p.LlamaCliPath),
                 LlamaServerPath = TextOrMissing(p.LlamaServerPath),
                 ServerRunning = p.ServerRunning,
-                ServerRunningText = p.ServerRunning switch
+                ServerRunningText = answersOnly ? "Something answers on its port" : p.ServerRunning switch
                 {
                     true => "Running",
+                    false when !string.IsNullOrWhiteSpace(p.LlamaCliPath) || !string.IsNullOrWhiteSpace(p.LlamaServerPath)
+                        => "Not checked by llmfit",
                     false => "Not running",
                     _ => Missing,
                 },
@@ -808,6 +843,12 @@ public static class ThisPcViewStateBuilder
             {
                 target.Add(new KeyValueRow(label, Missing));
             }
+            return;
+        }
+        if (decimals >= 0 && val.ValueKind != JsonValueKind.Number
+            || label == "Unified memory" && val.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            target.Add(new KeyValueRow(label, Missing));
             return;
         }
         var formatted = FormatJsonValue(val, decimals);

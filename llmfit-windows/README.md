@@ -1,6 +1,6 @@
-# LLMFit for Windows
+# LLMfit For Windows
 
-A native Windows 11 app (WinUI 3) that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
+A native app (WinUI 3) for Windows 10 and 11 that puts a graphical interface on [llmfit](https://github.com/AlexsJones/llmfit).
 llmfit detects a computer's hardware and scores which local AI models will run on it. This app runs `llmfit.exe` as a
 child process, reads its JSON output and shows it. Every feature, number and verdict comes from llmfit itself; the app
 adds nothing llmfit does not do. One thing does not go through llmfit: "Chat in a terminal" opens llama.cpp's `llama-cli`
@@ -14,14 +14,16 @@ lists its other third-party parts in `THIRD-PARTY-NOTICES.txt`.
 
 | Path | What |
 | --- | --- |
-| `src/LlmFitWindows.App/` | The WinUI 3 app (unpackaged, self-contained). Exe: `LlmFitWindows.exe` |
+| `src/LlmFitWindows.App/` | The WinUI 3 app (self-contained; runs from a plain folder or inside an MSIX package). Exe: `LlmFitWindows.exe` |
 | `src/LlmFitWindows.Core/` | The llmfit runner, llmfit's JSON wire types, parsing and settings. No UI types |
 | `src/LlmFitWindows.Tests/` | Unit, contract and gate tests, and the fake llmfit used by them |
 | `tests/ui-states/` | States for the UI walk |
 | `engine/` | The llmfit engine: the official llmfit 1.1.24 release. `engine.json` is committed, `llmfit.exe` and `vcruntime140.dll` are not |
 | `src/Launcher/` | The one exe's loading screen: unpacks the app, checks it and starts it. Names and texts are in `launcher.ini` |
-| `tools/` | `fetch-official-engine.ps1` (the engine), `publish-exe.ps1` (the one exe) and the scripts it uses |
+| `tools/` | `fetch-official-engine.ps1` (the engine), `publish-exe.ps1` (the one exe, main entry point), `publish.ps1` (the app folder and zip), `pack-launcher.ps1` (packs the folder into the one exe), `test-launcher.ps1` (used by `publish-exe.ps1`), `publish-single.ps1` (plain single exe), `publish-store.ps1` (Store package), `test-launch.ps1` (manual start test), `make-icon.ps1` (draws the app icon and logos) |
+| `docs/` | How the app talks to llmfit (`ARCHITECTURE.md`) and the llmfit feature contract (`feature-inventory.md`) |
 | `assets/icon/` | The app icon and logos |
+| `assets/logo-screen/` | The 1920 x 1080 logo screen picture and the page that makes it (`logo-screen.png`, `logo-screen.html`, `README.md`) |
 
 ## Build and run
 
@@ -47,7 +49,7 @@ llmfit-windows\src\LlmFitWindows.App\bin\Debug\net10.0-windows10.0.26100.0\win-x
 powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish-exe.ps1
 ```
 
-`publish-exe.ps1` makes `llmfit-windows\publish\LLMFit for Windows.exe` (git-ignored) and its `.sha256`. It is the only
+`publish-exe.ps1` makes `llmfit-windows\publish\LLMfit For Windows.exe` (git-ignored) and its `.sha256`. It is the only
 file a user needs: no install, no .NET and no other download. It runs from any folder, a USB stick included.
 
 - **First start:** a loading screen shows while the exe unpacks the app to
@@ -59,10 +61,14 @@ file a user needs: no install, no .NET and no other download. It runs from any f
   (`src\Launcher`), `test-launcher.ps1` tests the result. The exe in `publish\` is replaced only when all of it passed.
 
 `publish.ps1` on its own still makes a portable folder and zip, and `publish-single.ps1` a plain single exe without the
-loading screen. Windows cannot load the app from a very long folder path (239 characters failed, 207 worked).
+loading screen. Windows cannot load the app from a very long folder path; keep the folder path well under 200 characters.
 
 The product name lives in `ProductInfo.ProductName` (Core), in the `$ProductName` variable at the top of
-`tools\publish.ps1`, in `src\Launcher\launcher.ini` and in this README. Renaming the app changes those places only.
+`tools\publish.ps1`, in `src\Launcher\launcher.ini`, in `tools\store-identity.json`, in `assets\logo-screen\`,
+in this README and in `.github\README.md`. Renaming the app changes those places, and the pictures in `.github\images\`
+are taken again.
+The people, the publisher, the copyright line, the support address and the website that the app shows are in
+`ProductInfo` too, each in one place.
 The sentence "Community app. Not part of the llmfit project." lives in `ProductInfo.CommunityNotice`. A test checks that
 the launcher, the notices file and this README say the same.
 
@@ -76,7 +82,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File llmfit-windows\tools\publish
 (git-ignored), with its `.sha256`. It is the same app as the one exe, without the launcher. It needs no certificate: the
 Store signs the package after the upload. Nothing is uploaded.
 
-- **The names** are in `tools\store-identity.json`, for now with test values. The real ones come from Partner Center
+- **The names** are in `tools\store-identity.json`, with test values. The real ones come from Partner Center
   (Product management, Product identity). The manifest is `tools\store\AppxManifest.template.xml`, the pictures are in
   `tools\store\Images\`. The version is the app's own, with a 0 as the fourth number.
 - **To try it** on a PC with developer mode on: `Add-AppxPackage -Register <folder>\layout\AppxManifest.xml`, then start it
@@ -88,11 +94,13 @@ Store signs the package after the upload. Nothing is uploaded.
 
 ## Where the app keeps its settings
 
-The app's own settings are the light or dark theme and the engine options on the Settings page: the llama.cpp folder and
-server address, a custom models file, the addresses of Ollama, LM Studio, Docker Model Runner, vLLM, MLX, RamaLama and
-Ferrum, and the LM Studio key (encrypted for this Windows user). They are in `settings.json` beside the exe you start when
-that folder can be written to, so a USB stick keeps its settings. Otherwise they go to
-`%LOCALAPPDATA%\LlmFitWindows\settings.json`. Logs go to a `logs` folder beside the settings and are kept 7 days.
+The app's own settings are the light or dark theme, the colour-blind friendly colours and the engine options on the
+Settings page: the llama.cpp folder and server address, a custom models file, the addresses of Ollama, LM Studio, Docker
+Model Runner, vLLM, MLX, RamaLama and Ferrum, and the LM Studio key (encrypted for this Windows user). They are in
+`settings.json` beside the exe you start when that folder can be written to, so a USB stick keeps its settings.
+Otherwise they go to `%LOCALAPPDATA%\LlmFitWindows\settings.json`. The packaged app keeps them in its own folder,
+`%LOCALAPPDATA%\Packages\<package family name>\LocalState\settings.json`, which Windows removes together with the app.
+Logs go to a `logs` folder beside the settings and are kept 7 days.
 Nothing is written until it is needed. llmfit keeps its own cache, configuration and benchmark results where llmfit
 puts them; the app never edits them, it only runs llmfit commands.
 

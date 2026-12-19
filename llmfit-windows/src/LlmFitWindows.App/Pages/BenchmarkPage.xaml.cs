@@ -27,6 +27,9 @@ public sealed partial class BenchmarkPage : AppPageBase
     private bool _prefilled;
     private int _renderQueued;
     private int _tileColumns;
+    /// <summary>Start was pressed here, until the end is there: the running card and then the end are brought into view, once each.</summary>
+    private (bool Pressed, bool RunningShown) _start;
+    private AnswerView? _answer;
     /// <summary>The app's server whose address the form was given, so it is filled in once and taken out when it ends.</summary>
     private BenchServer? _filled;
 
@@ -235,8 +238,13 @@ public sealed partial class BenchmarkPage : AppPageBase
         var provider = all ? null : ProviderBox.SelectedItem as string;
         var explicitProvider = !all && !string.IsNullOrWhiteSpace(provider)
             && !provider.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        if (explicitProvider)
+        {
+            try { _ = BenchmarkAddress.Clean(UrlBox.Text); }
+            catch (FormatException ex) { error = ex.Message; return false; }
+        }
         ulong? runs = null;
-        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 0, uint.MaxValue, out runs, out error, "Number of runs"))
+        if (mode != BenchMode.Quality && !CliNumber.TryParseUnsigned(RunsBox.Text, 1, uint.MaxValue, out runs, out error, "Number of runs"))
             return false;
         request = new BenchmarkRequest
         {
@@ -314,6 +322,23 @@ public sealed partial class BenchmarkPage : AppPageBase
                 RenderResult(s);
                 break;
         }
+        BringIntoView(s);
+    }
+
+    private void BringIntoView(BenchmarkViewState s)
+    {
+        if (!_start.Pressed) return;
+        var refused = !string.IsNullOrEmpty(s.StartNotice);
+        if (s.Phase == BenchPhase.Running && !refused)
+        {
+            if (!_start.RunningShown) _answer?.Show(RunningCard);
+            _start.RunningShown = true;
+            return;
+        }
+        _start = default;
+        _answer?.Show(refused ? StartBar
+            : s.Phase == BenchPhase.Cancelled ? EndBar
+            : ProblemView.Visibility == Visibility.Visible ? ProblemView : ResultPanel);
     }
 
     private void ShowProblem(BenchmarkViewState s)
@@ -328,7 +353,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             _ => ("\uE783", "The benchmark did not finish"),
         };
         var ours = s.Problem is BenchProblem.NoResults or BenchProblem.ServerStopped; // the app's own sentence
-        ProblemView.Body = ours ? s.Message ?? "" : "llmfit said:";
+        ProblemView.Body = ours ? s.Message ?? "" : s.Advice is { } advice ? $"{advice}\n\nllmfit said:" : "llmfit said:";
         ProblemView.Visibility = Visibility.Visible;
         var lines = s.ErrorLines.Count > 0 ? string.Join("\n", s.ErrorLines) : ours ? "" : s.Message ?? "";
         ProblemText.Text = lines;
@@ -344,6 +369,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         var heading = Text("Result", "AppSubtitleTextStyle");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         ResultPanel.Children.Add(heading);
+        if (!string.IsNullOrEmpty(s.Message)) ResultPanel.Children.Add(Text(s.Message, "AppBodySmallTextStyle", select: true));
 
         if (d.Result is { } one) ResultPanel.Children.Add(ThroughputCard(one));
         foreach (var r in d.Results ?? []) ResultPanel.Children.Add(ThroughputCard(r));
@@ -353,7 +379,12 @@ public sealed partial class BenchmarkPage : AppPageBase
         if (s.SavedNote is { } note) ResultPanel.Children.Add(Text(note, "AppBodySmallSecondaryTextStyle", select: true));
     }
 
+    /// <summary>A count, as llmfit gave it. Measured values go through <see cref="One"/> and <see cref="Whole"/>.</summary>
     private static string N(LlmNumber? n) => LlmNumber.Show(n);
+
+    private static string One(LlmNumber? n) => BenchText.OneDecimal(n);
+
+    private static string Whole(LlmNumber? n) => BenchText.Whole(n);
 
     private static Border Card(UIElement content) => new()
     {
@@ -385,10 +416,10 @@ public sealed partial class BenchmarkPage : AppPageBase
         p.Children.Add(CardHeading($"{ModelLabel.Short(r.Model) ?? "-"} via {r.Provider ?? "-"}"));
         var sum = r.Summary;
         p.Children.Add(Tiles(
-            Tile("Speed", N(sum?.AvgTps), "tok/s avg", $"{N(sum?.MinTps)} min / {N(sum?.MaxTps)} max"),
-            Tile("First token", N(sum?.AvgTtftMs), sum?.AvgTtftMs is null ? "" : "ms avg", sum?.AvgTtftMs is null ? "n/a (streaming required)" : ""),
-            Tile("Latency", N(sum?.AvgTotalMs), "ms avg"),
-            Tile("Output", N(sum?.AvgOutputTokens), "tokens avg"),
+            Tile("Speed", One(sum?.AvgTps), "tok/s avg", $"{One(sum?.MinTps)} min / {One(sum?.MaxTps)} max"),
+            Tile("First token", Whole(sum?.AvgTtftMs), sum?.AvgTtftMs is null ? "" : "ms avg", sum?.AvgTtftMs is null ? "n/a (streaming required)" : ""),
+            Tile("Latency", Whole(sum?.AvgTotalMs), "ms avg"),
+            Tile("Output", Whole(sum?.AvgOutputTokens), "tokens avg"),
             Tile("Runs", N(sum?.NumRuns))));
 
         var runs = r.Runs ?? [];
@@ -401,7 +432,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             {
                 var run = runs[i];
                 table.Children.Add(Divider());
-                var row = Row([(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), N(run.Tps), "", N(run.TtftMs), N(run.TotalMs), N(run.PromptTokens), N(run.OutputTokens)], firstWeight: 0.6);
+                var row = Row([(i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), One(run.Tps), "", Whole(run.TtftMs), Whole(run.TotalMs), N(run.PromptTokens), N(run.OutputTokens)], firstWeight: 0.6);
                 var bar = Bar(run.Tps?.Value ?? 0, max);
                 Grid.SetColumn(bar, 2);
                 row.Children.Add(bar);
@@ -439,9 +470,9 @@ public sealed partial class BenchmarkPage : AppPageBase
         var p = new StackPanel { Spacing = 12 };
         p.Children.Add(CardHeading($"{ModelLabel.Short(q.Model) ?? "-"} via {q.Provider ?? "-"}"));
         p.Children.Add(Tiles(
-            Tile("Quality", N(q.OverallQuality), "of 10"),
-            Tile("Speed", N(q.OverallSpeed), "t/s"),
-            Tile("Composite", N(q.OverallComposite))));
+            Tile("Quality", One(q.OverallQuality), "of 10"),
+            Tile("Speed", One(q.OverallSpeed), "t/s"),
+            Tile("Composite", One(q.OverallComposite))));
         var roles = q.Roles ?? [];
         if (roles.Count > 0)
         {
@@ -450,7 +481,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             foreach (var r in roles)
             {
                 table.Children.Add(Divider());
-                table.Children.Add(Row([r.Role ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), N(r.TestCount)]));
+                table.Children.Add(Row([r.Role ?? "-", One(r.Quality), One(r.Speed), One(r.Composite), N(r.TestCount)]));
             }
             p.Children.Add(table);
         }
@@ -463,7 +494,7 @@ public sealed partial class BenchmarkPage : AppPageBase
                 var item = new StackPanel { Spacing = 2 };
                 item.Children.Add(Text($"{t.TestName ?? "-"} ({t.Role ?? "-"})", "AppBodySmallTextStyle", semiBold: true, select: true));
                 item.Children.Add(Text(
-                    $"Quality {N(t.Quality)} · {N(t.TokPerSec)} tok/s · Composite {N(t.Composite)} · First token {N(t.TtftMs)} ms · {N(t.WallTimeSec)} s · {N(t.EvalTokens)} tokens",
+                    $"Quality {One(t.Quality)} · {One(t.TokPerSec)} tok/s · Composite {One(t.Composite)} · First token {Whole(t.TtftMs)} ms · {One(t.WallTimeSec)} s · {N(t.EvalTokens)} tokens",
                     "AppCaptionTextStyle", select: true));
                 if (!string.IsNullOrEmpty(t.Error)) item.Children.Add(Text("Error: " + t.Error, "AppBodySmallTextStyle", select: true));
                 if (!string.IsNullOrEmpty(t.ResponsePreview))
@@ -493,7 +524,7 @@ public sealed partial class BenchmarkPage : AppPageBase
         foreach (var r in routing)
         {
             p.Children.Add(Divider());
-            p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite)]));
+            p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", One(r.Quality), One(r.Speed), One(r.Composite)]));
         }
         if (runnerUps.Count > 0)
         {
@@ -502,7 +533,7 @@ public sealed partial class BenchmarkPage : AppPageBase
             foreach (var r in runnerUps)
             {
                 p.Children.Add(Divider());
-                p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", N(r.Quality), N(r.Speed), N(r.Composite), r.Note ?? "-"]));
+                p.Children.Add(Row([r.Role ?? "-", ModelLabel.Short(r.Model) ?? "-", One(r.Quality), One(r.Speed), One(r.Composite), r.Note ?? "-"]));
             }
         }
         return Card(p);
@@ -531,6 +562,8 @@ public sealed partial class BenchmarkPage : AppPageBase
     private async void StartButton_Click(object sender, RoutedEventArgs e)
     {
         if (IsToolRun || _session is not { } s) return;
+        _start = (true, false);
+        (_answer ??= new(Scroller)).Press();
         if (!TryBuildRequest(out var request, out var error))
         {
             s.SetStartNotice(error);

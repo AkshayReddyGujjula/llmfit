@@ -3,6 +3,7 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <RootNamespace>LlmFitWindows.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,6 +14,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LlmFitWindows.Core\LlmFitWindows.Core.csproj" />
+    <!-- SingleInstance and ErrorReporter have no WinUI types of their own; compiled here against small stubs so
+         their behaviour can be tested. -->
+    <Compile Include="..\LlmFitWindows.App\SingleInstance.cs" Link="Linked\SingleInstance.cs" />
+    <Compile Include="..\LlmFitWindows.App\ErrorReporter.cs" Link="Linked\ErrorReporter.cs" />
+    <Compile Include="..\LlmFitWindows.App\Launch\FileLogger.cs" Link="Linked\FileLogger.cs" />
   </ItemGroup>
 
   <!-- The fake llmfit program: built first, not referenced as an assembly; the tests start its exe.
@@ -36,6 +42,11 @@
   <!-- The UI walk's state files, so tests load the same JSON the snapshot walk uses. -->
   <ItemGroup>
     <None Include="..\..\tests\ui-states\*.json" Link="ui-states\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The colour tokens, so tests work out contrast from the values the app draws with. -->
+  <ItemGroup>
+    <None Include="..\LlmFitWindows.App\Themes\Tokens.xaml" Link="Tokens.xaml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

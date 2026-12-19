@@ -254,6 +254,19 @@ public sealed class AboutViewStateTests : IDisposable
         Assert.Equal(own.VersionSummary, none.VersionSummary);
     }
 
+    /// <summary>The walk never opens a link, so the targets are checked here: Help and About go to the app's
+    /// website, About links to this app's source code and to llmfit's, and the support address makes a mail link.</summary>
+    [Fact]
+    public void Links_go_to_the_right_place()
+    {
+        Assert.Equal("https://www.motioninputapps.com/utils/llmfitforwindows", new Uri(ProductInfo.WebsiteUrl).AbsoluteUri);
+        Assert.Equal(ProductInfo.WebsiteUrl, ProductInfo.HelpUrl);
+        Assert.Equal("https://github.com/AkshayReddyGujjula/llmfit", new Uri(ProductInfo.SourceUrl).AbsoluteUri);
+        Assert.Equal("https://github.com/AlexsJones/llmfit", new Uri(ProductInfo.LlmFitRepoUrl).AbsoluteUri);
+        var mail = new Uri("mailto:" + ProductInfo.SupportEmail);
+        Assert.Equal(ProductInfo.SupportEmail, $"{mail.UserInfo}@{mail.Host}");
+    }
+
     /// <summary>The loading window, the notices file and the README say it in the app's own words.</summary>
     [Theory]
     [InlineData(@"src\Launcher\launcher.ini")]
@@ -262,6 +275,22 @@ public sealed class AboutViewStateTests : IDisposable
     [InlineData("README.md")]
     public void Community_notice_is_the_same_everywhere(string file) =>
         Assert.Contains(ProductInfo.CommunityNotice, File.ReadAllText(Path.Combine(TestPaths.AppRoot, file)));
+
+    /// <summary>The exe's details (Properties, Details in Explorer) carry the same copyright line as About, in the app
+    /// and in the one-file launcher.</summary>
+    [Theory]
+    [InlineData("src", "Launcher", "launcher.ini")]
+    [InlineData("src", "LlmFitWindows.App", "LlmFitWindows.App.csproj")]
+    public void Exe_details_carry_the_copyright_line(params string[] path) =>
+        Assert.Contains(ProductInfo.CopyrightLine, File.ReadAllText(Path.Combine([TestPaths.AppRoot, .. path])));
+
+    /// <summary>Both exes name the publisher as the company, as About does.</summary>
+    [Theory]
+    [InlineData("company = {0}\n", "src", "Launcher", "launcher.ini")]
+    [InlineData("<Company>{0}</Company>", "src", "LlmFitWindows.App", "LlmFitWindows.App.csproj")]
+    public void Exe_details_name_the_publisher_as_the_company(string line, params string[] path) =>
+        Assert.Contains(string.Format(line, ProductInfo.PublisherLine.Replace("Published by ", "")),
+            File.ReadAllText(Path.Combine([TestPaths.AppRoot, .. path])).ReplaceLineEndings("\n"));
 
     /// <summary>The committed engine.json is the release tools\fetch-official-engine.ps1 pins, and the app accepts it.</summary>
     [Fact]

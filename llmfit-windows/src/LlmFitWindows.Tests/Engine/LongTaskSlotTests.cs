@@ -124,7 +124,8 @@ public sealed class LongTaskSlotTests
     {
         using var fake = new FakeEngine().VersionDelay(1200);
         fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
-        using var host = fake.Host();
+        // With a proxy of the user's own Windows is not asked, so the version check is the first thing the start waits for.
+        using var host = fake.Host(proxy: new WindowsProxy(_ => null, name => name == "HTTPS_PROXY" ? "http://proxy:8080" : null, Patience));
 
         var pending = host.Long.TryStartAsync(LlmFitCommands.Download(new DownloadOptions { Model = "a/b" }));
         // The slot is reserved synchronously before the async version check returns, so app close sees it immediately.
@@ -156,6 +157,98 @@ public sealed class LongTaskSlotTests
         Assert.Equal(LlmFitMessages.Closing, holdWhy);
     }
 
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>Windows needs a while to name the proxy, and the app closes in the meantime.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosingWhileWindowsLooksForTheProxy_StartsNothing(bool dispose)
+    {
+        using var answer = new ManualResetEventSlim();
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host(proxy: new WindowsProxy(_ => { answer.Wait(Patience); return null; }, _ => null, Patience));
+        await ClosesBeforeTheAnswer(fake, host, LlmFitCommands.Download(new DownloadOptions { Model = "a/b" }), answer, dispose);
+    }
+
+    /// <summary>The same for a model server while the saved llama.cpp folder gives no answer yet.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosingWhileTheLlamaCppFolderGivesNoAnswer_StartsNoServer(bool dispose)
+    {
+        using var answer = new ManualResetEventSlim();
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host(() => new EngineDefaults { LlamaCppPath = @"Z:\llama" },
+            llamaCppFolder: new LlamaCppFolder(_ => { answer.Wait(Patience); return true; }, Patience));
+        await ClosesBeforeTheAnswer(fake, host, LlmFitCommands.Run(new RunOptions { Model = "a.gguf", Server = true, Port = 8080 }), answer, dispose);
+    }
+
+    private static async Task ClosesBeforeTheAnswer(FakeEngine fake, EngineHost host, LlmFitInvocation invocation,
+        ManualResetEventSlim answer, bool dispose)
+    {
+        var pending = host.Long.TryStartAsync(invocation);
+        Assert.False(pending.IsCompleted);
+        if (dispose) host.Dispose();
+        else host.Long.BeginClosing();
+        answer.Set();
+
+        var start = await pending.WaitAsync(Patience);
+        Assert.False(start.Started);
+        Assert.Equal(LlmFitMessages.Closing, start.Reason);
+        Assert.Null(host.Long.BusyKind);
+        Assert.Empty(fake.LogLines());
+    }
+
+    [Fact]
+    public async Task TwoStartsWhileWindowsLooksForTheProxy_RunOnlyOne()
+    {
+        using var answer = new ManualResetEventSlim();
+        using var fake = new FakeEngine();
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host(proxy: new WindowsProxy(_ => { answer.Wait(Patience); return null; }, _ => null, Patience));
+
+        var download = host.Long.TryStartAsync(LlmFitCommands.Download(new DownloadOptions { Model = "a/b" }));
+        var update = host.Long.TryStartAsync(LlmFitCommands.Update());
+        answer.Set();
+        var starts = await Task.WhenAll(download, update).WaitAsync(Patience);
+
+        var running = Assert.Single(starts, s => s.Started).Command!;
+        Assert.Contains("Another long task", Assert.Single(starts, s => !s.Started).Reason);
+        Assert.Equal(running.Kind, host.Long.BusyKind);
+        await Wait.UntilAsync(() => Runs(fake) > 0);
+        running.Cancel();
+        await running.Completion.WaitAsync(Patience);
+        Assert.Equal(1, Runs(fake));
+        await Wait.UntilAsync(() => host.Long.BusyKind is null);
+    }
+
+    [Fact]
+    public async Task TheSlotIsTaken_OnceWindowsHasNamedTheProxy()
+    {
+        using var answer = new ManualResetEventSlim();
+        using var fake = new FakeEngine().VersionDelay(1200);
+        fake.Scenario(new { log = fake.LogFile, steps = new object[] { new { hang = true } }, exit = 0 });
+        using var host = fake.Host(proxy: new WindowsProxy(_ => { answer.Wait(Patience); return null; }, _ => null, Patience));
+
+        var pending = host.Long.TryStartAsync(LlmFitCommands.Download(new DownloadOptions { Model = "a/b" }));
+        answer.Set();
+        await Wait.UntilAsync(() => host.Long.BusyKind is not null);
+        Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
+        Assert.Contains("Another long task", (await host.Long.TryStartAsync(LlmFitCommands.Update())).Reason);
+
+        var start = await pending.WaitAsync(Patience);
+        Assert.True(start.Started, start.Reason);
+        Assert.Equal(LlmFitCommandKind.Download, host.Long.BusyKind);
+        start.Command!.Cancel();
+        await start.Command.Completion.WaitAsync(Patience);
+        await Wait.UntilAsync(() => host.Long.BusyKind is null);
+    }
+
+    private static int Runs(FakeEngine fake) => fake.LogLines().Count(l => l.StartsWith("ARGS", StringComparison.Ordinal));
+
     [Fact]
     public async Task ShellCloseFlow_WithPendingServerStart_ChecksKeepRunningAndStopAndClose()
     {
@@ -181,7 +274,7 @@ public sealed class LongTaskSlotTests
             var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
 
             var serverTask = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
 
             CloseDecision? keepDecision = null;
             var keepAccepted = await hooks.AcceptCloseAsync(d =>
@@ -228,7 +321,7 @@ public sealed class LongTaskSlotTests
             var session = new GetModelsSession(host, new TestNetwork(), new RecordingTerminal());
 
             var pending = session.StartServerAsync(new RunRequest { Model = "a.gguf", Port = 8080 });
-            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting);
+            await Wait.UntilAsync(() => session.State.Server.Phase == ServerPhase.Starting && host.Long.BusyKind is not null);
 
             CloseDecision? stopDecision = null;
             var stopAccepted = await hooks.AcceptCloseAsync(d =>

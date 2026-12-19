@@ -30,6 +30,10 @@ public sealed partial class GetModelsPage : AppPageBase
     private GetModelsSession? _session;
     private CancellationTokenSource? _runToolsCheck;
     private IReadOnlyList<ModelFile> _modelFiles = [];
+    private ContentDialog? _question;
+    private DownloadQuestion? _asked;
+    private int _modelLooks;
+    private bool _fillModel;
     private ModelFileBox _model = new();
     private bool _focusHandedOn;
     /// <summary>What the boxes held when the page was last left: they hold it again on the next visit.</summary>
@@ -37,8 +41,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private bool _loaded;
     private bool _prefilled;
     private int _renderQueued;
-    private string? _downloadKey;
-    private string? _serverKey;
+    private readonly ResultScroll _scroll = new();
     private SearchState? _lastSearch;
     private FileListState? _lastFiles;
     private readonly List<Button> _searchRowButtons = [];
@@ -84,8 +87,11 @@ public sealed partial class GetModelsPage : AppPageBase
             _session = GetModelsSession.Shared;
             _session.Changed += OnSessionChanged;
             var live = _session.State;
-            Prefill(live, ModelDetailHandoff.Take());
+            var handoff = ModelDetailHandoff.Take();
+            Prefill(live, handoff);
+            _scroll.Opened(live); // an earlier result is no news: the page opens at its top
             Render(live);
+            if (handoff is { Action: ModelHandoffAction.FindGguf }) FindGguf(handoff.ModelName);
             if (OpenAtRunCard)
             {
                 OpenAtRunCard = false;
@@ -104,6 +110,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _loaded = false;
+        _question?.Hide();
         if (Live is not null)
             _form = (QueryBox.Text, LimitBox.Text, DownloadModelBox.Text, QuantBox.Text, BudgetBox.Text, OutputDirBox.Text, ModelNow(), PortBox.Text, NglBox.Text, CtxBox.Text);
         _runToolsCheck?.Cancel();
@@ -181,10 +188,13 @@ public sealed partial class GetModelsPage : AppPageBase
         else if ((handoff?.ModelName ?? routeModel) is { } q) QueryBox.Text = q;
         LimitBox.Text = form?.Limit ?? s.Search.LimitText ?? s.Search.Limit?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
 
-        DownloadModelBox.Text = handoff is not null
+        // A search for a GGUF version leaves what was typed here alone: no file is known yet.
+        var search = handoff is { Action: ModelHandoffAction.FindGguf };
+        DownloadModelBox.Text = search ? form?.Repo ?? s.Download.Model
+            : handoff is not null
             ? handoff.Repo ?? handoff.ModelName
             : form?.Repo ?? (s.Download.Model.Length > 0 ? s.Download.Model : routeModel ?? "");
-        if (handoff is not null) QuantBox.Text = handoff.Quant ?? "";
+        if (handoff is not null && !search) QuantBox.Text = handoff.Quant ?? "";
         else QuantBox.Text = form?.Quant ?? s.Download.Quant ?? "";
         BudgetBox.Text = form?.Budget ?? s.Download.Budget ?? "";
         OutputDirBox.Text = form?.OutputDir ?? s.Download.OutputDir ?? "";
@@ -237,30 +247,35 @@ public sealed partial class GetModelsPage : AppPageBase
         StopChatButton.Visibility = Vis(s.ChatRunning);
 
         if (!s.NetworkAvailable) NetworkBar.Show(NoticeKind.Warning, "No network",
-            "Windows reports no network connection. Search and download need HuggingFace.");
+            "Windows reports no network connection. Search and download need Hugging Face.");
         else NetworkBar.Hide();
 
         RenderSearch(s.Search, blocked, s.Busy);
         RenderDownload(s);
         RunPrerequisite.Visibility = Vis(s.ShowRunSetup);
+        LlamaCppFolderText.Text = s.LlamaCppFolderProblem ?? "";
+        LlamaCppFolderText.Visibility = Vis(s.LlamaCppFolderProblem is not null);
         ServerBenchmarkText.Visibility = Vis(s.ServerRunning && s.BenchmarkRunning);
-        RenderServer(s.Server, s.ServerNotice);
+        RenderServer(s.Server, s.ServerNoticeText, s.ModelAndLlamaCppMissing);
 
-        ChatStatusText.Text = s.Chat.Message ?? "";
-        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.Chat.Message));
+        ChatStatusText.Text = s.ChatLine ?? "";
+        ChatStatusText.Visibility = Vis(!string.IsNullOrEmpty(s.ChatLine));
 
-        // When a download or the server starts or ends, bring its part of the page into view (once per change, so
-        // the user's own scrolling is never fought).
-        var downloadKey = s.Download.Phase == TaskPhase.Idle && s.Files.Phase == TaskPhase.Idle ? null : $"{s.Download.Phase}|{s.Files.Phase}";
-        var serverKey = s.Server.Phase == ServerPhase.Idle ? null : s.Server.Phase.ToString();
-        FrameworkElement? target = null;
-        if (serverKey is not null && serverKey != _serverKey) target = s.ShowRunSetup ? RunPrerequisite : RunButtons;
-        else if (downloadKey is not null && downloadKey != _downloadKey)
-            target = s.Download.Phase == TaskPhase.Idle && s.Files.Phase != TaskPhase.Running ? FilesPanel : DownloadButton;
-        if (s.Download.Phase == TaskPhase.Done && _downloadKey is { } last && !last.StartsWith("Done|", StringComparison.Ordinal) && Live is { } live)
-            _ = LoadModelFilesAsync(live, fill: true);
-        _downloadKey = downloadKey;
-        _serverKey = serverKey;
+        // When a download or the server starts or ends, bring its part of the page into view.
+        FrameworkElement? target = _scroll.Changed(s, out var downloadDone) switch
+        {
+            ResultPlace.Download => DownloadButton,
+            ResultPlace.Files => FilesPanel,
+            ResultPlace.RunSetup => RunPrerequisite,
+            ResultPlace.RunButtons => RunButtons,
+            _ => null,
+        };
+        if (Live is { } live)
+        {
+            if (downloadDone) _ = LoadModelFilesAsync(live, fill: true);
+            if (!ReferenceEquals(s.Download.Question, _asked)) _question?.Hide(); // Cancel or a new download has answered it
+            if (s.Download.Question is { } question) _ = AskAsync(live, question);
+        }
         if (target is not null) ScrollTo(target, onScrolled);
         else onScrolled?.Invoke();
     }
@@ -332,7 +347,7 @@ public sealed partial class GetModelsPage : AppPageBase
     private Border ResultRow(Core.Wire.HfSearchRow row)
     {
         var name = Text(row.Repository, "AppBodyTextStyle", semiBold: true, select: true);
-        var type = Text(row.Type.Length > 0 ? row.Type : "-", "AppCaptionTextStyle");
+        var type = Text(GgufSearch.RowLine(row), "AppCaptionTextStyle");
         var info = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         info.Children.Add(name);
         info.Children.Add(type);
@@ -407,6 +422,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     DownloadResultBar.Show(NoticeKind.Success, "Download complete",
                         d.SavedLine ?? (d.SavedTo is null ? null : "Saved to: " + d.SavedTo));
                     break;
+                case TaskPhase.Failed when d.RepositoryWithoutGguf is { } repo:
+                    DownloadResultBar.Show(NoticeKind.Error, $"llmfit found no GGUF file in {repo}", GgufSearch.NoFileHelp);
+                    break;
                 case TaskPhase.Failed:
                     DownloadResultBar.Show(NoticeKind.Error, "The download did not finish", d.ErrorLines.Count > 0 ? "llmfit said:" : d.Message);
                     break;
@@ -421,6 +439,14 @@ public sealed partial class GetModelsPage : AppPageBase
         var errorLines = d.Phase is TaskPhase.Failed or TaskPhase.Cancelled ? d.ErrorLines : [];
         DownloadErrorText.Text = string.Join("\n", errorLines);
         DownloadErrorSurface.Visibility = Vis(errorLines.Count > 0);
+        foreach (var (button, repo) in new[] { (DownloadFindGguf, d.RepositoryWithoutGguf), (FilesFindGguf, f.RepositoryWithoutGguf) })
+        {
+            button.Tag = repo;
+            button.Visibility = Vis(repo is not null);
+            button.IsEnabled = s.Busy is null;
+            ToolTipService.SetToolTip(button, s.Busy);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, repo is null ? "Find a GGUF version" : $"Find a GGUF version of {repo}");
+        }
 
         // download --list (rebuild only when file-list data changes so focus is preserved)
         var filesChanged = _lastFiles is null
@@ -438,6 +464,7 @@ public sealed partial class GetModelsPage : AppPageBase
             {
                 case TaskPhase.Done:
                     FilesTitle.Text = $"GGUF files in {f.Repo}";
+                    if (f.Rows.Count > 0) FilesList.Children.Add(Text(GgufSearch.OneOfTheseHelp, "AppBodySmallSecondaryTextStyle"));
                     FilesList.Children.Add(Row(["Filename", "Size"], header: true, firstWeight: 4));
                     foreach (var r in f.Rows)
                     {
@@ -446,8 +473,9 @@ public sealed partial class GetModelsPage : AppPageBase
                     }
                     break;
                 case TaskPhase.Failed:
-                    FilesTitle.Text = $"llmfit could not list the files in {f.Repo}";
-                    FilesList.Children.Add(Text(f.Message ?? "", "AppBodySmallTextStyle", select: true));
+                    var noGguf = f.RepositoryWithoutGguf;
+                    FilesTitle.Text = noGguf is null ? $"llmfit could not list the files in {f.Repo}" : $"llmfit found no GGUF file in {noGguf}";
+                    FilesList.Children.Add(Text(noGguf is null ? f.Message ?? "" : GgufSearch.NoFileHelp, "AppBodySmallTextStyle", select: true));
                     if (f.ErrorLines.Count > 0)
                         FilesList.Children.Add(new Border
                         {
@@ -497,11 +525,12 @@ public sealed partial class GetModelsPage : AppPageBase
         const string checking = "Checking...";
         if (Live is not { } s || InstallStatus.Text == checking) return;
         InstallStatus.Text = checking;
-        InstallStatus.Text = !await CheckRunToolsAsync(s) ? "llmfit gave no answer. Try again."
+        var answered = await CheckRunToolsAsync(s);
+        InstallStatus.Text = !_loaded ? "" : !answered ? "llmfit gave no answer. Try again."
             : s.State.LlamaCppRunToolsAvailable == true ? "" : "llama.cpp was not found.";
     }
 
-    private void RenderServer(ServerState s, string? serverNotice)
+    private void RenderServer(ServerState s, string? serverNotice, bool needsLlamaCpp)
     {
         ServerStarting.Visibility = Vis(s.Phase == ServerPhase.Starting);
         if (s.Phase == ServerPhase.Starting)
@@ -525,6 +554,10 @@ public sealed partial class GetModelsPage : AppPageBase
                     break;
                 case ServerPhase.Ended:
                     ServerResultBar.Show(NoticeKind.Info, "Server ended", s.Message);
+                    break;
+                case ServerPhase.Failed when needsLlamaCpp:
+                    ServerResultBar.Show(NoticeKind.Error, "This needs llama.cpp on this PC",
+                        "Set it up as described above. llmfit looks for the model file first and said:");
                     break;
                 case ServerPhase.Failed:
                     ServerResultBar.Show(NoticeKind.Error, s.ListeningLine is null ? "llmfit run did not start the model" : "The server stopped with an error", s.ErrorLines.Count > 0 ? "llmfit said:" : s.Message);
@@ -595,17 +628,41 @@ public sealed partial class GetModelsPage : AppPageBase
         var blank = string.IsNullOrWhiteSpace(QueryBox.Text);
         if (!CliNumber.TryParseUnsigned(LimitBox.Text, 0, ulong.MaxValue, out var limit, out var error, "Number of results") || blank)
         {
-            _lastSearch = s.State.Search; // its rows stay hidden until the next search
-            SearchResults.Visibility = Visibility.Collapsed;
-            SearchLoading.Visibility = Visibility.Collapsed;
-            SearchEmpty.Glyph = "\uE783";
-            SearchEmpty.Title = error is null ? "Nothing to search for" : "Invalid search option";
-            SearchEmpty.Body = error ?? "Type a model name first.";
-            SearchEmpty.Visibility = Visibility.Visible;
+            ShowNoSearch(s, error is null ? "Nothing to search for" : "Invalid search option", error ?? "Type a model name first.");
             return;
         }
         try { await s.SearchAsync(QueryBox.Text, limit); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: search"); }
+    }
+
+    private void ShowNoSearch(GetModelsSession s, string title, string body)
+    {
+        _lastSearch = s.State.Search; // its rows stay hidden until the next search
+        SearchResults.Visibility = Visibility.Collapsed;
+        SearchLoading.Visibility = Visibility.Collapsed;
+        SearchEmpty.Glyph = "\uE783";
+        SearchEmpty.Title = title;
+        SearchEmpty.Body = body;
+        SearchEmpty.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Searches for a GGUF version of a model that has no GGUF file. While another long task runs it only fills
+    /// in the words and says why.</summary>
+    private void FindGguf(string modelName)
+    {
+        if (Live is not { } s) return;
+        QueryBox.Text = GgufSearch.Words(modelName);
+        ScrollTo(SearchCard, after: null);
+        if (s.State is { Busy: { } busy, Search.Phase: not SearchPhase.Searching })
+            ShowNoSearch(s, "The search has not started", busy + " Then choose Search.");
+        else StartSearch();
+    }
+
+    private void FindGgufVersion_Click(object sender, RoutedEventArgs e)
+    {
+        if (Live is null || sender is not Button { Tag: string repo }) return;
+        QueryBox.Focus(FocusState.Programmatic); // the button goes off while the search runs
+        FindGguf(repo);
     }
 
     private bool TryBuildDownloadRequest(out DownloadRequest? request, out string? error)
@@ -662,6 +719,45 @@ public sealed partial class GetModelsPage : AppPageBase
 
     private void CancelDownloadButton_Click(object sender, RoutedEventArgs e) => Live?.CancelDownload();
 
+    /// <summary>Asks before a download that would replace a file or is probably not what the person wants. Leaving the
+    /// page while the question is open is a No. One that comes while the page is away is asked on the next visit.</summary>
+    private async Task AskAsync(GetModelsSession s, DownloadQuestion question)
+    {
+        if (ReferenceEquals(_asked, question)) return;
+        _asked = question;
+        ContentDialog? dialog = null;
+        try
+        {
+            var answer = ContentDialogResult.None;
+            while (true)
+            {
+                if (!_loaded || XamlRoot is not { } root || !ReferenceEquals(s.State.Download.Question, question)) return;
+                dialog = _question = new ContentDialog
+                {
+                    XamlRoot = root,
+                    Title = question.Title,
+                    Content = question.Text,
+                    PrimaryButtonText = question.Yes,
+                    CloseButtonText = question.No,
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                try
+                {
+                    answer = await dialog.ShowAsync();
+                    break;
+                }
+                catch (COMException) // only one question at a time, and the app may be asking whether to close
+                {
+                    await Task.Delay(500);
+                }
+            }
+            await s.AnswerDownloadAsync(question, yes: answer == ContentDialogResult.Primary && _loaded);
+            if (_loaded) (DownloadButton.IsEnabled ? DownloadButton : CancelDownloadButton).Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: question before a download"); }
+        finally { if (ReferenceEquals(_question, dialog)) _question = null; }
+    }
+
     // ---------------- model file ----------------
 
     /// <summary>The box as it is now: a text the app did not write came from the person.</summary>
@@ -679,11 +775,28 @@ public sealed partial class GetModelsPage : AppPageBase
     private async Task LoadModelFilesAsync(GetModelsSession s, bool fill)
     {
         var folder = s.ModelsDir;
-        var files = await Task.Run(() => ModelFiles.List(folder));
-        if (folder != s.ModelsDir) return; // another folder was chosen meanwhile
+        var look = ++_modelLooks;
+        _fillModel |= fill;
+        var reading = s.ListModelsAsync();
+        if (await Task.WhenAny(reading, Task.Delay(1000)) != reading && _loaded && look == _modelLooks)
+            ShowModelFilesStatus("Looking in the models folder...");
+        var (files, problem) = await reading;
+        // The page was left, another folder was chosen, or a newer look is under way, which then fills the box.
+        if (!_loaded || look != _modelLooks || folder != s.ModelsDir) return;
+        ShowModelFilesStatus(problem);
         _modelFiles = files;
-        RunModelBox.PlaceholderText = files.Count > 0 ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
-        if (fill) SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+        RunModelBox.PlaceholderText = folder is not null && !Path.IsPathFullyQualified(folder) ? ModelFiles.FullFolder
+            : files.Count > 0 || problem is not null ? "Choose a model or type its name" : "No GGUF files in the models folder yet";
+        if (!_fillModel) return;
+        _fillModel = false;
+        SetModel(ModelNow().Look(s.State.Download, files, ModelInUse(s)));
+    }
+
+    /// <summary>The line under the box, only while a models folder is slow or gives no answer.</summary>
+    private void ShowModelFilesStatus(string? text)
+    {
+        ModelFilesStatus.Text = text ?? "";
+        ModelFilesStatus.Visibility = Vis(!string.IsNullOrEmpty(text));
     }
 
     private void ShowModelFiles(string text)
@@ -695,8 +808,22 @@ public sealed partial class GetModelsPage : AppPageBase
     private async Task OpenModelListAsync()
     {
         if (Live is not { } s) return;
+        UseModelsDir(); // a folder just typed counts, also when this box hears of the click before that one
+        var folder = s.ModelsDir;
+        var focus = FocusManager.GetFocusedElement(XamlRoot);
         await LoadModelFilesAsync(s, fill: false);
+        if (!_loaded || folder != s.ModelsDir || MovedElsewhere(focus)) return;
         ShowModelFiles("");
+    }
+
+    /// <summary>True when the focus went to something outside the Model file box since it was at <paramref name="before"/>.
+    /// The arrow in the box can be clicked while the focus is elsewhere: that alone is no move.</summary>
+    private bool MovedElsewhere(object? before)
+    {
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject now || now.Equals(before)) return false;
+        for (var e = now; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
+            if (e.Equals(RunModelBox)) return false;
+        return true;
     }
 
     private static bool CanHoldFocus(UIElement element)
@@ -732,10 +859,11 @@ public sealed partial class GetModelsPage : AppPageBase
 
     /// <summary>After a start from this card: llama.cpp may have been installed since the note was shown, and a name
     /// that fits several files needs a choice.</summary>
-    private void AfterRunStart(GetModelsSession s, string? refusal)
+    private void AfterRunStart(GetModelsSession s, string? folder, string? refusal)
     {
+        if (!_loaded) return;
         if (s.State.LlamaCppRunToolsAvailable == false) _ = CheckRunToolsAsync(s);
-        if (refusal != GetModelsSession.SeveralFiles) return;
+        if (refusal != GetModelsSession.SeveralFiles || folder != s.ModelsDir) return;
         RunModelBox.Focus(FocusState.Programmatic);
         ShowModelFiles(RunModelBox.Text);
     }
@@ -770,7 +898,8 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { AfterRunStart(s, (await s.StartServerAsync(request!)).Reason); }
+        var folder = s.ModelsDir;
+        try { AfterRunStart(s, folder, (await s.StartServerAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: start server"); }
     }
 
@@ -785,7 +914,8 @@ public sealed partial class GetModelsPage : AppPageBase
             return;
         }
         s.ModelsDir = ModelsDirBox.Text;
-        try { AfterRunStart(s, (await s.OpenChatAsync(request!)).Reason); }
+        var folder = s.ModelsDir;
+        try { AfterRunStart(s, folder, (await s.OpenChatAsync(request!)).Reason); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { ErrorReporter.Report(ex, "GetModels: chat"); }
     }
 

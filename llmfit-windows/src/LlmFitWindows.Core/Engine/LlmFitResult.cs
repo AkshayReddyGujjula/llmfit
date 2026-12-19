@@ -21,7 +21,7 @@ public enum LlmFitStatus
     /// <summary>llmfit exited with a non-zero code. <see cref="LlmFitResult{T}.Message"/> carries llmfit's own error text.</summary>
     Failed,
 
-    /// <summary>llmfit exited 0 but its output could not be read.</summary>
+    /// <summary>llmfit exited 0 but its output could not be read, or it printed too much and was stopped.</summary>
     BadOutput,
 }
 

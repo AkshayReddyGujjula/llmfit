@@ -36,6 +36,17 @@ public sealed class EngineHost : IDisposable
     private string? _checkedKey;
     private Task<EngineStatus>? _check;
     private Func<EngineDefaults>? _defaults;
+    private readonly LlamaCppFolder _llamaCppFolder;
+    private readonly WindowsProxy _proxy;
+
+    static EngineHost()
+    {
+        // Two quick commands and a version check can occupy six workers reading synchronous pipes.
+        // Leave room for other work, including timers and cancellation, while those reads block.
+        var workerMinimum = Environment.ProcessorCount + 8;
+        ThreadPool.GetMinThreads(out var workers, out var ioThreads);
+        if (workers < workerMinimum) ThreadPool.SetMinThreads(workerMinimum, ioThreads);
+    }
 
     /// <summary>The app-wide host. The engine is found with <see cref="EngineLocator.Resolve"/> on every call.</summary>
     public static EngineHost Shared => s_shared.Value;
@@ -44,12 +55,19 @@ public sealed class EngineHost : IDisposable
     /// <param name="exePath">The engine path, read on every call; null means <see cref="EngineLocator.Resolve"/>.</param>
     /// <param name="defaults">The settings applied to every call; can also be set later with <see cref="UseDefaults"/>.</param>
     /// <param name="quickTimeout">The quick-command timeout; null means <see cref="LlmFitRunner.DefaultTimeout"/>.</param>
-    public EngineHost(Func<string>? exePath = null, Func<EngineDefaults>? defaults = null, TimeSpan? quickTimeout = null)
+    /// <param name="llamaCppFolder">Knows whether the saved llama.cpp folder is there; null means ask Windows.</param>
+    public EngineHost(Func<string>? exePath = null, Func<EngineDefaults>? defaults = null, TimeSpan? quickTimeout = null,
+        LlamaCppFolder? llamaCppFolder = null) : this(exePath, defaults, quickTimeout, llamaCppFolder, new WindowsProxy()) { }
+
+    internal EngineHost(Func<string>? exePath, Func<EngineDefaults>? defaults, TimeSpan? quickTimeout, LlamaCppFolder? llamaCppFolder,
+        WindowsProxy proxy)
     {
+        _proxy = proxy;
+        _llamaCppFolder = llamaCppFolder ?? new LlamaCppFolder();
         _exePath = exePath ?? (() => EngineLocator.Resolve());
         _defaults = defaults;
-        Runner = new LlmFitRunner(_exePath, quickTimeout, ReadDefaults) { EngineCheck = GateAsync };
-        Long = new LongCommandRunner(_exePath, ReadDefaults) { EngineCheck = GateAsync };
+        Runner = new LlmFitRunner(_exePath, quickTimeout, ForCalls) { EngineCheck = GateAsync };
+        Long = new LongCommandRunner(_exePath, ForCalls) { EngineCheck = GateAsync };
         Client = new LlmFitClient(Runner, Long);
     }
 
@@ -65,13 +83,26 @@ public sealed class EngineHost : IDisposable
     /// <summary>The engine path calls will use now.</summary>
     public string ExePath => EngineLocator.SafeCall(_exePath);
 
-    /// <summary>The settings that the next call will get.</summary>
+    /// <summary>The settings that the next call will get. Without the saved llama.cpp folder while it is not there.</summary>
     public EngineDefaults Defaults => ReadDefaults();
 
     /// <summary>Sets where the user's settings come from. <paramref name="provider"/> is read on every call (cheap
     /// reads only, for example from <c>ISettingsStore.Current</c>), so a setting changed in Settings reaches the next
     /// call without restarting anything. Calls already running keep what they started with.</summary>
-    public void UseDefaults(Func<EngineDefaults>? provider) => Volatile.Write(ref _defaults, provider);
+    public void UseDefaults(Func<EngineDefaults>? provider) 
+    {
+        Volatile.Write(ref _defaults, provider);
+        if (EngineDefaults.Read(provider).LlamaCppPath is { } folder && !string.IsNullOrWhiteSpace(folder)) _ = _llamaCppFolder.LookAgain(folder);
+    }
+
+    /// <summary>The ready sentence when the llama.cpp folder saved in Settings is not there now, else null (also when none
+    /// is saved). Looks again each time, without holding the window's thread (<see cref="LlamaCppFolder"/>).</summary>
+    public async Task<string?> LlamaCppFolderProblemAsync(CancellationToken ct = default)
+    {
+        if (EngineDefaults.Read(Volatile.Read(ref _defaults)).LlamaCppPath is not { } folder || string.IsNullOrWhiteSpace(folder)) return null;
+        await _llamaCppFolder.LookAgain(folder).WaitAsync(ct).ConfigureAwait(false);
+        return _llamaCppFolder.Now(folder).There ? null : LlamaCppFolder.MissingMessage(folder);
+    }
 
     /// <summary>Checks the engine: found, starts, and new enough (see <see cref="EngineProbe"/>). The result is the
     /// same one the version gate uses, kept until the engine file changes. After <see cref="Dispose"/> it returns
@@ -110,7 +141,8 @@ public sealed class EngineHost : IDisposable
             if (!reuse)
             {
                 _checkedKey = key;
-                _check = ProbeAsync(exe);
+                // Start on a worker: a scanner can hold up CreateProcess before the first real await.
+                _check = Task.Run(() => ProbeAsync(exe));
             }
             check = _check!;
         }
@@ -147,7 +179,17 @@ public sealed class EngineHost : IDisposable
         }
     }
 
-    private EngineDefaults ReadDefaults() => EngineDefaults.Read(Volatile.Read(ref _defaults));
+    /// <summary>The user's settings, without a llama.cpp folder that is not there now: llmfit would end with an error.</summary>
+    private EngineDefaults ReadDefaults()
+    {
+        var defaults = EngineDefaults.Read(Volatile.Read(ref _defaults));
+        if (defaults.LlamaCppPath is not { } folder || string.IsNullOrWhiteSpace(folder)) return defaults;
+        var (there, look) = _llamaCppFolder.Now(folder);
+        return there ? defaults : defaults.WithoutLlamaCppFolder() with { FirstLook = look };
+    }
+
+    /// <summary>What the runners read. The pages read <see cref="Defaults"/>, without the proxy: it changes no result.</summary>
+    private EngineDefaults ForCalls() => ReadDefaults() with { Proxy = _proxy };
 
     /// <summary>Cancels every call, the long task and any version check, and kills every llmfit this host started.
     /// Call once when the app closes (ask first while <see cref="LongCommandRunner.IsRunning"/>). Later calls are

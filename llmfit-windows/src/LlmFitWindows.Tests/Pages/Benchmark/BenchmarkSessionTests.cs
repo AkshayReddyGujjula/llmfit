@@ -63,6 +63,7 @@ public sealed class BenchmarkSessionTests
         var s = await RunToEnd(new BenchmarkSession(host), new BenchmarkRequest { Model = "qwen2.5:0.5b" });
         Assert.Equal(BenchPhase.Failed, s.Phase);
         Assert.Equal(problem, s.Problem);
+        Assert.Equal(problem == BenchProblem.ProviderNotRunning, s.Advice is not null);
         var expected = File.ReadAllLines(Path.Combine(TestPaths.ModelledFixtures, caseId + ".stderr.txt")).Where(l => l.Trim().Length > 0);
         Assert.Equal(expected, s.ErrorLines.Where(l => l.Trim().Length > 0));
         Assert.Null(s.Document);

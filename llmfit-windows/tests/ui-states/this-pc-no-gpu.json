@@ -1,0 +1,98 @@
+{
+  "name": "this-pc-no-gpu",
+  "page": "ThisPc",
+  "description": "This PC without graphics that llmfit can use. llmfit's own output on this laptop, run without PowerShell, so that it found none.",
+  "data": {
+    "system": {
+      "providers": {
+        "llama.cpp": {
+          "available": false,
+          "binary_style": "separate",
+          "detection_hint": "not in PATH, set LLAMA_CPP_PATH",
+          "llama_cli_path": null,
+          "llama_server_path": null,
+          "server_running": false
+        }
+      },
+      "system": {
+        "available_ram_gb": 7.12,
+        "backend": "CPU (x86)",
+        "cpu_cores": 8,
+        "cpu_name": "Intel(R) Core(TM) Ultra 7 258V",
+        "gpu_available_gb": null,
+        "gpu_count": 0,
+        "gpu_name": null,
+        "gpu_vram_gb": null,
+        "gpus": [],
+        "has_gpu": false,
+        "total_ram_gb": 31.55,
+        "unified_memory": false
+      }
+    },
+    "hardwareList": {
+      "errors": [],
+      "profiles": [
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 400.0,
+          "gpu_compute_tflops_fp16": null,
+          "gpu_memory_bandwidth_gbps": 400.0,
+          "name": "apple-m3-max-128gb",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        },
+        {
+          "calibration_entries": 0,
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "name": "nvidia-rtx-4090",
+          "origin": "bundled",
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        {
+          "calibration_entries": 1,
+          "ddr_bandwidth_gbps": 256.0,
+          "gpu_compute_tflops_fp16": 29.7,
+          "gpu_memory_bandwidth_gbps": 256.0,
+          "name": "ryzen-ai-max-plus-395",
+          "origin": "bundled",
+          "total_ram_gb": 128.0,
+          "unified_memory": true
+        }
+      ]
+    },
+    "hardwarePath": {
+      "exists": false,
+      "path": "C:\\Users\\user\\AppData\\Roaming\\llmfit\\hardware"
+    },
+    "hardwareShow": {
+      "calibration_applied": false,
+      "effective": {
+        "efficiency": 0.55,
+        "gpu_bandwidth_gbps": 1008.0,
+        "gpu_vram_gb": null,
+        "total_ram_gb": 64.0,
+        "unified_memory": false
+      },
+      "origin": "bundled",
+      "profile": {
+        "hardware": {
+          "ddr_bandwidth_gbps": 89.6,
+          "gpu_compute_tflops_fp16": 165.2,
+          "gpu_memory_bandwidth_gbps": 1008.0,
+          "total_ram_gb": 64.0,
+          "unified_memory": false
+        },
+        "match": {
+          "gpu_name_contains": "RTX 4090"
+        },
+        "name": "nvidia-rtx-4090",
+        "schema_version": 1
+      }
+    },
+    "doctor": "# llmfit doctor report\n\n- llmfit version: 1.1.24\n- OS: windows (x86_64)\n\n## Detected by llmfit\n```\nSystemSpecs {\n    total_ram_gb: 31.54741668701172,\n    available_ram_gb: 7.196346282958984,\n    total_cpu_cores: 8,\n    cpu_name: \"Intel(R) Core(TM) Ultra 7 258V\",\n    has_gpu: false,\n    gpu_vram_gb: None,\n    total_gpu_vram_gb: None,\n    gpu_available_gb: None,\n    gpu_name: None,\n    gpu_count: 0,\n    unified_memory: false,\n    backend: CpuX86,\n    gpus: [],\n    cluster_mode: false,\n    cluster_node_count: 0,\n    cluster_node_gpu_counts: [],\n}\n```"
+  }
+}

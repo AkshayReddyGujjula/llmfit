@@ -37,18 +37,18 @@
                 <TextBlock x:Name="PageTitle" Text="Get models" Style="{StaticResource PageTitleStyle}" Margin="0"
                            AutomationProperties.HeadingLevel="Level1" AutomationProperties.AutomationId="GetModels_Title" />
                 <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
-                           Text="Find GGUF models on HuggingFace, download one with llmfit, and run it with your llama.cpp." />
+                           Text="Find GGUF models on Hugging Face, download one with llmfit, and run it with your llama.cpp." />
             </StackPanel>
 
             <gm:Notice x:Name="BusyBar" AutomationProperties.AutomationId="GetModels_Busy" />
 
             <!-- ============ hf-search ============ -->
-            <Border Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
+            <Border x:Name="SearchCard" Style="{StaticResource CardBorderLargeStyle}" AutomationProperties.AutomationId="GetModels_SearchCard">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="Search HuggingFace" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
+                        <TextBlock Text="Search Hugging Face" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
-                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search lists GGUF repositories that match your words." />
+                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="llmfit hf-search looks for GGUF repositories that match your words. Hugging Face can return others too." />
                     </StackPanel>
                     <Grid x:Name="SearchRow" ColumnSpacing="8" RowSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -70,11 +70,11 @@
                                 MinWidth="96" Click="SearchButton_Click" AutomationProperties.AutomationId="GetModels_SearchButton" />
                         <Button x:Name="CancelSearchButton" Grid.Column="3" Content="Cancel" MinWidth="96"
                                 Click="CancelSearchButton_Click" Visibility="Collapsed"
-                                AutomationProperties.Name="Cancel HuggingFace search"
+                                AutomationProperties.Name="Cancel Hugging Face search"
                                 AutomationProperties.AutomationId="GetModels_CancelSearch" />
                     </Grid>
                     <gm:Notice x:Name="NetworkBar" AutomationProperties.AutomationId="GetModels_NoNetwork" />
-                    <controls:LoadingBlock x:Name="SearchLoading" Text="Searching HuggingFace with llmfit..." Visibility="Collapsed"
+                    <controls:LoadingBlock x:Name="SearchLoading" Text="Searching Hugging Face with llmfit..." Visibility="Collapsed"
                                            AutomationProperties.AutomationId="GetModels_SearchLoading" />
                     <controls:EmptyState x:Name="SearchEmpty" Visibility="Collapsed" Glyph="&#xE721;"
                                          AutomationProperties.AutomationId="GetModels_SearchEmpty" />
@@ -90,7 +90,7 @@
                         <TextBlock Text="Download" Style="{StaticResource AppSubtitleTextStyle}" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level2" />
                         <TextBlock Style="{StaticResource FieldLabelStyle}"
-                                   Text="llmfit download fetches one GGUF file (and its parts) into llama.cpp's models folder. With no quantization, llmfit picks the file that fits your memory." />
+                                   Text="llmfit download fetches one GGUF file (and its parts) into the models folder. With no quantization, llmfit picks the file that fits your memory." />
                     </StackPanel>
                     <StackPanel Spacing="4">
                         <TextBlock Text="Repository or model name" Style="{StaticResource FieldLabelStyle}" />
@@ -180,12 +180,16 @@
                             AutomationProperties.AutomationId="GetModels_DownloadError">
                         <TextBlock x:Name="DownloadErrorText" Style="{StaticResource CodeTextStyle}" />
                     </Border>
+                    <Button x:Name="DownloadFindGguf" Content="Find a GGUF version" Click="FindGgufVersion_Click" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="GetModels_DownloadFindGguf" />
 
                     <!-- download -list -->
                     <StackPanel x:Name="FilesPanel" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_Files">
                         <TextBlock x:Name="FilesTitle" Style="{StaticResource AppBodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap"
                                    AutomationProperties.HeadingLevel="Level3" />
                         <StackPanel x:Name="FilesList" Spacing="4" />
+                        <Button x:Name="FilesFindGguf" Content="Find a GGUF version" Click="FindGgufVersion_Click" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="GetModels_FilesFindGguf" />
                     </StackPanel>
 
                     <Expander x:Name="DownloadLogExpander" Header="What llmfit printed" HorizontalAlignment="Stretch"
@@ -216,6 +220,8 @@
                                 <FontIcon Glyph="&#xE70D;" FontSize="12" />
                             </AutoSuggestBox.QueryIcon>
                         </AutoSuggestBox>
+                        <TextBlock x:Name="ModelFilesStatus" Style="{StaticResource FieldLabelStyle}" Visibility="Collapsed"
+                                   AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="GetModels_ModelFilesStatus" />
                     </StackPanel>
                     <Grid x:Name="RunOptionsGrid" ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -250,7 +256,10 @@
                             <TextBlock Text="This needs llama.cpp on this PC." Style="{StaticResource AppBodySmallTextStyle}"
                                        FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3"
                                        AutomationProperties.LiveSetting="Polite" />
-                            <TextBlock Text="To install it, run this command in Terminal. Then choose Check again." Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock x:Name="LlamaCppFolderText" Style="{StaticResource AppBodySmallTextStyle}" TextWrapping="Wrap"
+                                       IsTextSelectionEnabled="True" Visibility="Collapsed" AutomationProperties.AutomationId="GetModels_LlamaCppFolder"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <TextBlock Text="To install it, run this command in PowerShell or Terminal. Then choose Check again. If that is not possible on this PC, download llama.cpp yourself and choose its folder in Settings." Style="{StaticResource FieldLabelStyle}" />
                             <TextBlock x:Name="InstallCommandText" Style="{StaticResource CodeTextStyle}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button Content="Copy" Click="CopyInstallCommand_Click"

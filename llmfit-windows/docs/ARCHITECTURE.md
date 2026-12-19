@@ -158,7 +158,7 @@ state, an app state a page may show beside it and before download and update.
   it starts (llama-server) can be outside the job. If the job cannot be set up, llmfit is ended before it ran and
   the call fails with `StartFailed`. Only llmfit's own three pipe handles are inherited. When llmfit ends, anything
   left in its job is ended too; when the app exits, Windows closes the job and ends everything in it.
-- Timeout (default 120 s; hf-search 90 s; override with `invocation with { Timeout = ... }`) and cancel kill the
+- Timeout (default 300 s; hf-search 90 s; override with `invocation with { Timeout = ... }`) and cancel kill the
   whole process tree (the job, then `Process.Kill(entireProcessTree)`).
 - `LlmFitResult<T>.Status`, decided in this order: `Cancelled`, `Timeout`, `Failed` (non-zero exit), `BadOutput`
   (exit 0 but unreadable output), `Ok`. Also `EngineMissing` and `StartFailed` before a process runs.
@@ -250,11 +250,11 @@ What llmfit prints (read in `llmfit-tui\src\main.rs`; `--json` is passed always 
 
 | Command | stdout | stderr | How it ends |
 | --- | --- | --- | --- |
-| `download` | Text. Preamble lines, then progress redrawn on one line as `\r ESC[K  NN.N% - status` (main.rs:2919), then `✓ Download complete!` (:2927) and `  Saved to: PATH` (:2954) or `  Saved N shards to: DIR`, then llama.cpp hints. `--json` is ignored. | `✗ Download failed: ...` (:2979) or `✗ Download channel closed unexpectedly` (:2983). | Exit 0 done; exit 1 failed. A kill leaves llmfit's `.part` file. |
-| `run` | Text. `Starting llama-server on port N with PATH...` (:3149) or `Running PATH with llama-cli...` (:3185). Then llama.cpp's own output, because llmfit starts it with `status()` (:3165, :3197) and waits. | llama.cpp's output; `llama-cli not found in PATH.` and similar when missing. | Runs until llama.cpp exits; llmfit returns its exit code. Killing llmfit alone does not stop llama.cpp, so Stop kills the whole tree (Job Object). llmfit prints no URL; the port is in its start line. |
-| `bench --json` | One pretty JSON document at the end: `{"result":...}` (:3664), `{"results":[...]}` with `--all` (:3622), `{"quality_results":...}` with `--quality` (:4064, :4074), or the tool-probe object. No progress lines with `--json`. | `Results saved locally ...` hint on success (:3693); `Error: ...` on failure. Progress (`Warming up...`, `\r  Run i/N...`, :3648, :3650) only without `--json`. | Exit 0 with the document; exit 1 with empty stdout. |
-| `update` | Text. Banner (:3056), one line per step from the update callback (:3060), then the summary. `--json` is ignored. | `Update failed: ...` (:3078). | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
-| `hf-search` | Text table (:3084), see Quick commands. | None. | Always exit 0. Runs through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout) and holds the one-long-task slot while it runs. |
+| `download` | Text. Preamble lines, then progress redrawn on one line as `\r ESC[K  NN.N% - status` (main.rs), then `✓ Download complete!` and `  Saved to: PATH` or `  Saved N shards to: DIR`, then llama.cpp hints. `--json` is ignored. | `✗ Download failed: ...` or `✗ Download channel closed unexpectedly`. | Exit 0 done; exit 1 failed. A kill leaves llmfit's `.part` file. |
+| `run` | Text. `Starting llama-server on port N with PATH...` or `Running PATH with llama-cli...`. Then llama.cpp's own output, because llmfit starts it with `status()` and waits. | llama.cpp's output; `llama-cli not found in PATH.` and similar when missing. | Runs until llama.cpp exits; llmfit returns its exit code. Killing llmfit alone does not stop llama.cpp, so Stop kills the whole tree (Job Object). llmfit prints no URL; the port is in its start line. |
+| `bench --json` | One pretty JSON document at the end: `{"result":...}`, `{"results":[...]}` with `--all`, `{"quality_results":...}` with `--quality`, or the tool-probe object. No progress lines with `--json`. | `Results saved locally ...` hint on success; `Error: ...` on failure. Progress (`Warming up...`, `\r  Run i/N...`) only without `--json`. | Exit 0 with the document; exit 1 with empty stdout. |
+| `update` | Text. Banner, one line per step from the update callback, then the summary. `--json` is ignored. | `Update failed: ...`. | Exit 0 done; exit 1 failed. `--status` and `--clear` exit 0. |
+| `hf-search` | Text table, see Quick commands. | None. | Always exit 0. Runs through `LlmFitClient.HfSearchAsync` (cancellable, 90 s timeout) and holds the one-long-task slot while it runs. |
 
 `run` without `--server` starts llama-cli's interactive chat, and always with `-cnv`. llama-cli of build 13171 refuses that
 ("error: invalid argument: -cnv"), and chat is on by itself there. So "Chat in a terminal" (`ChatTerminal`) opens the first
@@ -267,20 +267,20 @@ model file is not found, it opens `llmfit run`, and llmfit says what is missing.
   (`Tests\Tools\capture_real_fixtures.py`), with `manifest.json`. User name, home path and machine name are
   scrubbed. `list.json` is the first 20 entries of the full output, cut as text so every byte is llmfit's.
   Fixtures keep llmfit's own text exactly, including characters the project's own writing avoids.
-- `Tests\Fixtures\modelled\`: outputs written from llmfit's Rust source for commands that must not run on the
-  development laptop (`SOURCES.md` gives the file and line for each).
+- `Tests\Fixtures\modelled\`: outputs written from llmfit's Rust source for commands that must not run on
+  the PC that runs the tests (`SOURCES.md` gives the file and line for each).
 - `FakeLlmFit`: a test double that plays scenarios (`FAKE_LLMFIT_SCENARIO`) or replays both fixture sets by
   argument match or by case name (`FAKE_LLMFIT_CASE=download/success`). It answers `--version` (the version gate)
   with `FAKE_LLMFIT_VERSION` in both modes, unless a scenario sets `"answers_version": true`.
 - Live-engine and parity tests run against the exe the app ships, `llmfit-windows\engine\llmfit.exe`, and no other,
-  through a guard that allows only commands that are safe on the development laptop. The exe must have the SHA-256 in
+  through a guard that allows only commands that are safe on the PC that runs the tests. The exe must have the SHA-256 in
   `engine.json`, else the tests fail. When the exe is missing the tests show as skipped with the reason and path. A
   release run sets `LLMFIT_WINDOWS_RELEASE=1`: nothing is skipped and a missing engine fails.
   The full-size capture tests skip the same way when the capture is not on the machine.
 - llmfit's own schemas (`llmfit-core\data\schema.json` for catalogue entries, `llmfit-core\data\hardware\schema.json`
   for profiles) validate the `list`, `search` and `hardware show` fixtures.
 
-## Page feature sets (gate 6)
+## Page feature sets (checked against `docs\feature-inventory.md`)
 
 Each page declares the inventory ids it implements in `Core\Features\<Page>Features.cs`:
 

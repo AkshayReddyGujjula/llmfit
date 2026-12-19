@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LlmFitWindows.Core.Engine;
+using LlmFitWindows.Core.ViewState.GetModels;
 using LlmFitWindows.Core.Wire;
 
 namespace LlmFitWindows.Core.ViewState.ModelDetail;
@@ -131,6 +132,9 @@ public sealed record ModelDetailData
 
     // Actions supported by llmfit for this model
     public required bool CanDownload { get; init; }
+    /// <summary>Why Get models may have no file of this model, shown with a button that searches for one. Null when
+    /// llmfit knows a GGUF repository.</summary>
+    public string? NoGgufNote { get; init; }
     public required bool CanRun { get; init; }
     public string? PreferredDownloadRepo { get; init; }
     public string? PreferredDownloadQuant { get; init; }
@@ -188,6 +192,16 @@ public static class ModelDetailViewStateBuilder
         Kind = ModelDetailStateKind.NoModelSelected,
         ErrorTitle = "No model selected",
         ErrorBody = "Choose a model on the Models page to see its fit, memory, speed and scores from llmfit.",
+    };
+
+    /// <summary>The app failed while running or reading the call (the exception is in the log, not shown). The page has
+    /// Try again for it.</summary>
+    public static ModelDetailViewState Unexpected(string modelName) => new()
+    {
+        Kind = ModelDetailStateKind.Error,
+        RequestedModel = modelName,
+        ErrorTitle = "Something went wrong in the app.",
+        ErrorBody = "This model could not be loaded. The details are in the app's log. Try again.",
     };
 
     public static ModelDetailViewState FromResult(string? requestedModel, LlmFitResult<FitDocument> result,
@@ -548,10 +562,22 @@ public static class ModelDetailViewStateBuilder
             Notes = (m.Notes ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).ToList(),
 
             CanDownload = canDownload,
+            NoGgufNote = BuildNoGgufNote(m.Name, runtime, ggufSources.Count > 0, canDownload),
             CanRun = canRun,
             PreferredDownloadRepo = ggufSources.FirstOrDefault()?.Repo ?? TextOrNull(m.Name),
             PreferredDownloadQuant = bestQuant,
         };
+    }
+
+    private static string? BuildNoGgufNote(string? name, Runtime? runtime, bool hasSource, bool canDownload)
+    {
+        if (hasSource || string.IsNullOrWhiteSpace(name)) return null;
+        if (runtime == Runtime.Vllm)
+            return "llmfit rates this model for vLLM. Get models runs only GGUF files with llama.cpp. A GGUF version of the same model may exist.";
+        if (!canDownload) return "llmfit knows no GGUF file for this model. One may exist on Hugging Face.";
+        // Download then asks the model's own repository, which is right when that is a GGUF repository.
+        return GgufSearch.NamesGguf(name) ? null
+            : "llmfit knows no GGUF file for this model, so Download may find nothing. One may exist on Hugging Face.";
     }
 
     private static EstimateBasisView BuildEstimateBasis(EstimateBasis? b)
@@ -635,7 +661,7 @@ public static class ModelDetailViewStateBuilder
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(sys.CpuName))
         {
-            parts.Add(sys.CpuCores is { } cores ? $"{sys.CpuName} ({cores.Text} cores)" : sys.CpuName);
+            parts.Add(sys.CpuCores is { } cores ? $"{sys.CpuName} ({LogicalCores.Text(cores)})" : sys.CpuName);
         }
         if (sys.TotalRamGb is { } ram)
         {

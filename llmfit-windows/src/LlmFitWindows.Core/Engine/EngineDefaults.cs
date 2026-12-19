@@ -46,6 +46,21 @@ public sealed record EngineDefaults
         "HF_TOKEN",
     };
 
+    /// <summary>Set by <see cref="EngineHost"/> while Windows still gives no answer about the saved llama.cpp folder for the
+    /// first time: ends when there is one or the time is up.</summary>
+    internal Task? FirstLook { get; init; }
+
+    /// <summary>Set by <see cref="EngineHost"/> for its calls: passes the proxy of Windows to those that go online.</summary>
+    internal WindowsProxy? Proxy { get; init; }
+
+    /// <summary>These defaults without the llama.cpp folder from Settings, as when none is saved.</summary>
+    internal EngineDefaults WithoutLlamaCppFolder() => this with
+    {
+        LlamaCppPath = null,
+        Environment = Environment.Where(e => !string.Equals(e.Key, "LLAMA_CPP_PATH", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(e => e.Key, e => e.Value, StringComparer.OrdinalIgnoreCase),
+    };
+
     private const string OllamaHost = "OLLAMA_HOST";
 
     /// <summary>The address Ollama listens on when nothing else is set, written as a number.</summary>
@@ -62,6 +77,18 @@ public sealed record EngineDefaults
         return this with { Environment = new Dictionary<string, string?>(Environment, StringComparer.OrdinalIgnoreCase) { [OllamaHost] = OllamaDefaultAddress } };
     }
 
+    /// <summary>The address with its "http://" or "https://" in lower case, the rest as typed. llmfit knows only lower case:
+    /// with "HTTPS://host" it asks this PC instead, and sends the LM Studio key there.</summary>
+    public static string WithLowerCaseScheme(string address)
+    {
+        foreach (var scheme in new[] { "http://", "https://" })
+            if (address.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return scheme + address[scheme.Length..];
+        return address;
+    }
+
+    private static string? ValueFor(string name, string? value) =>
+        value is not null && name.EndsWith("_HOST", StringComparison.OrdinalIgnoreCase) ? WithLowerCaseScheme(value.Trim()) : value;
+
     /// <summary>True when the app may set <paramref name="name"/> for llmfit.</summary>
     public static bool IsAllowedVariable(string? name) => !string.IsNullOrWhiteSpace(name) && Variables.Contains(name.Trim());
 
@@ -75,15 +102,34 @@ public sealed record EngineDefaults
 
         var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in Environment)
-            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = ValueFor(k.Trim(), v);
         foreach (var (k, v) in invocation.Environment)
-            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = v;
+            if (IsAllowedVariable(k) && (v is null || !string.IsNullOrWhiteSpace(v))) env[k.Trim()] = ValueFor(k.Trim(), v);
+
+        Proxy?.AddTo(env, invocation);
 
         return invocation with
         {
             Globals = globals,
             Environment = env.Count == 0 ? LlmFitInvocation.NoEnvironment : env,
         };
+    }
+
+    /// <summary>What a call waits for before its defaults are read: the first answer about a slow llama.cpp folder, and for a
+    /// call that goes online the proxy of Windows, which comes back in the invocation. Any other call is done at once.
+    /// Never throws: a cancelled caller finds out at its next step.</summary>
+    internal static async ValueTask<LlmFitInvocation> SettleAsync(Func<EngineDefaults>? provider, LlmFitInvocation invocation,
+        CancellationToken ct)
+    {
+        var defaults = Read(provider);
+        if (defaults.Proxy is { } proxy && WindowsProxy.GoesOnline(invocation))
+            invocation = invocation with { ProxyAddress = await proxy.LookAsync(invocation, ct).ConfigureAwait(false) };
+        if (defaults.FirstLook is { } look)
+        {
+            try { await look.WaitAsync(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+        }
+        return invocation;
     }
 
     /// <summary>Reads <paramref name="provider"/>; a missing provider, a null result or a provider that throws gives

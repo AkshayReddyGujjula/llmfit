@@ -121,10 +121,50 @@ public sealed class LongCommandRunnerTests
         Assert.Null(outcome.SavedTo);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LongCommandPipeReads_DoNotOccupyAThreadPoolWorker(bool fromStderr)
+    {
+        var pipe = new PipeReadProbe();
+        using var reader = new StreamReader(pipe);
+        var command = new LongCommand(InvocationFor("download"), []);
+        await Task.Run(() => LongCommandRunner.PumpAsync(reader, command, fromStderr));
+        Assert.Equal(false, pipe.UsedThreadPool);
+    }
+
+    // A synchronous pipe can occupy its calling thread until llmfit writes or exits.
+    private sealed class PipeReadProbe : Stream
+    {
+        public bool? UsedThreadPool { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            UsedThreadPool = Thread.CurrentThread.IsThreadPoolThread;
+            return 0;
+        }
+    }
+
     [Fact]
     public async Task Download_CancelDuringProgress_KillsTheTree_AndEndsCancelled()
     {
-        using var fake = new FakeEngine().Fixtures().Case("download/progress").LineDelay(300).SpawnChild().Log();
+        // The test may observe progress late. Keep the process alive until it actually receives Cancel.
+        using var fake = new FakeEngine().Fixtures().Case("download/progress").LineDelay(300).SpawnChild().HangAfter().Log();
         using var runner = fake.LongRunner();
         var (cmd, events) = Start(runner, InvocationFor("download"));
         await LlmFitRunnerTests.WaitForAsync(() => events.Any(e => e is ProgressEvent));

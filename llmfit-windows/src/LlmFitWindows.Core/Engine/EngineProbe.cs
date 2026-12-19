@@ -7,7 +7,7 @@ namespace LlmFitWindows.Core.Engine;
 public static class EngineProbe
 {
     /// <summary>How long <c>--version</c> may take before the engine counts as broken.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
 
     /// <summary>Checks the engine at <paramref name="exePath"/>, or at <see cref="EngineLocator.Resolve"/> when null.</summary>
     public static async Task<EngineStatus> CheckAsync(string? exePath = null, TimeSpan? timeout = null,
@@ -24,8 +24,11 @@ public static class EngineProbe
             };
         }
 
-        using var proc = EngineProcess.TryStart(path, ["--no-dashboard", "--version"], out var failure);
-        if (proc is null)
+        // On a worker: a scanner can hold up Windows here, and the caller can be the window's thread.
+        string? failure = null;
+        using var proc = await Task.Run(() => EngineProcess.TryCreate(path, ["--no-dashboard", "--version"], null, out failure)).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (proc is null || !proc.TryResume(out failure))
         {
             return new EngineStatus { State = EngineState.Broken, ExePath = path, Message = failure ?? "llmfit did not start." };
         }

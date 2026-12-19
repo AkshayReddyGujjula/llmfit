@@ -275,6 +275,27 @@ public sealed class ModelDetailViewStateTests
         Assert.Equal("Qwen/Qwen2.5-7B-Instruct", filled.Model!.Name);
     }
 
+    [Theory]
+    [InlineData("vLLM", "awq", "owner/X-AWQ", false, "llmfit rates this model for vLLM. Get models runs only GGUF files with llama.cpp. A GGUF version of the same model may exist.")]
+    [InlineData("llama.cpp", "gguf", "owner/X", false, "llmfit knows no GGUF file for this model, so Download may find nothing. One may exist on Hugging Face.")]
+    [InlineData("llama.cpp", "safetensors", "owner/X", false, "llmfit knows no GGUF file for this model. One may exist on Hugging Face.")]
+    [InlineData("llama.cpp", "gguf", "owner/X-GGUF", false, null)] // its own repository holds GGUF files: Download is right
+    [InlineData("llama.cpp", "gguf", "owner/X", true, null)]
+    [InlineData("vLLM", "awq", "owner/X-AWQ", true, null)]
+    public void Model_without_a_known_gguf_file_says_so(string runtime, string format, string name, bool source, string? note)
+    {
+        var m = ModelDetailViewStateBuilder.BuildModel(new FitModel
+        {
+            Name = name,
+            Runtime = runtime,
+            Format = format,
+            BestQuant = "Q4_K_M",
+            Runnable = true,
+            GgufSources = source ? [new GgufSource { Repo = "other/X-GGUF", Provider = "other" }] : [],
+        });
+        Assert.Equal(note, m.NoGgufNote);
+    }
+
     [Fact]
     public void Handoff_stores_and_clears_pending_request()
     {

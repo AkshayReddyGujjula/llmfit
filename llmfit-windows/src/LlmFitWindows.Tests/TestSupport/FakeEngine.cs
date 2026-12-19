@@ -155,15 +155,18 @@ public sealed class FakeEngine : IDisposable
     }
 
     /// <summary>An <see cref="EngineHost"/> bound to the fake by explicit path, checked on every call (the same
-    /// laptop guard as <see cref="LongRunner"/>).</summary>
-    public EngineHost Host(Func<EngineDefaults>? defaults = null, TimeSpan? timeout = null)
+    /// laptop guard as <see cref="LongRunner"/>). Any llama.cpp folder in the settings counts as there, unless
+    /// <paramref name="llamaCppFolder"/> says otherwise. The proxy of this PC is not asked.</summary>
+    internal EngineHost Host(Func<EngineDefaults>? defaults = null, TimeSpan? timeout = null, LlamaCppFolder? llamaCppFolder = null,
+        WindowsProxy? proxy = null)
     {
         var exe = Exe;
         return new EngineHost(() =>
         {
             AssertIsFake(exe);
             return exe;
-        }, defaults, timeout);
+        }, defaults, timeout, llamaCppFolder ?? new LlamaCppFolder(_ => true, TimeSpan.FromSeconds(5)),
+            proxy ?? new WindowsProxy(_ => null, _ => null, TimeSpan.FromSeconds(5)));
     }
 
     /// <summary>The fake's log so far. Read with sharing, because the fake may be writing it at the same time.</summary>

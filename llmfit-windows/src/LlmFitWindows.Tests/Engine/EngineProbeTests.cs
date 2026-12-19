@@ -55,6 +55,35 @@ public sealed class EngineProbeTests
     }
 
     [Fact]
+    public async Task Ready_WhenFirstVersionCheckTakes25Seconds()
+    {
+        // Scale both the cold start and its budget so this need not sleep for 25 seconds.
+        const int scale = 10;
+        using var fake = new FakeEngine().Fixtures().Version("llmfit 1.1.24").VersionDelay(25_000 / scale);
+        var status = await EngineProbe.CheckAsync(FakeEngine.Exe, EngineProbe.DefaultTimeout / scale);
+        Assert.Equal(EngineState.Ready, status.State);
+    }
+
+    [Fact]
+    public async Task LeavingStopsWaitingForTheSharedProbe_ClosingKillsIt()
+    {
+        using var fake = new FakeEngine();
+        fake.Scenario(new { answers_version = true, log = fake.LogFile, steps = new object[] { new { hang = true } } });
+        using var host = fake.Host();
+        using var page = new CancellationTokenSource();
+        var warmup = host.CheckEngineAsync();
+        var request = host.Client.SystemAsync(ct: page.Token);
+        await LlmFitRunnerTests.WaitForAsync(() => fake.LoggedPids("PID").Count > 0);
+        page.Cancel();
+        Assert.Equal(LlmFitStatus.Cancelled, (await request.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+        Assert.False(warmup.IsCompleted);
+
+        host.Dispose();
+        await warmup.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(FakeEngine.WaitGone(Assert.Single(fake.LoggedPids("PID")), TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public async Task Broken_WhenItHangs_AndNothingIsLeftRunning()
     {
         using var fake = new FakeEngine();

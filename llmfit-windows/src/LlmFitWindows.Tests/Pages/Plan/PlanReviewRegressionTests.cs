@@ -144,4 +144,17 @@ public class PlanReviewRegressionTests
         Assert.Equal("q8_0 (-)", kv.Label);
         Assert.Null(kv.Supported);
     }
+
+    /// <summary>llmfit refuses 0 and below by the name of its option; the page names the box. An empty box stays allowed.</summary>
+    [Theory]
+    [InlineData(0.0, false)]
+    [InlineData(-5.0, false)]
+    [InlineData(0.1, true)]
+    [InlineData(null, true)]
+    public void TargetSpeed_OfZeroOrBelow_IsRefusedUnderTheNameOfTheBox(double? typed, bool accepted)
+    {
+        if (accepted) Assert.Equal(typed, PlanRequest.CheckTargetSpeed(typed));
+        else Assert.Equal("Target speed (tok/s): enter a number above 0.",
+            Assert.Throws<FormatException>(() => PlanRequest.CheckTargetSpeed(typed)).Message);
+    }
 }

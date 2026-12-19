@@ -23,6 +23,21 @@ public sealed partial class PickCard : UserControl
         InitializeComponent();
         SpeedInfo.Title = PlainWords.Speed.Term;
         SpeedInfo.Text = PlainWords.Speed.Text;
+        if (HasVeryLargeText())
+        {
+            // The speed and the pill do not fit beside each other then: the pill goes below.
+            Grid.SetRow(Pill, 1);
+            Grid.SetColumn(Pill, 0);
+            Grid.SetColumnSpan(Pill, 2);
+            Pill.HorizontalAlignment = HorizontalAlignment.Left;
+        }
+    }
+
+    /// <summary>Whether the text size in Windows (Settings, Accessibility) is above 150%.</summary>
+    private static bool HasVeryLargeText()
+    {
+        try { return new Windows.UI.ViewManagement.UISettings().TextScaleFactor > 1.5; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
     }
 
     /// <summary>Shows <paramref name="row"/>, with the llama.cpp command llmfit printed for it, if any.</summary>

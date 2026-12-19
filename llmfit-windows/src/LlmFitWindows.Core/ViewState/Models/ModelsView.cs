@@ -19,6 +19,10 @@ public enum ModelsEmpty
     /// (for example MLX-only or backend-incompatible models).</summary>
     SearchNotInFit,
 
+    /// <summary>llmfit's <c>search</c> found models, but none of them is in the table, which has only the
+    /// well-known makers' models because that switch is on.</summary>
+    SearchNotByMakers,
+
     /// <summary>llmfit returned rows, and the terminal UI's filters (or the search) hid them all (tui_ui.rs:1309-1322).</summary>
     NoFilterMatch,
 }
@@ -116,7 +120,8 @@ public sealed class ModelsView
             if (!catalogue && query.NoProviders) empty = ModelsEmpty.NoFilterMatch;
             else if (query.HasSearch && searchHits is { Count: 0 }) empty = ModelsEmpty.NoSearchMatch;
             else if (returned.Count == 0) empty = ModelsEmpty.NothingFits;
-            else if (query.HasSearch && searchHits is not null && !hitsInFit) empty = ModelsEmpty.SearchNotInFit;
+            else if (query.HasSearch && searchHits is not null && !hitsInFit)
+                empty = KnownMakers.IsChoice(query.Providers) ? ModelsEmpty.SearchNotByMakers : ModelsEmpty.SearchNotInFit;
             else if (query.HasSearch && (catalogue || (!query.Filters.IsActive && !query.NoProviders))) empty = ModelsEmpty.NoSearchMatch;
             else empty = ModelsEmpty.NoFilterMatch;
         }
@@ -304,6 +309,7 @@ public sealed class ModelsView
             : "No compatible models found for your system.",
         ModelsEmpty.NoSearchMatch => $"No models found matching '{Query.Search.Trim()}'",
         ModelsEmpty.SearchNotInFit => "No models match current filters.",
+        ModelsEmpty.SearchNotByMakers => $"No model in this table matches '{Query.Search.Trim()}'",
         ModelsEmpty.NoFilterMatch when Query.Filters.HasRange =>
             $"No models match current filters. Active range filter: {string.Join(", ", Query.Filters.RangeLabels())}.",
         ModelsEmpty.NoFilterMatch when Query.Filters.HasAdvanced || Query.Filters.Availability != AvailabilityFilter.All
@@ -319,6 +325,8 @@ public sealed class ModelsView
     {
         ModelsEmpty.SearchNotInFit =>
             $"llmfit search found {SearchHits?.Count ?? 0} model(s) for '{Query.Search.Trim()}', but none is in the rows llmfit fit returned for this PC. The Catalogue tab lists them.",
+        ModelsEmpty.SearchNotByMakers =>
+            $"Well-known makers is on, so the table has only their models. llmfit search found {SearchHits?.Count ?? 0} model(s) for these words in its whole catalogue.",
         ModelsEmpty.NoFilterMatch when Query.NoProviders => "No provider is selected.",
         _ => "",
     };

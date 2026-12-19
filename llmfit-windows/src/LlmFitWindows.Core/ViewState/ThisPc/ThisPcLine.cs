@@ -7,6 +7,10 @@ public sealed record ThisPcLine(string Processor, string Memory, string Graphics
 {
     private const string Missing = LlmNumber.Missing;
 
+    /// <summary>llmfit found no graphics it works with. It leaves out some built-in chips on purpose (Intel HD and UHD on
+    /// Windows), so "none found" would be wrong; these words are also true when the search itself failed.</summary>
+    public const string NoGraphics = "None that llmfit can use";
+
     public static ThisPcLine From(SystemSpecs s)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -18,7 +22,7 @@ public sealed record ThisPcLine(string Processor, string Memory, string Graphics
 
     private static string GraphicsText(SystemSpecs s)
     {
-        if (s.HasGpu == false) return "None found";
+        if (s.HasGpu == false) return NoGraphics;
         // gpus[] holds one entry per group of identical cards, the main group first; its memory is per card.
         var main = s.Gpus is { Count: > 0 } groups ? groups[0] : null;
         var name = main?.Name ?? s.GpuName;
@@ -44,12 +48,35 @@ public sealed class SystemReading
 
     private sealed record Entry(string Stamp, SystemSpecs Specs);
 
+    private readonly Lock _gate = new();
     private volatile Entry? _last;
+    private int _graphics;
+
+    /// <summary>Advances when a reading names other graphics than the one before it (a dock or an external card came or
+    /// went): what llmfit scored for the old graphics is then not for this PC any more.</summary>
+    public int Graphics => Volatile.Read(ref _graphics);
 
     public SystemSpecs? For(string stamp) => _last is { } e && string.Equals(e.Stamp, stamp, StringComparison.Ordinal) ? e.Specs : null;
 
     public void Store(string stamp, SystemSpecs? specs)
     {
-        if (specs is not null) _last = new Entry(stamp, specs);
+        if (specs is null) return;
+        lock (_gate)
+        {
+            if (_last is { } before && GraphicsOf(before.Specs) != GraphicsOf(specs)) _graphics++;
+            _last = new Entry(stamp, specs);
+        }
+    }
+
+    /// <summary>The graphics in a reading, without anything that moves between two calls on the same PC: free memory, the
+    /// PCIe link (it slows down when the card rests) and the size of shared memory, which is a part of the RAM.</summary>
+    private static string GraphicsOf(SystemSpecs s)
+    {
+        static string Card(string? name, LlmNumber? count, string? backend, LlmNumber? vram, bool? unified) =>
+            string.Join('|', name?.Trim(), count?.Text, backend, unified, unified == true ? null : vram?.Text);
+        return s.Gpus is { Count: > 0 } groups
+            ? string.Join(';', groups.Where(g => g is not null)
+                .Select(g => Card(g.Name, g.Count, g.Backend, g.VramGb, g.UnifiedMemory)).Order(StringComparer.Ordinal))
+            : Card(s.GpuName, s.GpuCount, s.Backend, s.GpuVramGb, s.UnifiedMemory);
     }
 }

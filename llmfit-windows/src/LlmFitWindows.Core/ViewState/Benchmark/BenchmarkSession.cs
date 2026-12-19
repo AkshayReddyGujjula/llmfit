@@ -55,7 +55,7 @@ public sealed record BenchmarkRequest
         {
             Model = all ? null : Clean(Model),
             Provider = explicitProvider,
-            Url = explicitProvider is null ? null : Clean(Url),
+            Url = explicitProvider is null ? null : BenchmarkAddress.Clean(Url),
             Runs = runs,
             All = all,
             Quality = quality,
@@ -88,7 +88,7 @@ public enum BenchProblem
     ModelNotFound,
     /// <summary>llmfit did not accept the options (exit code 2).</summary>
     BadOptions,
-    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that failed.</summary>
+    /// <summary><c>--all</c> returned an empty list: llmfit leaves out every target that did not answer.</summary>
     NoResults,
     /// <summary>The app's own model server ended while the benchmark ran.</summary>
     ServerStopped,
@@ -110,6 +110,12 @@ public sealed record BenchmarkViewState
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
     /// <summary>llmfit's stderr note after a run: "Results saved locally ..." or "Warning: could not save ...".</summary>
     public string? SavedNote { get; init; }
+    /// <summary>When the benchmark reaches another PC: the note shown instead of llmfit's "Results saved locally" line.</summary>
+    public string? RemoteNote { get; init; }
+    /// <summary>What to do when no model server answered llmfit. Shown before llmfit's own text.</summary>
+    public string? Advice => Problem == BenchProblem.ProviderNotRunning ? NoServerAdvice : null;
+    public const string NoServerAdvice =
+        "llmfit found no model server it can use. Start one on Get models, or open Ollama or LM Studio. If one is running, check the server and its address. Then choose Start benchmark again.";
     /// <summary>Why Start is off: another long task runs. Null when it may be used.</summary>
     public string? Busy { get; init; }
     /// <summary>Start refusal or option error, kept in state so queued renders never hide it.</summary>
@@ -213,11 +219,26 @@ public sealed class BenchmarkSession
     public const string ServerStoppedMessage =
         "The model server from Get models stopped before the benchmark finished, so there is no result. Start the server again, then start the benchmark.";
 
+    public const string RunsRefusal =
+        "Number of runs must be a whole number from 1 to 4294967295.";
+
     /// <summary>Starts <c>bench --json</c>, waiting (without blocking) for the engine's version check. Refused with
     /// a reason when another long task runs or the engine is missing. The app's own model server may run: when it ends
     /// during a benchmark that uses it, the benchmark ends too, as <see cref="BenchProblem.ServerStopped"/>.</summary>
     public async Task<LongStart> StartAsync(BenchmarkRequest r, CancellationToken ct = default)
     {
+        LlmFitInvocation inv;
+        try { inv = r.ToInvocation(); }
+        catch (FormatException ex)
+        {
+            SetStartNotice(ex.Message);
+            return new LongStart(false, null, ex.Message);
+        }
+        if (r.RunsU32 == 0 || (r.RunsU32 is null && r.Runs is <= 0))
+        {
+            SetStartNotice(RunsRefusal);
+            return new LongStart(false, null, RunsRefusal);
+        }
         if (_host.Long.BlockedBy(LlmFitCommandKind.Bench) is { } busyKind)
         {
             var why = _host.Long.JobKind is null ? ServerStartingMessage
@@ -235,7 +256,7 @@ public sealed class BenchmarkSession
         var startCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var inv = r.ToInvocation();
+            (inv, var remoteNote) = BenchmarkStore.Prepare(inv, r, _host.Defaults);
             var serverCommand = _host.Long.Server;
             var server = BenchServer.From(_host.Long);
             if (server is not { Ready: true }) serverCommand = null;
@@ -245,6 +266,7 @@ public sealed class BenchmarkSession
                 Phase = BenchPhase.Running,
                 Request = r,
                 CommandText = "llmfit " + string.Join(' ', inv.ToArgumentList().Select(Quote)),
+                RemoteNote = remoteNote,
             };
             BenchmarkViewState before;
             object? prevOp;
@@ -407,6 +429,8 @@ public sealed class BenchmarkSession
         var saved = o.StderrLines.Select(l => l.Trim())
             .LastOrDefault(l => l.StartsWith("Results saved locally", StringComparison.Ordinal)
                                 || l.StartsWith("Warning: could not save results locally", StringComparison.Ordinal));
+        if (saved is not null && saved.StartsWith("Results saved locally", StringComparison.Ordinal) && s.RemoteNote is { } remote)
+            saved = remote;
         var errors = GetModelsSession.ErrorLinesOf(o);
         switch (o.State)
         {
@@ -424,12 +448,17 @@ public sealed class BenchmarkSession
             default:
                 var doc = o.Bench;
                 var empty = doc is { Results.Count: 0, Result: null, QualityResults: null, Verdict: null };
+                var all = s.Request.All && s.Request.Mode != BenchMode.ToolCalls;
+                var count = doc?.Results?.Count ?? doc?.QualityResults?.Count ?? (doc?.Result is null ? 0 : 1);
+                var allNote = all && doc is not null
+                    ? $"llmfit returned {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(count == 1 ? "result" : "results")} and leaves out models that did not answer."
+                    : null;
                 return s with
                 {
                     Phase = BenchPhase.Done,
                     Document = doc,
                     Problem = empty ? BenchProblem.NoResults : BenchProblem.None,
-                    Message = empty ? "llmfit returned no results. With --all it leaves out every model that failed." : null,
+                    Message = allNote ?? (empty ? "llmfit returned no results. With --all it leaves out models that did not answer." : null),
                     SavedNote = saved,
                 };
         }
@@ -443,7 +472,9 @@ public sealed class BenchmarkSession
         bool Has(string s) => t.Contains(s, StringComparison.OrdinalIgnoreCase);
         if (Has("No inference provider found") || Has("actively refused")
             || Has("Connection refused") || Has("did not identify as")
-            || Has("error sending request") || Has("os error 10061"))
+            || Has("error sending request") || Has("os error 10061")
+            || Has("os error 10060") || Has("os error 11001")
+            || Has("timed out") || Has("failed to lookup"))
             return BenchProblem.ProviderNotRunning;
         if ((Has("Model '") && Has("not found")) || Has("No models installed"))
             return BenchProblem.ModelNotFound;

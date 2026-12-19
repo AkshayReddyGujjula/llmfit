@@ -23,9 +23,13 @@ public enum ServerPhase
     Failed,
 }
 
-/// <summary>hf-search: llmfit's GGUF search on HuggingFace.</summary>
+/// <summary>hf-search: llmfit's GGUF search on Hugging Face.</summary>
 public sealed record SearchState
 {
+    internal const string NoResultsMessage =
+        "llmfit found no GGUF models for these words. It gives the same answer when Hugging Face cannot be reached or " +
+        "reports an error. Check your internet connection and whether a firewall or proxy blocks llmfit.";
+
     public SearchPhase Phase { get; init; }
     public string Query { get; init; } = "";
     /// <summary>The <c>--limit</c> passed, or null for llmfit's default (10).</summary>
@@ -33,7 +37,7 @@ public sealed record SearchState
     /// <summary>The exact <c>--limit</c> text when it exceeds <see cref="int.MaxValue"/> or was typed explicitly.</summary>
     public string? LimitText { get; init; }
     public IReadOnlyList<HfSearchRow> Rows { get; init; } = [];
-    /// <summary>llmfit's own line for no results, or the error sentence.</summary>
+    /// <summary>The explanation for an empty search or the error sentence.</summary>
     public string? Message { get; init; }
 }
 
@@ -46,6 +50,9 @@ public sealed record FileListState
     public string? Message { get; init; }
     /// <summary>What llmfit printed on stderr when it failed, line by line.</summary>
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
+
+    /// <summary>The repository when llmfit failed because it found no GGUF file in it, else null.</summary>
+    public string? RepositoryWithoutGguf => Phase == TaskPhase.Failed ? GgufSearch.RepositoryWithoutGguf(ErrorLines) : null;
 }
 
 /// <summary>A download started with <c>download</c>.</summary>
@@ -62,6 +69,8 @@ public sealed record DownloadState
     public double? Percent { get; init; }
     /// <summary>llmfit's status text after the percent ("Downloading 0.1/0.4 GB").</summary>
     public string? Status { get; init; }
+    /// <summary>A question that waits for its answer. The download was stopped for it (<see cref="TaskPhase.Idle"/>).</summary>
+    public DownloadQuestion? Question { get; init; }
     /// <summary>The repo llmfit chose when it searched for the name ("Using first result: ...").</summary>
     public string? ChosenRepo { get; init; }
     /// <summary>Every stdout line except the progress redraws, as llmfit printed them.</summary>
@@ -77,12 +86,17 @@ public sealed record DownloadState
     public string? Message { get; init; }
     /// <summary>What llmfit printed on stderr, line by line (its own error text).</summary>
     public IReadOnlyList<string> ErrorLines { get; init; } = [];
+
+    /// <summary>The repository when llmfit failed because it found no GGUF file in it, else null.</summary>
+    public string? RepositoryWithoutGguf => Phase == TaskPhase.Failed ? GgufSearch.RepositoryWithoutGguf(ErrorLines) : null;
 }
 
 /// <summary>A model started with <c>run --server</c>.</summary>
 public sealed record ServerState
 {
     public ServerPhase Phase { get; init; }
+    /// <summary>True in the first part of Starting, while the file of the typed name is looked up. llmfit does not run yet.</summary>
+    public bool FindingModel { get; init; }
     public string Model { get; init; } = "";
     /// <summary>The port llmfit printed in its start line.</summary>
     public string? Port { get; init; }
@@ -109,6 +123,8 @@ public sealed record ChatState
     public bool Opened { get; init; }
     /// <summary>True while the terminal chat window is starting or open (its Stop button is on).</summary>
     public bool Running { get; init; }
+    /// <summary>No llama-cli was found for the window, so llmfit says in it what is missing: the model file first.</summary>
+    public bool WithoutLlamaCli { get; init; }
     public string? Message { get; init; }
 }
 
@@ -124,6 +140,10 @@ public sealed record GetModelsViewState
 
     /// <summary>llmfit found both local llama.cpp executables. Null means no provider result was available.</summary>
     public bool? LlamaCppRunToolsAvailable { get; init; }
+
+    /// <summary>Why the llama.cpp folder saved in Settings is not used now, or null. Shown where the page explains that
+    /// llama.cpp is missing.</summary>
+    public string? LlamaCppFolderProblem { get; init; }
 
     /// <summary>The <c>LLMFIT_MODELS_DIR</c> folder passed to download and run, or null for llmfit's own default.</summary>
     public string? ModelsDir { get; init; }
@@ -153,6 +173,36 @@ public sealed record GetModelsViewState
     /// starts or runs.</summary>
     public bool ShowRunSetup => !ServerRunning
         && (LlamaCppRunToolsAvailable == false || (Server.LlamaCppMissing && LlamaCppRunToolsAvailable is null));
+
+    /// <summary>Shown first when a start cannot work without llama.cpp. How to set it up stands above the buttons.</summary>
+    internal const string NeedsLlamaCpp = "This needs llama.cpp on this PC. Set it up as described above";
+
+    /// <summary>True when llama.cpp is known to be missing and the page shows how to set it up.</summary>
+    private bool SetupStandsAbove => ShowRunSetup && LlamaCppRunToolsAvailable == false;
+
+    /// <summary><see cref="ServerNotice"/> as the page shows it.</summary>
+    public string? ServerNoticeText => LlamaCppFirst(ServerNotice);
+
+    /// <summary>The chat's message as the page shows it.</summary>
+    public string? ChatText => SetupStandsAbove && Chat.WithoutLlamaCli
+        ? NeedsLlamaCpp + ". " + Chat.Message
+        : LlamaCppFirst(Chat.Message);
+
+    /// <summary>The line under the buttons: <see cref="ChatText"/>, except when the message bar gives the same reason.</summary>
+    public string? ChatLine => Chat.Message == ServerNotice ? null : ChatText;
+
+    /// <summary>llmfit looks for the model file before it looks for llama-server, so it names only the file when both
+    /// are missing.</summary>
+    public bool ModelAndLlamaCppMissing => LlamaCppRunToolsAvailable == false && Server.Phase == ServerPhase.Failed
+        && Server.ErrorLines is [var first, ..] && first.StartsWith("Model '", StringComparison.Ordinal) && first.EndsWith("' not found.", StringComparison.Ordinal);
+
+    /// <summary>A complaint about the Model file box names llama.cpp first when that is known to be missing.</summary>
+    private string? LlamaCppFirst(string? message) => !SetupStandsAbove ? message : message switch
+    {
+        GetModelsSession.NoModelTyped => NeedsLlamaCpp + ", then type a model file name or path.",
+        GetModelsSession.SeveralFiles => NeedsLlamaCpp + ". " + message,
+        _ => message,
+    };
 
     /// <summary>True while the interactive terminal chat is starting or open (its Stop chat button is on).</summary>
     public bool ChatRunning => Chat.Running;

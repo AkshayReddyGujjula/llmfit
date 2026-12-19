@@ -61,6 +61,16 @@ public sealed record ModelsLoad
     /// <summary>The arguments that were run, for the error details.</summary>
     public string Command { get; init; } = "";
 
+    /// <summary>llmfit's reason when it answered without the user's own models file (<see cref="CustomModelsWarning"/>).</summary>
+    public string? CustomModelsSkipped { get; init; }
+
+    /// <summary>The <see cref="InstalledRevision"/> a <c>fit</c> or <c>recommend</c> call started under; null for calls that
+    /// say nothing about installed models.</summary>
+    public int? InstalledAt { get; init; }
+
+    /// <summary>True when a download finished after this call started: its Installed marks may be old.</summary>
+    public bool IsBeforeDownload => InstalledAt is { } at && at != InstalledRevision.Current;
+
     public static ModelsLoad Loading { get; } = new() { Outcome = ModelsOutcome.Loading };
 
     /// <summary>The app failed while running or reading the call (the exception is logged, not shown).</summary>
@@ -68,6 +78,18 @@ public sealed record ModelsLoad
     {
         Outcome = ModelsOutcome.Unexpected,
         Message = "The table could not be loaded. The details are in the app's log. Try again.",
+    };
+
+    /// <summary>The same for the search. The count line puts "The search did not run: " before it.</summary>
+    public static ModelsLoad UnexpectedSearch { get; } = Unexpected with
+    {
+        Message = "Something went wrong in the app. The details are in the app's log. Press Enter or Refresh (F5) to try again.",
+    };
+
+    /// <summary>The same for the top picks.</summary>
+    public static ModelsLoad UnexpectedPicks { get; } = Unexpected with
+    {
+        Message = "The top picks could not be loaded. The details are in the app's log. Press Refresh (F5) to try again.",
     };
 
     public bool IsReady => Outcome == ModelsOutcome.Ready;
@@ -96,7 +118,8 @@ public sealed record ModelsLoad
     {
         var command = r.Arguments.Count == 0 ? "" : "llmfit " + string.Join(' ', r.Arguments);
         if (r.IsOk && r.Value is { } v)
-            return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows(v), System = system?.Invoke(v), Command = command };
+            return new ModelsLoad { Outcome = ModelsOutcome.Ready, Rows = rows(v), System = system?.Invoke(v), Command = command,
+                CustomModelsSkipped = CustomModelsWarning.Reason(r.Stderr) };
         var outcome = r.Status switch
         {
             LlmFitStatus.EngineMissing => ModelsOutcome.NoEngine,
@@ -151,8 +174,9 @@ public static class ModelsLoader
     public static Task<ModelsLoad> FitAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
         {
+            var installedAt = InstalledRevision.Current;
             var r = await client.FitAsync(q.ToFitOptions(), g, ct).ConfigureAwait(false);
-            var load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System);
+            var load = ModelsLoad.From(r, ModelsLoad.FitRows, d => d.System) with { InstalledAt = installedAt };
             return load.IsReady ? load with { Facts = TableFacts.From(load.Rows) } : load;
         }, CancellationToken.None);
 
@@ -164,6 +188,16 @@ public static class ModelsLoader
             var r = await client.SystemAsync(g, ct).ConfigureAwait(false);
             return r.IsOk ? r.Value?.System : null;
         }, CancellationToken.None);
+
+    /// <summary>Asks <c>fit</c> whether one model is installed (<c>info</c> does not look), or null when it gave no answer.
+    /// Only for a model page opened after a download, before Models has read its table again.</summary>
+    public static async Task<(bool Installed, int At)?> InstalledAsync(LlmFitClient client, string name, string provider, GlobalOptions? g, CancellationToken ct)
+    {
+        var load = await FitAsync(client, ModelsQuery.Default with { Providers = [provider], ShowIncompatible = true }, g, ct).ConfigureAwait(false);
+        if (load is not { IsReady: true, InstalledAt: { } at } || load.Rows.FirstOrDefault(r => r.Name == name) is not { } row) return null;
+        // "Not installed" from before one more download is no answer: that download may be this model.
+        return row.Installed || !load.IsBeforeDownload ? (row.Installed, at) : null;
+    }
 
     public static Task<ModelsLoad> CatalogueAsync(LlmFitClient client, ModelsQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
@@ -192,7 +226,9 @@ public static class ModelsLoader
     public static Task<PicksLoad> PicksAsync(LlmFitClient client, PicksQuery q, GlobalOptions? g, CancellationToken ct) =>
         Task.Run(async () =>
         {
+            var installedAt = InstalledRevision.Current;
             var r = await client.RecommendAsync(q.ToRecommendOptions(), g, ct).ConfigureAwait(false);
-            return PicksLoad.From(r is { IsOk: true, Value: { } all } ? r with { Value = PicksFromFit.KeepProviders(all, q) } : r);
+            var picks = PicksLoad.From(r is { IsOk: true, Value: { } all } ? r with { Value = PicksFromFit.KeepProviders(all, q) } : r);
+            return picks with { Load = picks.Load with { InstalledAt = installedAt } };
         }, CancellationToken.None);
 }

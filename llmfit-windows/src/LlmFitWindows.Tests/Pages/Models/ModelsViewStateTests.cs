@@ -610,6 +610,7 @@ public sealed class ModelsViewStateTests
             "models-engine-broken" => (ModelsOutcome.EngineBroken, null),
             "models-timed-out" => (ModelsOutcome.TimedOut, null),
             "models-search-not-in-fit" => (ModelsOutcome.Ready, ModelsEmpty.SearchNotInFit),
+            "models-known-makers-search-none" => (ModelsOutcome.Ready, ModelsEmpty.SearchNotByMakers),
             "models-provider-none" => (ModelsOutcome.Ready, ModelsEmpty.NoFilterMatch),
             "models-bad-json" => (ModelsOutcome.BadOutput, null),
             "models-loading" => (ModelsOutcome.Loading, null),

@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using LlmFitWindows.Core.Settings;
 
 namespace LlmFitWindows.App;
 
@@ -25,16 +26,42 @@ public sealed partial class SingleInstance : IDisposable
     private Action<string[]>? _handler;
     private int _disposed;
 
-    private SingleInstance(string key)
+    private SingleInstance(string key, bool packaged)
     {
-        var scope = $"{key}.{Environment.UserName}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
+        var scope = $"{key}.{AccountId}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}"
+            + (packaged ? ".Packaged" : "");
         _pipeName = scope + ".Activate";
         _mutex = new Mutex(initiallyOwned: true, $@"Local\{scope}.Instance", out _ownsMutex);
     }
 
-    public static SingleInstance Claim(string key) => new(key);
+    /// <summary>The Windows account's SID, so two accounts with the same short name never share one lock and pipe.</summary>
+    private static string AccountId
+    {
+        get
+        {
+            try
+            {
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (!string.IsNullOrWhiteSpace(identity.User?.Value)) return identity.User.Value;
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or PlatformNotSupportedException)
+            {
+                // Fall back to the short name on a system without a Windows account identity.
+            }
+            return Environment.UserName;
+        }
+    }
+
+    public static SingleInstance Claim(string key) => new(key, StorePackage.IsPackaged);
+
+    /// <summary>For tests: the same claim with the packaged marker chosen directly.</summary>
+    internal static SingleInstance Claim(string key, bool packaged) => new(key, packaged);
 
     public bool IsFirst => _ownsMutex;
+
+    /// <summary>Second copy: Windows did not let <see cref="SendToFirst"/> talk to the first copy. That is so when the
+    /// first copy runs as administrator and this one does not.</summary>
+    public bool AccessDenied { get; private set; }
 
     /// <summary>First copy: start the pipe server at once (before XAML starts), so a second launch during a slow
     /// start is not lost. Requests are queued until <see cref="SetHandler"/> is called.</summary>
@@ -64,30 +91,37 @@ public sealed partial class SingleInstance : IDisposable
     public void StopListening() => _stop.Cancel();
 
     /// <summary>Second copy: hands the arguments to the first copy. Returns true when the first copy acknowledged.
-    /// Returns false when it did not answer; then <see cref="WaitToBecomeFirst"/> decides what happens.</summary>
+    /// Returns false when it did not answer within <paramref name="timeout"/>, also when it hangs after the connection;
+    /// then <see cref="WaitToBecomeFirst"/> decides what happens. Returns false at once when access is refused
+    /// (<see cref="AccessDenied"/>).</summary>
     public bool SendToFirst(string[] args, TimeSpan timeout)
     {
         // Allow the first copy to take the foreground (Windows foreground rules).
         AllowSetForegroundWindow(AsfwAny);
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        // One deadline for connect, write and read. Only an asynchronous pipe can stop a write or read that hangs. No
+        // StreamWriter: after a cancelled write its Dispose could write again, without a limit.
+        using var deadline = new CancellationTokenSource(timeout);
+        var line = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(args, SingleInstanceJson.Default.StringArray) + "\r\n");
+        while (!deadline.IsCancellationRequested)
         {
             try
             {
-                using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut);
-                var remaining = (int)Math.Max(100, (deadline - DateTime.UtcNow).TotalMilliseconds);
-                client.Connect(Math.Min(remaining, 1000));
-                using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+                using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                client.ConnectAsync(deadline.Token).GetAwaiter().GetResult();
+                client.WriteAsync(line, deadline.Token).AsTask().GetAwaiter().GetResult();
                 using var reader = new StreamReader(client, Encoding.UTF8, false, 1024, leaveOpen: true);
-                writer.WriteLine(JsonSerializer.Serialize(args, SingleInstanceJson.Default.StringArray));
-                var readTask = reader.ReadLineAsync();
-                if (readTask.Wait(TimeSpan.FromSeconds(3)) && readTask.Result == Ack) return true;
+                if (reader.ReadLineAsync(deadline.Token).AsTask().GetAwaiter().GetResult() == Ack) return true;
             }
-            catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or AggregateException)
+            catch (UnauthorizedAccessException)
+            {
+                AccessDenied = true; // trying again does not help
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException)
             {
                 // The first copy is busy or closing; try again until the deadline.
             }
-            Thread.Sleep(150);
+            deadline.Token.WaitHandle.WaitOne(150);
         }
         return false;
     }

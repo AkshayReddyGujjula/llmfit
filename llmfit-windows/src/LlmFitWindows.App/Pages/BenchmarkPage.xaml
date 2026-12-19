@@ -62,6 +62,8 @@
                     <controls:LoadingBlock x:Name="RunningBlock" Text="llmfit is benchmarking. It shows the result when every run is done." />
                     <TextBlock Style="{StaticResource AppBodySmallSecondaryTextStyle}" TextWrapping="Wrap"
                                Text="Cancel stops llmfit and loses the runs so far." />
+                    <Button x:Name="CancelButton" Content="Cancel" MinWidth="96" Click="CancelButton_Click" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="Benchmark_Cancel" />
                 </StackPanel>
             </Border>
 
@@ -161,12 +163,8 @@
                     </Grid>
                     <CheckBox x:Name="RoutingBox" Content="Show the best model for each role" ToolTipService.ToolTip="--routing"
                               AutomationProperties.AutomationId="Benchmark_Routing" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button x:Name="StartButton" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
-                                Click="StartButton_Click" AutomationProperties.AutomationId="Benchmark_Start" />
-                        <Button x:Name="CancelButton" Content="Cancel" MinWidth="96" Click="CancelButton_Click" Visibility="Collapsed"
-                                AutomationProperties.AutomationId="Benchmark_Cancel" />
-                    </StackPanel>
+                    <Button x:Name="StartButton" AllowFocusWhenDisabled="True" Content="Start benchmark" Style="{StaticResource AccentButtonStyle}"
+                            Click="StartButton_Click" AutomationProperties.AutomationId="Benchmark_Start" />
                     <gm:Notice x:Name="StartBar" AutomationProperties.AutomationId="Benchmark_StartProblem" />
                 </StackPanel>
             </Border>
